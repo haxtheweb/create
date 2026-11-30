@@ -10,7 +10,7 @@
  * element modules.
  *
  * Protocol: JSON lines on stdin and stdout.
- *   in:  { init: { siteDirectory, element, path, elementsRoot, publicBuild } }
+ *   in:  { init: { siteDirectory, element, path, elementsRoot, roots, publicBuild } }
  *        first line; publicBuild is where the published page loads
  *        build/es6/node_modules/ from (assets elements point at go there)
  *   out: { ready: true, styles } | { fatal: "<code>", message }
@@ -23,8 +23,9 @@
  *        { id, error }   this page is left without a drawn theme
  *
  * Elements come from a webcomponents checkout or node_modules that has
- * @haxtheweb/haxcms-elements: elementsRoot (HAX_SSR_ELEMENTS), then the
- * site's folder, then the CLI's. The theme draws itself fresh in the browser
+ * @haxtheweb/haxcms-elements: elementsRoot (HAX_SSR_ELEMENTS), then roots
+ * (the site's own folder, where a build can install the theme), then
+ * siteDirectory, then the CLI's folder. The theme draws itself fresh in the browser
  * (no hydration), so these may be a different release than the CDN's.
  */
 /* eslint-disable n/no-process-exit --
@@ -205,7 +206,13 @@ async function start(init) {
       message: `the theme ${tag} does not load from a @haxtheweb package`,
     };
   }
-  const root = findElementsRoot([init.elementsRoot, siteDirectory, cliDir]);
+  const roots = Array.isArray(init.roots) ? init.roots : [];
+  const root = findElementsRoot([
+    init.elementsRoot,
+    ...roots,
+    siteDirectory,
+    cliDir,
+  ]);
   if (!root) {
     return {
       fatal: "missing-elements",
@@ -346,8 +353,9 @@ async function main() {
       }
     });
   });
+  // exit once every answer is out: a pipe flushes after write() returns
   lines.on("close", () => {
-    queue.then(() => process.exit(0));
+    queue.then(() => process.stdout.write("", () => process.exit(0)));
   });
 }
 

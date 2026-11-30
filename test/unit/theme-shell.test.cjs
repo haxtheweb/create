@@ -108,7 +108,7 @@ test("startThemeShells draws each page through the worker", async () => {
   const drawing = await startThemeShells(
     "/site",
     manifest(CLEAN),
-    "https://cdn.example/cdn/",
+    { cdn: "https://cdn.example/cdn/", roots: ["/source", "", 5] },
     {
       spawn,
       workerPath: "worker.mjs",
@@ -120,6 +120,7 @@ test("startThemeShells draws each page through the worker", async () => {
   const init = children[0].written[0].init;
   assert.equal(init.element, "clean-one");
   assert.equal(init.path, CLEAN.path);
+  assert.deepEqual(init.roots, [path.resolve("/source")]);
   assert.equal(
     init.publicBuild,
     "https://cdn.example/cdn/build/es6/node_modules/",
@@ -150,11 +151,16 @@ test("a page the worker can't draw comes back null and is counted", async () => 
         ? { id: doc.id, error: "nope" }
         : { id: doc.id, shadow: SHADOW },
   });
-  const drawing = await startThemeShells("/site", manifest(CLEAN), "./", {
-    spawn,
-    workerPath: "worker.mjs",
-    env: {},
-  });
+  const drawing = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    { cdn: "./" },
+    {
+      spawn,
+      workerPath: "worker.mjs",
+      env: {},
+    },
+  );
   assert.equal(await drawing.renderShell({ item: { id: "bad" } }), null);
   assert.deepEqual(await drawing.renderShell({ item: { id: "ok" } }), {
     shadow: SHADOW,
@@ -169,12 +175,17 @@ test("a page that hangs stops the worker; later pages are plain", async () => {
     init: { ready: true, styles: "" },
     page: () => undefined,
   });
-  const drawing = await startThemeShells("/site", manifest(CLEAN), "", {
-    spawn,
-    workerPath: "worker.mjs",
-    env: {},
-    pageTimeout: 20,
-  });
+  const drawing = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      pageTimeout: 20,
+    },
+  );
   assert.equal(
     children[0].written[0].init.publicBuild,
     "./build/es6/node_modules/",
@@ -186,52 +197,77 @@ test("a page that hangs stops the worker; later pages are plain", async () => {
 });
 
 test("startThemeShells skips without drawing when it can't start", async () => {
-  const off = await startThemeShells("/site", manifest(CLEAN), "", {
-    env: { HAX_THEME_SHELL: "0" },
-  });
+  const off = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      env: { HAX_THEME_SHELL: "0" },
+    },
+  );
   assert.deepEqual(off, { skipped: "off" });
   const custom = await startThemeShells(
     "/site",
     manifest({ element: "x-y", path: "./custom/build/custom.es6.js" }),
-    "",
+    {},
     { env: {} },
   );
   assert.deepEqual(custom, { skipped: "theme" });
   const fatal = fakeSpawn({
     init: { fatal: "missing-elements", message: "no elements" },
   });
-  const missing = await startThemeShells("/site", manifest(CLEAN), "", {
-    spawn: fatal.spawn,
-    workerPath: "worker.mjs",
-    env: {},
-  });
+  const missing = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      spawn: fatal.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+    },
+  );
   assert.deepEqual(missing, {
     skipped: "missing-elements",
     message: "no elements",
   });
   assert.equal(fatal.children[0].killed, true);
   const exits = fakeSpawn({ init: "close" });
-  const gone = await startThemeShells("/site", manifest(CLEAN), "", {
-    spawn: exits.spawn,
-    workerPath: "worker.mjs",
-    env: {},
-  });
+  const gone = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      spawn: exits.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+    },
+  );
   assert.equal(gone.skipped, "exit");
   const silent = fakeSpawn({});
-  const slow = await startThemeShells("/site", manifest(CLEAN), "", {
-    spawn: silent.spawn,
-    workerPath: "worker.mjs",
-    env: {},
-    startTimeout: 20,
-  });
-  assert.equal(slow.skipped, "timeout");
-  const throws = await startThemeShells("/site", manifest(CLEAN), "", {
-    spawn: () => {
-      throw new Error("no node");
+  const slow = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      spawn: silent.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      startTimeout: 20,
     },
-    workerPath: "worker.mjs",
-    env: {},
-  });
+  );
+  assert.equal(slow.skipped, "timeout");
+  const throws = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    {},
+    {
+      spawn: () => {
+        throw new Error("no node");
+      },
+      workerPath: "worker.mjs",
+      env: {},
+    },
+  );
   assert.deepEqual(throws, { skipped: "spawn-failed" });
 });
 
