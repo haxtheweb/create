@@ -14,12 +14,14 @@
  *        first line; publicBuild is where the published page loads
  *        build/es6/node_modules/ from (assets elements point at go there)
  *   out: { ready: true, styles } | { fatal: "<code>", message }
- *        styles: the design system's page-level sheet (DDD's global styles,
- *        the SSR kit's globalCss), "" when DDD isn't there
+ *        styles: the page-level sheets the browser would add from
+ *        JavaScript: DDD's global styles (the SSR kit's globalCss) and the
+ *        theme's own (themePageStyles); "" when there are none
  *   in:  { id, item: { id }, attributes: { name: value } }  one per page
- *   out: { id, shadow, palette }  the theme's shadow root, one
- *                        <template shadowrootmode="open">…</template>, and
- *                        the palette it drew with ("" for none)
+ *   out: { id, shadow, palette, responsive }  the theme's shadow root, one
+ *                        <template shadowrootmode="open">…</template>, the
+ *                        palette it drew with ("" for none), and how it sizes
+ *                        itself (responsiveOf, or null)
  *        { id, error }   this page is left without a drawn theme
  *
  * Elements come from a webcomponents checkout or node_modules that has
@@ -123,6 +125,31 @@ export function paletteOf(rendered, tag) {
   return found ? found[1] : "";
 }
 
+/**
+ * How the theme sizes itself in the browser, so the page can give its first
+ * paint the same layout: the breakpoints it measures its width against
+ * (responsive-utility's sm, md, lg, xl) and whether it has the mobile menu,
+ * which opens from md up. null when the theme doesn't size itself.
+ * @param {Function} Theme the theme's class
+ */
+export function responsiveOf(Theme) {
+  let theme;
+  try {
+    theme = new Theme();
+  } catch {
+    return null;
+  }
+  const points = ["sm", "md", "lg", "xl"];
+  if (!points.every((key) => Number.isInteger(theme[key]))) {
+    return null;
+  }
+  const responsive = { menu: typeof theme.HAXCMSMobileMenu === "function" };
+  for (const key of points) {
+    responsive[key] = theme[key];
+  }
+  return responsive;
+}
+
 /** <tag a="b" c></tag>, with the names and values the page writes */
 export function elementMarkup(tag, attributes) {
   let markup = "<" + tag;
@@ -154,11 +181,98 @@ async function pageStyles(kit, root, load, publish) {
     if (!ddd.DDDAllStyles) {
       return "";
     }
-    const css = publish(kit.globalCss(ddd.DDDAllStyles, { primitives: false }));
+    const fonts = await fontFaces(root, load, ddd.DDDFonts);
+    const css = publish(
+      fonts + kit.globalCss(ddd.DDDAllStyles, { primitives: false }),
+    );
     return kit.hasLocalPath(css) ? "" : css;
   } catch {
     return "";
   }
+}
+
+/**
+ * The theme's own document-level sheet (HAXCMSGlobalStyleSheetContent: the
+ * reading measure and spacing for the page content, which is the theme's
+ * light DOM and so out of reach of its shadow styles). The theme puts it on
+ * the page when its code runs; the drawn page needs it from the start.
+ * @returns {string} CSS text, "" when the theme has none
+ */
+export function themePageStyles(kit, Theme) {
+  if (!Theme || typeof kit.cssTextOf !== "function") {
+    return "";
+  }
+  try {
+    const theme = new Theme();
+    if (typeof theme.HAXCMSGlobalStyleSheetContent !== "function") {
+      return "";
+    }
+    return kit.cssTextOf(theme.HAXCMSGlobalStyleSheetContent());
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The @font-face rules for DDD's fonts, from the stylesheets HAX ships
+ * (d-d-d/lib/fonts). In the browser DDD adds those stylesheets from
+ * JavaScript; without them a drawn page painted in a fallback font and
+ * moved when the font arrived. Each font file is addressed from its own
+ * place on this machine here; publish() points it at the published build.
+ * @returns {Promise<string>} CSS text, "" when there is none
+ */
+export async function fontFaces(root, load, families) {
+  const file = resolveElementFile(root, "@haxtheweb/d-d-d/lib/fonts.js");
+  if (!file || !existsSync(file) || !Array.isArray(families)) {
+    return "";
+  }
+  let css = "";
+  try {
+    const { haxFontURL } = await load(file);
+    for (const family of families) {
+      const href = typeof haxFontURL === "function" ? haxFontURL(family) : null;
+      if (!href || href.indexOf("file:") !== 0) {
+        continue;
+      }
+      css += fontFaceText(readFileSync(fileURLToPath(href), "utf8"), href);
+    }
+  } catch {
+    return "";
+  }
+  return css;
+}
+
+/**
+ * A font stylesheet with each url(./file) addressed from the stylesheet's
+ * own URL
+ * @param {string} text the stylesheet
+ * @param {string} href where it is
+ */
+export function fontFaceText(text, href) {
+  return String(text).replace(
+    /url\(\s*(["']?)(\.\/[^)"']+)\1\s*\)/g,
+    (match, quote, rel) => `url(${quote}${new URL(rel, href).href}${quote})`,
+  );
+}
+
+/**
+ * A design system the theme turns on itself when it runs (static
+ * ssrDesignSystem: { styles, fonts }, the definition it registers with the
+ * design system manager), for the drawn page: its styles and font faces.
+ * @returns {Promise<string>} CSS text, "" when the theme has none
+ */
+export async function themeDesignSystem(kit, root, load, Theme) {
+  let system = null;
+  try {
+    system = Theme ? Theme.ssrDesignSystem : null;
+  } catch {
+    system = null;
+  }
+  if (!system || typeof kit.cssTextOf !== "function") {
+    return "";
+  }
+  const fonts = await fontFaces(root, load, system.fonts);
+  return fonts + kit.cssTextOf(system.styles);
 }
 
 /**
@@ -272,9 +386,17 @@ async function start(init) {
   const renderInfo = {
     elementRenderers: [kit.shellStylesRenderer(LitElementRenderer)],
   };
+  const responsive = responsiveOf(globalThis.customElements.get(tag));
   const publish = publisher(kit, root, publicBuild);
+  const Theme = globalThis.customElements.get(tag);
+  const themeCss =
+    themePageStyles(kit, Theme) +
+    (await themeDesignSystem(kit, root, load, Theme));
+  const published = themeCss ? publish(themeCss) : "";
   return {
-    styles: await pageStyles(kit, root, load, publish),
+    styles:
+      (await pageStyles(kit, root, load, publish)) +
+      (published && !kit.hasLocalPath(published) ? published : ""),
     async draw(item, attributes) {
       store.activeId = item && item.id ? String(item.id) : null;
       const markup = elementMarkup(tag, attributes);
@@ -284,7 +406,13 @@ async function start(init) {
       if (truncated) {
         throw new Error("the theme's markup is too large");
       }
-      let shadow = shadowOf(rendered, tag);
+      // light-DOM elements (site-active-title) keep their template as
+      // children, where the theme's styles reach it
+      const placed =
+        typeof kit.lightDomInPlace === "function"
+          ? kit.lightDomInPlace(rendered)
+          : rendered;
+      let shadow = shadowOf(placed, tag);
       if (shadow === null) {
         throw new Error("the theme drew no shadow root");
       }
@@ -292,7 +420,7 @@ async function start(init) {
       if (kit.hasLocalPath(shadow)) {
         throw new Error("the theme's markup names a file on this machine");
       }
-      return { shadow, palette: paletteOf(rendered, tag) };
+      return { shadow, palette: paletteOf(rendered, tag), responsive };
     },
   };
 }
@@ -344,7 +472,12 @@ async function main() {
       }
       try {
         const drawn = await theme.draw(message.item, message.attributes);
-        out({ id: message.id, shadow: drawn.shadow, palette: drawn.palette });
+        out({
+          id: message.id,
+          shadow: drawn.shadow,
+          palette: drawn.palette,
+          responsive: drawn.responsive,
+        });
       } catch (error) {
         out({
           id: message.id,

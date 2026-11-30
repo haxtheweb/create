@@ -103,7 +103,12 @@ test("drawableTheme: @haxtheweb package themes on DDD only", () => {
 test("startThemeShells draws each page through the worker", async () => {
   const { spawn, children } = fakeSpawn({
     init: { ready: true, styles: ":root{--x:1}" },
-    page: (doc) => ({ id: doc.id, shadow: SHADOW, palette: "5" }),
+    page: (doc) => ({
+      id: doc.id,
+      shadow: SHADOW,
+      palette: "5",
+      responsive: { sm: 600, md: 900, lg: 1200, xl: 1440, menu: true },
+    }),
   });
   const drawing = await startThemeShells(
     "/site",
@@ -130,7 +135,11 @@ test("startThemeShells draws each page through the worker", async () => {
     item: { id: "item-1" },
     attributes: { class: "haxcms-theme-element" },
   });
-  assert.deepEqual(drawn, { shadow: SHADOW, palette: "5" });
+  assert.deepEqual(drawn, {
+    shadow: SHADOW,
+    palette: "5",
+    responsive: { sm: 600, md: 900, lg: 1200, xl: 1440, menu: true },
+  });
   assert.deepEqual(children[0].written[1], {
     id: 1,
     item: { id: "item-1" },
@@ -165,6 +174,7 @@ test("a page the worker can't draw comes back null and is counted", async () => 
   assert.deepEqual(await drawing.renderShell({ item: { id: "ok" } }), {
     shadow: SHADOW,
     palette: "",
+    responsive: null,
   });
   assert.deepEqual(drawing.stats, { drawn: 1, failed: 1 });
   drawing.close();
@@ -326,4 +336,116 @@ test("worker helpers: the shadow root, the palette, the markup, the build path",
       String(bad),
     );
   }
+});
+
+test("worker helpers: how a theme sizes itself", async () => {
+  const w = await import(WORKER);
+  class Sized {
+    constructor() {
+      this.sm = 600;
+      this.md = 900;
+      this.lg = 1200;
+      this.xl = 1440;
+    }
+  }
+  class WithMenu extends Sized {
+    HAXCMSMobileMenu() {}
+  }
+  assert.deepEqual(w.responsiveOf(Sized), {
+    menu: false,
+    sm: 600,
+    md: 900,
+    lg: 1200,
+    xl: 1440,
+  });
+  assert.equal(w.responsiveOf(WithMenu).menu, true);
+  assert.equal(w.responsiveOf(class {}), null);
+  assert.equal(
+    w.responsiveOf(
+      class {
+        constructor() {
+          throw new Error("no DOM");
+        }
+      },
+    ),
+    null,
+  );
+});
+
+test("worker helpers: the theme's own page sheet", async () => {
+  const w = await import(WORKER);
+  const kit = {
+    cssTextOf: (styles) =>
+      [styles]
+        .flat(9)
+        .map((s) => (s && s.cssText) || "")
+        .join(""),
+  };
+  class Themed {
+    HAXCMSGlobalStyleSheetContent() {
+      return [{ cssText: "x-theme > p{max-width:40ch}" }];
+    }
+  }
+  assert.equal(w.themePageStyles(kit, Themed), "x-theme > p{max-width:40ch}");
+  assert.equal(w.themePageStyles(kit, class {}), "");
+  assert.equal(w.themePageStyles({}, Themed), "");
+  assert.equal(w.themePageStyles(kit, null), "");
+  assert.equal(
+    w.themePageStyles(
+      kit,
+      class {
+        constructor() {
+          throw new Error("no DOM");
+        }
+      },
+    ),
+    "",
+  );
+});
+
+test("worker helpers: font faces and a theme's own design system", async () => {
+  const w = await import(WORKER);
+  // url(./file) is addressed from the stylesheet, other urls stay
+  assert.equal(
+    w.fontFaceText(
+      "@font-face{src:url(./a.woff2) format('woff2'),url('./b.woff2'),url(https://x.example/c.woff2)}",
+      "file:///w/d-d-d/lib/fonts/roboto/roboto.css",
+    ),
+    "@font-face{src:url(file:///w/d-d-d/lib/fonts/roboto/a.woff2) format('woff2'),url('file:///w/d-d-d/lib/fonts/roboto/b.woff2'),url(https://x.example/c.woff2)}",
+  );
+  const kit = {
+    cssTextOf: (styles) =>
+      [styles]
+        .flat(9)
+        .map((s) => (s && s.cssText) || "")
+        .join(""),
+  };
+  class OwnSystem {
+    static get ssrDesignSystem() {
+      return { styles: [{ cssText: ":root{--x:1}" }], fonts: [] };
+    }
+  }
+  // no d-d-d to read fonts from: only the system's styles
+  assert.equal(
+    await w.themeDesignSystem(kit, "/nowhere", async () => ({}), OwnSystem),
+    ":root{--x:1}",
+  );
+  assert.equal(
+    await w.themeDesignSystem(kit, "/nowhere", async () => ({}), class {}),
+    "",
+  );
+  assert.equal(
+    await w.themeDesignSystem(
+      kit,
+      "/nowhere",
+      async () => ({}),
+      class {
+        static get ssrDesignSystem() {
+          throw new Error("no");
+        }
+      },
+    ),
+    "",
+  );
+  assert.equal(await w.fontFaces("/nowhere", async () => ({}), ["Roboto"]), "");
 });

@@ -141,7 +141,11 @@ export async function startThemeShells(
       waiting.delete(doc.id);
       settle(
         typeof doc.shadow === "string"
-          ? { shadow: doc.shadow, palette: doc.palette || "" }
+          ? {
+              shadow: doc.shadow,
+              palette: doc.palette || "",
+              responsive: doc.responsive || null,
+            }
           : null,
       );
     }
