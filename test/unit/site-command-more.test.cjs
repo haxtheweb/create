@@ -1770,6 +1770,51 @@ test(
   },
 );
 
+// Security (kept-import-ids): the backend stores an id lower-cased with only
+// [a-z0-9_-], so these would all be written to a page that is already there
+test(
+  "site:items-import --keep-ids gives a new id when the stored form is taken",
+  opts,
+  async () => {
+    resetMocks();
+    const importDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-"),
+    );
+    const importFile = path.join(importDir, "items.json");
+    fs.writeFileSync(
+      importFile,
+      JSON.stringify([
+        // the site's item-1, spelled two other ways
+        { id: "ITEM-1", title: "Upper", parent: null, content: "" },
+        { id: "item.1", title: "Dotted", parent: null, content: "" },
+        // free, and kept in its stored form
+        { id: "About Us", title: "About", parent: null, content: "" },
+        // the same page as the one just kept
+        { id: "about-us", title: "About again", parent: null, content: "" },
+      ]),
+    );
+    try {
+      const exitCode = await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: {
+          quiet: true,
+          i: true,
+          itemsImport: importFile,
+          keepIds: true,
+        },
+      });
+      assert.equal(exitCode, 0);
+      assert.deepEqual(
+        addPageCalls.map((call) => call.id),
+        [null, null, "about-us", null],
+      );
+    } finally {
+      fs.rmSync(importDir, { recursive: true, force: true });
+    }
+  },
+);
+
 test(
   "site:items-import keeps each item's description as plain text",
   opts,

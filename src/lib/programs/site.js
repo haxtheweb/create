@@ -2281,6 +2281,23 @@ export async function siteCommandDetected(commandRun) {
           }
           let itemIdMap = {};
           let importChangedManifest = false;
+          // Security (kept-import-ids): addPage stores an id through
+          // generateMachineName (lower case, [a-z0-9_-] only), so "Item-A"
+          // and "item.a" both land on pages/item-a/. Ids are compared in that
+          // stored form, against the site's pages and the ids this import
+          // has already kept, or a kept id would write over another page.
+          const storedIdOf = (id) => HAXCMS.generateMachineName(String(id));
+          const takenIds = new Set(
+            (activeHaxsite.manifest &&
+            Array.isArray(activeHaxsite.manifest.items)
+              ? activeHaxsite.manifest.items
+              : []
+            )
+              .filter(
+                (item) => item && item.id !== undefined && item.id !== null,
+              )
+              .map((item) => storedIdOf(item.id)),
+          );
           // add each parent before its children: a saved outline lists items
           // by order across the whole tree, so a child (order 0) can come
           // before its parent (order 1), and its parent id would then be
@@ -2312,9 +2329,10 @@ export async function siteCommandDetected(commandRun) {
               josImport.items[i].id !== undefined &&
               josImport.items[i].id !== null &&
               String(josImport.items[i].id).trim() !== "" &&
-              !activeHaxsite.loadNode(String(josImport.items[i].id))
+              !takenIds.has(storedIdOf(josImport.items[i].id))
             ) {
-              keepId = String(josImport.items[i].id);
+              keepId = storedIdOf(josImport.items[i].id);
+              takenIds.add(keepId);
             }
             let tmpAddedItem = await activeHaxsite.addPage(
               josImport.items[i].parent,

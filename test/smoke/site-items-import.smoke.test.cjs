@@ -151,6 +151,68 @@ test("site:items export round-trips into another site", opts, () => {
   assert.equal(new Set(slugs).size, slugs.length, "slugs stay unique");
 });
 
+// Security (kept-import-ids): found by re-importing an exported item with its
+// id in upper case; the import wrote over the page that already had that id
+// and left two items with one id in site.json.
+test(
+  "--keep-ids never writes over a page whose id differs only in spelling",
+  opts,
+  () => {
+    const siteDir = createSite(env, workDir, "import-keep-ids");
+    const existing = readSite(siteDir).items[0];
+    const before = pageHtml(siteDir, existing);
+    const file = path.join(workDir, "keep-ids.json");
+    fs.writeFileSync(
+      file,
+      JSON.stringify([
+        {
+          id: existing.id.toUpperCase(),
+          title: "Collision probe",
+          slug: "collision-probe",
+          parent: null,
+          indent: 0,
+          content: "<p>imported body</p>",
+        },
+        {
+          id: "Kept Page",
+          title: "Kept",
+          slug: "kept-page",
+          parent: null,
+          indent: 0,
+          content: "<p>kept body</p>",
+        },
+      ]),
+    );
+    const res = hax(
+      env,
+      [
+        "site",
+        "site:items-import",
+        "--items-import",
+        file,
+        "--keep-ids",
+        ...NI,
+      ],
+      siteDir,
+    );
+    assert.equal(res.status, 0, res.describe);
+    const manifest = readSite(siteDir);
+    const ids = manifest.items.map((item) => item.id);
+    assert.equal(new Set(ids).size, ids.length, "ids stay unique");
+    assert.equal(
+      pageHtml(siteDir, existing),
+      before,
+      "existing page untouched",
+    );
+    const probe = itemBySlug(manifest, "collision-probe");
+    assert.ok(probe, "the item is still imported");
+    assert.notEqual(probe.id, existing.id, "under a new id");
+    assert.match(pageHtml(siteDir, probe), /imported body/);
+    // an id nothing else has is kept, in the form the site stores
+    assert.equal(itemBySlug(manifest, "kept-page").id, "kept-page");
+  },
+);
+
 test("site:items-import without a source says what is missing", opts, () => {
   const siteDir = path.join(workDir, "import-yaml");
   const before = readSite(siteDir).items.length;
