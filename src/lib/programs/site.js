@@ -5913,6 +5913,151 @@ export function newSiteRequest(options = {}, project = {}) {
   return { site: site };
 }
 
+// haxtheweb/issues#3434: Kit answers. --choice id=value, repeatable; the
+// value is read by the Kit's question type (skeleton `choices`) before it is
+// sent: boolean takes true/false/yes/no, pages takes a comma-separated list
+// of page ids, the rest are text.
+export function collectChoice(value, previous = {}) {
+  const raw = typeof value === "string" ? value : "";
+  const at = raw.indexOf("=");
+  if (at < 1) {
+    throw new Error(t("siteChoiceFormat", { value: raw }));
+  }
+  const answers = isObjectLike(previous) ? { ...previous } : {};
+  answers[raw.slice(0, at).trim()] = raw.slice(at + 1);
+  return answers;
+}
+
+export function skeletonChoiceList(skeleton) {
+  return isObjectLike(skeleton) && Array.isArray(skeleton.choices)
+    ? skeleton.choices.filter(
+        (c) => isObjectLike(c) && typeof c.id === "string" && c.id !== "",
+      )
+    : [];
+}
+
+export function coerceChoiceAnswers(choices, answers = {}) {
+  const byId = {};
+  choices.forEach((c) => {
+    byId[c.id] = c;
+  });
+  const out = {};
+  for (const id of Object.keys(answers)) {
+    const value = answers[id];
+    const choice = byId[id];
+    if (!choice || typeof value !== "string") {
+      // unknown ids are sent as given; createSite says what is wrong
+      out[id] = value;
+      continue;
+    }
+    if (choice.type === "boolean") {
+      const v = value.trim().toLowerCase();
+      if (v === "true" || v === "yes" || v === "y" || v === "1") {
+        out[id] = true;
+      } else if (v === "false" || v === "no" || v === "n" || v === "0") {
+        out[id] = false;
+      } else {
+        out[id] = value;
+      }
+    } else if (choice.type === "pages") {
+      out[id] = value
+        .split(",")
+        .map((v) => v.trim())
+        .filter((v) => v !== "");
+    } else {
+      out[id] = value;
+    }
+  }
+  return out;
+}
+
+// ask the Kit's unanswered questions in an interactive run
+export async function promptChoiceAnswers(choices, answers = {}) {
+  const out = { ...answers };
+  for (const choice of choices) {
+    if (Object.prototype.hasOwnProperty.call(out, choice.id)) {
+      continue;
+    }
+    const message = choice.label || choice.id;
+    const options = Array.isArray(choice.options)
+      ? choice.options
+          .filter((o) => isObjectLike(o) && typeof o.value === "string")
+          .map((o) => ({ value: o.value, label: o.label || o.value }))
+      : [];
+    let value;
+    if (choice.type === "boolean") {
+      value = await p.confirm({
+        message: message,
+        initialValue: choice.default === true,
+      });
+    } else if (choice.type === "pages" && options.length) {
+      value = await p.multiselect({
+        message: message,
+        options: options,
+        initialValues: Array.isArray(choice.default)
+          ? choice.default
+          : options.map((o) => o.value),
+        required: false,
+      });
+    } else if (
+      (choice.type === "select" || choice.type === "theme") &&
+      options.length
+    ) {
+      value = await p.select({
+        message: message,
+        options: options,
+        initialValue:
+          typeof choice.default === "string"
+            ? choice.default
+            : options[0].value,
+      });
+    } else {
+      value = await p.text({
+        message: message,
+        placeholder: choice.description || "",
+        initialValue: typeof choice.default === "string" ? choice.default : "",
+        validate: (v) =>
+          choice.required && (!v || String(v).trim() === "")
+            ? t("siteChoiceRequired", { choice: message })
+            : undefined,
+      });
+    }
+    if (p.isCancel(value)) {
+      throw new Error(t("siteChoicesCancelled"));
+    }
+    out[choice.id] = value;
+  }
+  return out;
+}
+
+// the backend's own resolver (haxcms-nodejs src/lib/skeletonChoices.js),
+// used for a --skeleton-file Kit; null on a haxcms-nodejs that predates Kits
+let skeletonChoicesResolver;
+async function loadSkeletonChoicesResolver() {
+  if (typeof skeletonChoicesResolver === "undefined") {
+    try {
+      // optional: ships in haxcms-nodejs releases after 26.11, and an older
+      // one has no Kits (the caller says so), so it is not a static import
+      const optionalModule =
+        "@haxtheweb/haxcms-nodejs/dist/lib/skeletonChoices.js";
+      const mod = await import(optionalModule);
+      const lib = mod && mod.applySkeletonChoices ? mod : mod && mod.default;
+      skeletonChoicesResolver =
+        lib && typeof lib.applySkeletonChoices === "function"
+          ? lib.applySkeletonChoices
+          : null;
+    } catch {
+      skeletonChoicesResolver = null;
+    }
+  }
+  return skeletonChoicesResolver;
+}
+
+// a createSite refusal (or a local Kit refusal) in the user's language
+function createSiteFailure(body) {
+  return new Error(apiMessage(body, t("siteNoApiResponse")));
+}
+
 export async function siteProcess(commandRun, project, port = "3000") {
   // auto select operations to perform if requested
   // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
@@ -5960,6 +6105,25 @@ export async function siteProcess(commandRun, project, port = "3000") {
   ) {
     throw new Error(t("siteSkeletonNoImport", { flag: "--import-site" }));
   }
+  const givenChoices = isObjectLike(commandRun.options.choice)
+    ? commandRun.options.choice
+    : {};
+  if (
+    Object.keys(givenChoices).length > 0 &&
+    !skeletonFilePath &&
+    !skeletonMachineName
+  ) {
+    throw new Error(
+      t("siteChoiceNeedsKit", {
+        nameFlag: "--skeleton-machine-name",
+        fileFlag: "--skeleton-file",
+      }),
+    );
+  }
+  // the Kit's questions are asked only in an interactive run
+  const askChoices = Boolean(
+    commandRun.options.i && !commandRun.options.auto && !commandRun.options.y,
+  );
   if (skeletonFilePath || skeletonMachineName) {
     siteRequest.build = {
       structure: "from-skeleton",
@@ -5974,9 +6138,64 @@ export async function siteProcess(commandRun, project, port = "3000") {
         throw new Error(t("siteInvalidSkeletonName"));
       }
       siteRequest.build.skeletonMachineName = normalizedMachineName;
+      // Kit answers: createSite fills them in (haxtheweb/issues#3434)
+      const skeletonRoute =
+        allRoutesLib.allRoutes.system.map.get["skeletons/:skeletonName"];
+      const skeletonResponse =
+        typeof skeletonRoute === "function"
+          ? await invokeRoute(
+              skeletonRoute,
+              {},
+              { name: normalizedMachineName, user_token: "fakeToken" },
+              { skeletonName: normalizedMachineName },
+            )
+          : null;
+      const installedSkeleton =
+        skeletonResponse &&
+        skeletonResponse.data &&
+        isObjectLike(skeletonResponse.data.data)
+          ? skeletonResponse.data.data
+          : null;
+      const choices = skeletonChoiceList(installedSkeleton);
+      let answers = coerceChoiceAnswers(choices, givenChoices);
+      if (askChoices && choices.length) {
+        answers = await promptChoiceAnswers(choices, answers);
+      }
+      if (choices.length || Object.keys(answers).length > 0) {
+        siteRequest.build.choices = answers;
+      }
     } else if (skeletonFilePath) {
       const skeletonFileData = loadSkeletonFileData(skeletonFilePath);
-      const skeleton = skeletonFileData.skeleton;
+      let skeleton = skeletonFileData.skeleton;
+      const choices = skeletonChoiceList(skeleton);
+      if (choices.length || Object.keys(givenChoices).length) {
+        // a Kit file is not installed, so its answers are filled in here,
+        // with the backend's own resolver, before the build is sent
+        const applySkeletonChoices = await loadSkeletonChoicesResolver();
+        if (!applySkeletonChoices) {
+          throw new Error(t("siteChoicesNeedNewerBackend"));
+        }
+        let answers = coerceChoiceAnswers(choices, givenChoices);
+        if (askChoices && choices.length) {
+          answers = await promptChoiceAnswers(choices, answers);
+        }
+        const themes = HAXCMS.getThemes();
+        const answered = applySkeletonChoices(
+          skeleton,
+          answers,
+          isObjectLike(themes) ? Object.keys(themes) : [],
+        );
+        if (!answered.ok) {
+          const failure = { message: answered.message };
+          if (answered.choice) {
+            failure.choice = answered.choice;
+          }
+          throw createSiteFailure(
+            annotateApiBody({ status: 400, data: failure }, 400),
+          );
+        }
+        skeleton = answered.skeleton;
+      }
       siteRequest.build.structure = skeleton.build.structure;
       siteRequest.build.type = skeleton.build.type;
       siteRequest.build.items = skeleton.build.items;
@@ -6204,6 +6423,17 @@ export async function siteProcess(commandRun, project, port = "3000") {
       site_token: "fakeToken",
     },
   );
+  // a refused Kit answer creates nothing: say why and stop
+  if (
+    siteRequest.build &&
+    siteRequest.build.choices &&
+    res &&
+    typeof res.statusCode === "number" &&
+    res.statusCode >= 400
+  ) {
+    throw createSiteFailure(res.data);
+  }
+
   // so we run it and then clear the screen
   // this is a bit of a hack but it works to give the user the feedback that the site was
   // created successfully, but only if not in quiet mode (default)
