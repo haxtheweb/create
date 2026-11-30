@@ -131,15 +131,15 @@ test(
 test("extractSkeletonPayload throws on a non-object skeleton", opts, () => {
   assert.throws(
     () => extractSkeletonPayload(null),
-    /Invalid skeleton JSON structure/,
+    /Invalid Kit JSON structure/,
   );
   assert.throws(
     () => extractSkeletonPayload("not an object"),
-    /Invalid skeleton JSON structure/,
+    /Invalid Kit JSON structure/,
   );
   assert.throws(
     () => extractSkeletonPayload(123),
-    /Invalid skeleton JSON structure/,
+    /Invalid Kit JSON structure/,
   );
 });
 
@@ -148,11 +148,11 @@ test("extractSkeletonPayload throws on a non-object skeleton", opts, () => {
 test("loadSkeletonFileData throws for an empty / missing path", opts, () => {
   assert.throws(
     () => loadSkeletonFileData(""),
-    /Skeleton file path is required/,
+    /Kit file path is required/,
   );
   assert.throws(
     () => loadSkeletonFileData("/no/such/file.json"),
-    /Skeleton file does not exist/,
+    /Kit file does not exist/,
   );
 });
 

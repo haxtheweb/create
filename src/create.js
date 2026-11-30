@@ -1599,7 +1599,7 @@ async function main() {
                   label: t("cliUseSkeletonFile"),
                 });
                 const selectedSkeleton = await p.select({
-                  message: t("cliTemplatePrompt"),
+                  message: t("cliKitPrompt"),
                   required: true,
                   options: skeletonOptions,
                   initialValue: skeletonOptions[0].value,
