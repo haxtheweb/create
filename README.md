@@ -43,6 +43,7 @@ hax start
 - `hax site mysite --y` - create a new HAXsite (HAXcms, single site)
   - in scripts and agents use `hax site mysite --y --no-i` so nothing prompts or launches a dev server (implied automatically when there is no TTY or `CI` is set)
 - `hax site mysite --skeleton-machine-name clean-one --y` - create a new HAXsite from an installed skeleton template
+  - a Kit (skeleton) that asks questions takes its answers with `--choice id=value`, for example `--choice team=Biology --choice pages=news,people`; interactive runs ask any you leave out, scripted runs use each question's default (https://github.com/haxtheweb/issues/issues/3434)
 - `hax wc --search "tooltip"` - Search existing HAX elements (tag, title, description, tags) before building a new one; `--format json` for scripts
 - `hax audit` - Audits web components for compliance with DDD (HAX design system)
 - `hax audit schema` - Validates `site.json`, skeletons, `haxProperties` (and their `demoSchema` / locales), `appstore.json` and Merlin commands against the HAX schemas
@@ -226,6 +227,10 @@ mdToSite
   --skeleton-file <char>              path to skeleton JSON file
   --skeleton-machine-name <char>      skeleton machine name (installed template)
                                       to create a site from
+  --choice <id=value>                 answer one of a Kit's questions as
+                                      id=value (repeat for each; pages take a
+                                      comma-separated list, yes/no questions
+                                      take true or false)
   --search <char>                     search query text or simple selector (for
                                       site:search)
   --search-field <char>               comma-separated fields for text search

@@ -41,6 +41,7 @@ import {
   isValidSiteTheme,
   siteSkeletonList,
   siteListOutput,
+  collectChoice,
 } from "./lib/programs/site.js";
 import {
   loadAliases,
@@ -238,6 +239,7 @@ async function main() {
     )
     .option("--skeleton-file <char>", t("cliOptSkeletonFile"))
     .option("--skeleton-machine-name <char>", t("cliOptSkeletonMachineName"))
+    .option("--choice <id=value>", t("cliOptChoice"), collectChoice, {})
     .option("--search <char>", t("cliOptSearchSiteSearch"))
     .option("--search-field <char>", t("cliOptSearchField"))
     .option("--search-case-sensitive", t("cliOptSearchCaseSensitive"))
@@ -368,6 +370,7 @@ async function main() {
     .option("--custom-theme-template <char>", t("cliOptCustomThemeTemplate"))
     .option("--skeleton-file <char>", t("cliOptSkeletonFile"))
     .option("--skeleton-machine-name <char>", t("cliOptSkeletonMachineName"))
+    .option("--choice <id=value>", t("cliOptChoice"), collectChoice, {})
     .option("--search <char>", t("cliOptSearch"))
     .option("--search-field <char>", t("cliOptSearchField"))
     .option("--search-case-sensitive", t("cliOptSearchCaseSensitive"))
