@@ -402,7 +402,7 @@ test(
     const written = JSON.parse(fs.readFileSync(target, "utf8"));
     assert.equal(written.meta.name, "exported");
     assert.ok(
-      outros.some((m) => m.includes("Skeleton exported to")),
+      outros.some((m) => m.includes("Kit exported to")),
       "success outro recorded",
     );
     fs.rmSync(target, { force: true });
@@ -422,7 +422,7 @@ test(
     });
     assert.equal(exitCode, 0);
     assert.ok(
-      outros.some((m) => m.includes("Failed to export skeleton")),
+      outros.some((m) => m.includes("Failed to export this site as a Kit")),
       "failure outro recorded",
     );
   },
@@ -497,7 +497,7 @@ test(
       "save-as-template route invoked",
     );
     assert.ok(
-      outros.some((m) => m.includes("Template installed as saved-template")),
+      outros.some((m) => m.includes("Kit installed as saved-template")),
       "install outro recorded",
     );
   },

@@ -583,7 +583,7 @@ test(
             },
             { name: "conflict-site", type: "site", path: root, extras: [] },
           ),
-        /only pass one skeleton source/,
+        /only pass one Kit source/,
       );
       await assert.rejects(
         () =>
