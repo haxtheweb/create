@@ -1377,7 +1377,9 @@ export async function writeStaticPublishPages(siteDirectory, domain = "") {
   try {
     const site = new haxcmsLib.HAXCMSSite();
     await site.loadSingle(root);
-    const drawing = await startThemeShells(root, site.manifest);
+    const drawing = await startThemeShells(root, site.manifest, {
+      roots: [root],
+    });
     let pages;
     try {
       pages = await staticPagesLib.renderStaticPages(site, {
@@ -1753,7 +1755,11 @@ export async function buildStaticSite(
     }
     // older haxcms-nodejs releases ignore cdn and keep the shell's own check
     // (and renderShell: the pages are then written without a drawn theme)
-    const drawing = await startThemeShells(out, site.manifest, cdn);
+    const drawing = await startThemeShells(out, site.manifest, {
+      cdn,
+      // the site's own folder: a build can install the theme there
+      roots: [root],
+    });
     let rendered;
     try {
       rendered = await staticPagesLib.renderStaticPages(site, {

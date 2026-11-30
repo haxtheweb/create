@@ -9,8 +9,10 @@
  * worker for where it is looked for), the worker fails or a page takes too
  * long, the pages are written without a drawn theme, as before.
  *
- * HAX_THEME_SHELL=0 turns it off; HAX_SSR_ELEMENTS points at a webcomponents
- * checkout or a node_modules that has the theme.
+ * The theme's code is looked for in HAX_SSR_ELEMENTS (a webcomponents
+ * checkout or a folder with a node_modules that has the theme), then the
+ * site's own folder (a build can `npm install --no-save` the theme there),
+ * then next to the CLI. HAX_THEME_SHELL=0 turns it off.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import * as path from "node:path";
@@ -52,17 +54,27 @@ export function drawableTheme(manifest) {
  * Start drawing a site's theme.
  * @param siteDirectory the site's folder (with site.json)
  * @param manifest the site's site.json
- * @param cdn where the published pages load build/ from ("./" or a CDN URL
- *   ending in "/"; "" when the shell decides in the browser, then "./")
+ * @param options { cdn, roots }: cdn is where the published pages load
+ *   build/ from ("./" or a CDN URL ending in "/"; "" when the shell decides
+ *   in the browser, then "./"); roots are more folders to find the theme's
+ *   code in (with a node_modules, such as the site's own folder when the
+ *   build installed the theme there)
  * @param deps injectable { spawn, workerPath, env, startTimeout, pageTimeout } for tests
  * @returns {Promise<{renderShell: Function, shellStyles: string, close: Function, stats: object}|{skipped: string}>}
  */
 export async function startThemeShells(
   siteDirectory,
   manifest,
-  cdn = "",
+  options = {},
   deps = {},
 ) {
+  const cdn = options && typeof options.cdn === "string" ? options.cdn : "";
+  const roots =
+    options && Array.isArray(options.roots)
+      ? options.roots
+          .filter((root) => typeof root === "string" && root !== "")
+          .map((root) => path.resolve(root))
+      : [];
   const env = deps.env || process.env;
   if (env.HAX_THEME_SHELL === "0") {
     return { skipped: "off" };
@@ -161,6 +173,7 @@ export async function startThemeShells(
         publicBuild:
           (typeof cdn === "string" && cdn !== "" ? cdn : "./") +
           "build/es6/node_modules/",
+        roots,
         elementsRoot: env.HAX_SSR_ELEMENTS
           ? path.resolve(env.HAX_SSR_ELEMENTS)
           : null,
