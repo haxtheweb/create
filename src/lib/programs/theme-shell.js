@@ -1,0 +1,217 @@
+/**
+ * Theme shells for static publishing (haxtheweb/issues#3431): draws the
+ * site's theme into every static page so the page shows its theme before any
+ * JavaScript runs. haxcms-nodejs's renderStaticPages takes the drawing as
+ * options.renderShell; the drawing itself happens in theme-shell-worker.mjs,
+ * a child process with Lit SSR and the theme's code.
+ *
+ * Drawing is best-effort: when the theme's code isn't installed (see the
+ * worker for where it is looked for), the worker fails or a page takes too
+ * long, the pages are written without a drawn theme, as before.
+ *
+ * HAX_THEME_SHELL=0 turns it off; HAX_SSR_ELEMENTS points at a webcomponents
+ * checkout or a node_modules that has the theme.
+ */
+import { spawn as nodeSpawn } from "node:child_process";
+import * as path from "node:path";
+
+// starting loads Lit SSR, the store and the theme; one page takes ~100ms
+const START_TIMEOUT = 60000;
+const PAGE_TIMEOUT = 20000;
+
+/**
+ * Whether a site's theme can be drawn: a @haxtheweb package theme on DDD.
+ * A theme in the site's own custom/ folder isn't drawn yet.
+ * @param manifest site.json
+ * @returns {{element: string, path: string}|null}
+ */
+export function drawableTheme(manifest) {
+  const theme =
+    manifest && manifest.metadata && manifest.metadata.theme
+      ? manifest.metadata.theme
+      : null;
+  if (
+    !theme ||
+    typeof theme.element !== "string" ||
+    typeof theme.path !== "string" ||
+    !/^@haxtheweb\//.test(theme.path)
+  ) {
+    return null;
+  }
+  const designSystem =
+    typeof theme.designSystem === "string"
+      ? theme.designSystem.trim().toLowerCase()
+      : "";
+  if (designSystem !== "" && designSystem !== "ddd") {
+    return null;
+  }
+  return { element: theme.element, path: theme.path };
+}
+
+/**
+ * Start drawing a site's theme.
+ * @param siteDirectory the site's folder (with site.json)
+ * @param manifest the site's site.json
+ * @param cdn where the published pages load build/ from ("./" or a CDN URL
+ *   ending in "/"; "" when the shell decides in the browser, then "./")
+ * @param deps injectable { spawn, workerPath, env, startTimeout, pageTimeout } for tests
+ * @returns {Promise<{renderShell: Function, shellStyles: string, close: Function, stats: object}|{skipped: string}>}
+ */
+export async function startThemeShells(
+  siteDirectory,
+  manifest,
+  cdn = "",
+  deps = {},
+) {
+  const env = deps.env || process.env;
+  if (env.HAX_THEME_SHELL === "0") {
+    return { skipped: "off" };
+  }
+  const theme = drawableTheme(manifest);
+  if (!theme) {
+    return { skipped: "theme" };
+  }
+  const spawn = deps.spawn || nodeSpawn;
+  const workerPath =
+    deps.workerPath || path.join(__dirname, "theme-shell-worker.mjs");
+  const startTimeout = deps.startTimeout || START_TIMEOUT;
+  const pageTimeout = deps.pageTimeout || PAGE_TIMEOUT;
+  let child;
+  try {
+    child = spawn(process.execPath, [workerPath], {
+      stdio: ["pipe", "pipe", "ignore"],
+      env,
+    });
+  } catch {
+    return { skipped: "spawn-failed" };
+  }
+  const waiting = new Map();
+  let nextId = 1;
+  let ready = null;
+  let closed = false;
+  let buffer = "";
+  const stats = { drawn: 0, failed: 0 };
+  const stop = () => {
+    if (closed) {
+      return;
+    }
+    closed = true;
+    try {
+      child.stdin.end();
+    } catch {
+      // already gone
+    }
+    child.kill();
+    for (const settle of waiting.values()) {
+      settle(null);
+    }
+    waiting.clear();
+  };
+  const started = new Promise((resolve) => {
+    ready = resolve;
+  });
+  const onLine = (line) => {
+    let doc;
+    try {
+      doc = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (doc.ready) {
+      ready({
+        ok: true,
+        styles: typeof doc.styles === "string" ? doc.styles : "",
+      });
+    } else if (doc.fatal) {
+      ready({ ok: false, reason: doc.fatal, message: doc.message });
+    } else if (doc.id !== undefined && waiting.has(doc.id)) {
+      const settle = waiting.get(doc.id);
+      waiting.delete(doc.id);
+      settle(
+        typeof doc.shadow === "string"
+          ? { shadow: doc.shadow, palette: doc.palette || "" }
+          : null,
+      );
+    }
+  };
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) !== -1) {
+      onLine(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+    }
+  });
+  child.on("error", () => ready({ ok: false, reason: "spawn-failed" }));
+  child.on("close", () => {
+    ready({ ok: false, reason: "exit" });
+    closed = true;
+    for (const settle of waiting.values()) {
+      settle(null);
+    }
+    waiting.clear();
+  });
+  child.stdin.on("error", () => {});
+  child.stdin.write(
+    JSON.stringify({
+      init: {
+        siteDirectory: path.resolve(siteDirectory),
+        element: theme.element,
+        path: theme.path,
+        publicBuild:
+          (typeof cdn === "string" && cdn !== "" ? cdn : "./") +
+          "build/es6/node_modules/",
+        elementsRoot: env.HAX_SSR_ELEMENTS
+          ? path.resolve(env.HAX_SSR_ELEMENTS)
+          : null,
+      },
+    }) + "\n",
+  );
+  let startTimer;
+  const start = await Promise.race([
+    started,
+    new Promise((resolve) => {
+      startTimer = setTimeout(
+        () => resolve({ ok: false, reason: "timeout" }),
+        startTimeout,
+      );
+    }),
+  ]);
+  clearTimeout(startTimer);
+  if (!start.ok) {
+    stop();
+    return { skipped: start.reason, message: start.message };
+  }
+  const renderShell = ({ item, attributes }) => {
+    if (closed) {
+      return Promise.resolve(null);
+    }
+    const id = nextId++;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        // a page that hangs takes the worker with it; the rest are plain
+        waiting.delete(id);
+        stats.failed++;
+        stop();
+        resolve(null);
+      }, pageTimeout);
+      waiting.set(id, (drawn) => {
+        clearTimeout(timer);
+        if (drawn === null) {
+          stats.failed++;
+        } else {
+          stats.drawn++;
+        }
+        resolve(drawn);
+      });
+      child.stdin.write(
+        JSON.stringify({
+          id,
+          item: { id: item && item.id ? String(item.id) : "" },
+          attributes,
+        }) + "\n",
+      );
+    });
+  };
+  return { renderShell, shellStyles: start.styles, close: stop, stats };
+}

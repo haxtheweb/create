@@ -726,6 +726,7 @@
   "siteRebuildDone": "Rebuilt: {targets}",
   "siteBuildStaticDone": "Static site in {out} ({pages} rendered pages)",
   "siteBuildStaticNoRenderer": "This haxcms-nodejs has no page renderer; update the HAX CLI to render each page",
+  "siteBuildStaticShells": "Drew the site's theme into {drawn} pages ({failed} without it)",
   "siteArchiveInsideSite": "The archive can't be written inside the site it archives",
   "siteArchiveDone": "Site archived to {path}",
   "siteRestoreAbsoluteEntry": "Archive entry {entry} uses an absolute path",

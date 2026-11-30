@@ -25,6 +25,7 @@ import {
   rejectShellMetacharacters,
 } from "../utils.js";
 import { log, structuredOutputEnabled, writeData } from "../logging.js";
+import { startThemeShells } from "./theme-shell.js";
 import {
   isSSRFError,
   resolveLocalPath,
@@ -1376,7 +1377,19 @@ export async function writeStaticPublishPages(siteDirectory, domain = "") {
   try {
     const site = new haxcmsLib.HAXCMSSite();
     await site.loadSingle(root);
-    const pages = await staticPagesLib.renderStaticPages(site, { domain });
+    const drawing = await startThemeShells(root, site.manifest);
+    let pages;
+    try {
+      pages = await staticPagesLib.renderStaticPages(site, {
+        domain,
+        renderShell: drawing.renderShell,
+        shellStyles: drawing.shellStyles,
+      });
+    } finally {
+      if (drawing.close) {
+        drawing.close();
+      }
+    }
     for (const page of pages) {
       const target = path.resolve(root, page.path);
       if (!target.startsWith(root + path.sep)) {
@@ -1621,8 +1634,10 @@ function copySiteForStaticBuild(from, to, skipDir) {
  * llms.md for agents that ask for Markdown, without the files and links
  * only a HAX server answers. domain is the
  * published address when site.json has none. Returns
- * { out, pages, renderer } where renderer is false with a haxcms-nodejs
- * that has no page renderer (the shell is then the entry point, as before).
+ * { out, pages, renderer, cdn, shells } where renderer is false with a
+ * haxcms-nodejs that has no page renderer (the shell is then the entry
+ * point, as before) and shells counts the pages drawn with the site's theme
+ * ({ drawn, failed, skipped? }, see theme-shell.js).
  */
 export async function buildStaticSite(
   siteDirectory,
@@ -1718,6 +1733,8 @@ export async function buildStaticSite(
     staticPagesLib && typeof staticPagesLib.renderStaticPages === "function"
   );
   let pages = 0;
+  // pages drawn with the site's theme (haxtheweb/issues#3431)
+  let shells = { drawn: 0, failed: 0, skipped: "renderer" };
   if (renderer) {
     // the live-only files (llms.txt with x/api links, the API catalog) leave
     // the output; the renderer returns the static llms.txt written below
@@ -1735,10 +1752,24 @@ export async function buildStaticSite(
       }
     }
     // older haxcms-nodejs releases ignore cdn and keep the shell's own check
-    const rendered = await staticPagesLib.renderStaticPages(site, {
-      domain,
-      cdn,
-    });
+    // (and renderShell: the pages are then written without a drawn theme)
+    const drawing = await startThemeShells(out, site.manifest, cdn);
+    let rendered;
+    try {
+      rendered = await staticPagesLib.renderStaticPages(site, {
+        domain,
+        cdn,
+        renderShell: drawing.renderShell,
+        shellStyles: drawing.shellStyles,
+      });
+    } finally {
+      if (drawing.close) {
+        drawing.close();
+      }
+    }
+    shells = drawing.stats
+      ? { drawn: drawing.stats.drawn, failed: drawing.stats.failed }
+      : { drawn: 0, failed: 0, skipped: drawing.skipped };
     for (const page of rendered) {
       const target = path.resolve(out, page.path);
       if (!target.startsWith(out + path.sep)) {
@@ -1761,7 +1792,7 @@ export async function buildStaticSite(
       }
     }
   }
-  return { out, pages, renderer, cdn };
+  return { out, pages, renderer, cdn, shells };
 }
 
 /**
@@ -4686,6 +4717,13 @@ export async function siteCommandDetected(commandRun) {
             );
             if (!built.renderer) {
               log(t("siteBuildStaticNoRenderer"), "warn");
+            } else if (built.shells && built.shells.drawn > 0) {
+              log(
+                t("siteBuildStaticShells", {
+                  drawn: built.shells.drawn,
+                  failed: built.shells.failed,
+                }),
+              );
             }
           }
         } catch (e) {
