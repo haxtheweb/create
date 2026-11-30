@@ -1,0 +1,360 @@
+/**
+ * Worker for static publishing's theme shells (haxtheweb/issues#3431): draws
+ * a site's theme with Lit SSR, once per page, so each static page shows the
+ * theme before any JavaScript runs. Runs in its own node process (see
+ * theme-shell.js): the DOM shim it installs and the element modules it loads
+ * must not touch the CLI's own process.
+ *
+ * Plain ESM, excluded from babel (babel.config.js): the babel build rewrites
+ * import() into require(), which cannot load the ESM-only @lit-labs/ssr and
+ * element modules.
+ *
+ * Protocol: JSON lines on stdin and stdout.
+ *   in:  { init: { siteDirectory, element, path, elementsRoot, publicBuild } }
+ *        first line; publicBuild is where the published page loads
+ *        build/es6/node_modules/ from (assets elements point at go there)
+ *   out: { ready: true, styles } | { fatal: "<code>", message }
+ *        styles: the design system's page-level sheet (DDD's global styles,
+ *        the SSR kit's globalCss), "" when DDD isn't there
+ *   in:  { id, item: { id }, attributes: { name: value } }  one per page
+ *   out: { id, shadow, palette }  the theme's shadow root, one
+ *                        <template shadowrootmode="open">…</template>, and
+ *                        the palette it drew with ("" for none)
+ *        { id, error }   this page is left without a drawn theme
+ *
+ * Elements come from a webcomponents checkout or node_modules that has
+ * @haxtheweb/haxcms-elements: elementsRoot (HAX_SSR_ELEMENTS), then the
+ * site's folder, then the CLI's. The theme draws itself fresh in the browser
+ * (no hydration), so these may be a different release than the CDN's.
+ */
+/* eslint-disable n/no-process-exit --
+   this is a standalone child process: it exits itself once stdout has flushed */
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+  findPackageDir,
+  findSsrKit,
+  installResolverFallback,
+  resolveElementFile,
+} from "./ssr-resolve.mjs";
+
+const STORE = "@haxtheweb/haxcms-elements/lib/core/haxcms-site-store.js";
+// a package specifier the theme loads from (manifest metadata.theme.path)
+const PACKAGE_SPECIFIER = /^@haxtheweb\/[a-z0-9._-]+\/[\w./-]+\.js$/;
+const THEME_TAG = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
+const ATTRIBUTE_NAME = /^[a-z][a-z0-9-]*$/;
+// the markers Lit SSR leaves for hydration; the theme draws itself fresh in
+// the browser, so they are only bytes
+const LIT_MARKERS = /<!--\/?lit-(?:part|node)[^>]{0,64}-->/g;
+
+const out = (doc, done) =>
+  process.stdout.write(JSON.stringify(doc) + "\n", done);
+
+const escapeAttribute = (value) =>
+  String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+/**
+ * Where the elements come from: the first root that has haxcms-elements.
+ * @returns {string|null}
+ */
+export function findElementsRoot(roots) {
+  for (const root of roots) {
+    if (!root) {
+      continue;
+    }
+    const file = resolveElementFile(root, STORE);
+    if (file && existsSync(file)) {
+      return root;
+    }
+  }
+  return null;
+}
+
+/**
+ * The theme's own markup: the open declarative shadow root right inside the
+ * theme element Lit SSR wrote, without Lit's markers, or null.
+ * @param {string} rendered Lit SSR output for <tag ...></tag>
+ * @param {string} tag
+ */
+export function shadowOf(rendered, tag) {
+  const markup = String(rendered || "");
+  const open = markup.indexOf("<" + tag);
+  if (open === -1) {
+    return null;
+  }
+  const openEnd = markup.indexOf(">", open);
+  const close = markup.lastIndexOf("</" + tag + ">");
+  if (openEnd === -1 || close === -1 || close < openEnd) {
+    return null;
+  }
+  const inner = markup.substring(openEnd + 1, close).trim();
+  const templateEnd = inner.lastIndexOf("</template>");
+  if (
+    !inner.startsWith("<template") ||
+    templateEnd === -1 ||
+    templateEnd + "</template>".length !== inner.length
+  ) {
+    return null;
+  }
+  return inner.replace(LIT_MARKERS, "");
+}
+
+/**
+ * The palette the theme drew itself with (data-palette, which Lit SSR
+ * reflects onto the theme element from its default), or "" when it has none.
+ * The page writes it when the site picked none, so the drawn theme has the
+ * colors it will have once its code runs.
+ */
+export function paletteOf(rendered, tag) {
+  const markup = String(rendered || "");
+  const open = markup.indexOf("<" + tag);
+  const end = open === -1 ? -1 : markup.indexOf(">", open);
+  if (end === -1) {
+    return "";
+  }
+  const found = /\sdata-palette="(\d{1,2})"/.exec(markup.substring(open, end));
+  return found ? found[1] : "";
+}
+
+/** <tag a="b" c></tag>, with the names and values the page writes */
+export function elementMarkup(tag, attributes) {
+  let markup = "<" + tag;
+  for (const name of Object.keys(attributes || {})) {
+    if (!ATTRIBUTE_NAME.test(name)) {
+      continue;
+    }
+    const value = attributes[name];
+    markup +=
+      value === "" || value === true
+        ? " " + name
+        : " " + name + '="' + escapeAttribute(value) + '"';
+  }
+  return markup + "></" + tag + ">";
+}
+
+/**
+ * The page-level sheet the browser puts on the document from JavaScript
+ * (DDD's global styles: tokens, fonts, palettes), without the SSR kit's
+ * primitive rules (those are for fallback markup, not a site's content).
+ */
+async function pageStyles(kit, root, load, publish) {
+  const file = resolveElementFile(root, "@haxtheweb/d-d-d/lib/DDDStyles.js");
+  if (!file || !existsSync(file) || typeof kit.globalCss !== "function") {
+    return "";
+  }
+  try {
+    const ddd = await load(file);
+    if (!ddd.DDDAllStyles) {
+      return "";
+    }
+    const css = publish(kit.globalCss(ddd.DDDAllStyles, { primitives: false }));
+    return kit.hasLocalPath(css) ? "" : css;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Assets elements resolve from import.meta.url (simple-icon's SVGs, DDD's
+ * icon masks) are file: URLs here; they point at the published build
+ * instead. Whatever still names a file on this machine is never published.
+ */
+function publisher(kit, root, publicBuild) {
+  return (markup) =>
+    kit.publishUrls(
+      kit.publishUrls(markup, path.join(root, "node_modules"), publicBuild),
+      path.join(root, "elements"),
+      publicBuild + "@haxtheweb/",
+    );
+}
+
+/**
+ * Where the published page loads the element build from: an http(s) URL or
+ * a relative path ending in "/build/es6/node_modules/" (pages set <base> to
+ * the site, so "./" works at any depth); "./build/es6/node_modules/" otherwise.
+ */
+export function publicBuildOf(value) {
+  const fallback = "./build/es6/node_modules/";
+  if (
+    typeof value !== "string" ||
+    !value.endsWith("/build/es6/node_modules/")
+  ) {
+    return fallback;
+  }
+  if (/^https?:\/\/[^/\s"'<>]+\//i.test(value) || /^\.\/build\//.test(value)) {
+    return /["'<>\s]/.test(value) ? fallback : value;
+  }
+  return fallback;
+}
+
+async function start(init) {
+  const cliDir = path.dirname(fileURLToPath(import.meta.url));
+  const siteDirectory = path.resolve(init.siteDirectory || ".");
+  const tag = String(init.element || "");
+  const publicBuild = publicBuildOf(init.publicBuild);
+  const specifier = String(init.path || "");
+  if (!THEME_TAG.test(tag) || !PACKAGE_SPECIFIER.test(specifier)) {
+    return {
+      fatal: "theme",
+      message: `the theme ${tag} does not load from a @haxtheweb package`,
+    };
+  }
+  const root = findElementsRoot([init.elementsRoot, siteDirectory, cliDir]);
+  if (!root) {
+    return {
+      fatal: "missing-elements",
+      message:
+        "@haxtheweb/haxcms-elements is not installed (set HAX_SSR_ELEMENTS to a webcomponents checkout or a node_modules that has it)",
+    };
+  }
+  const themeFile = resolveElementFile(root, specifier);
+  if (!themeFile || !existsSync(themeFile)) {
+    return { fatal: "missing-theme", message: `Cannot find ${specifier}` };
+  }
+  // the elements and the renderer share one copy of lit
+  const ssrDir = findPackageDir("@lit-labs/ssr", [root, cliDir]);
+  if (!ssrDir) {
+    return { fatal: "missing-ssr", message: "@lit-labs/ssr is not installed" };
+  }
+  const litDir = findPackageDir("lit", [root, ssrDir, cliDir]);
+  const kitFile = findSsrKit(cliDir, root);
+  if (!litDir || !kitFile) {
+    return {
+      fatal: "missing-ssr-kit",
+      message:
+        "lit or the SSR render kit (@haxtheweb/haxcms-nodejs) is missing",
+    };
+  }
+  const manifest = JSON.parse(
+    readFileSync(path.join(siteDirectory, "site.json"), "utf8"),
+  );
+  const load = (file) => import(pathToFileURL(file).href);
+  const kit = await load(kitFile);
+  if (
+    typeof kit.shellStylesRenderer !== "function" ||
+    typeof kit.publishUrls !== "function"
+  ) {
+    return {
+      fatal: "missing-ssr-kit",
+      message: "the SSR render kit is from before theme shells",
+    };
+  }
+  installResolverFallback(() => {});
+  // the shim has to exist before any element module is evaluated
+  await load(path.join(ssrDir, "lib", "install-global-dom-shim.js"));
+  kit.installInertDom();
+  const { render } = await load(path.join(ssrDir, "lib", "render.js"));
+  const { LitElementRenderer } = await load(
+    path.join(ssrDir, "lib", "lit-element-renderer.js"),
+  );
+  const { html, unsafeStatic } = await load(
+    path.join(litDir, "static-html.js"),
+  );
+  const { store } = await load(resolveElementFile(root, STORE));
+  store.loadManifest(manifest);
+  await load(themeFile);
+  if (!globalThis.customElements.get(tag)) {
+    return { fatal: "theme", message: `${specifier} does not define ${tag}` };
+  }
+  const renderInfo = {
+    elementRenderers: [kit.shellStylesRenderer(LitElementRenderer)],
+  };
+  const publish = publisher(kit, root, publicBuild);
+  return {
+    styles: await pageStyles(kit, root, load, publish),
+    async draw(item, attributes) {
+      store.activeId = item && item.id ? String(item.id) : null;
+      const markup = elementMarkup(tag, attributes);
+      const { html: rendered, truncated } = await kit.collectCapped(
+        render(html`${unsafeStatic(markup)}`, renderInfo),
+      );
+      if (truncated) {
+        throw new Error("the theme's markup is too large");
+      }
+      let shadow = shadowOf(rendered, tag);
+      if (shadow === null) {
+        throw new Error("the theme drew no shadow root");
+      }
+      shadow = publish(shadow);
+      if (kit.hasLocalPath(shadow)) {
+        throw new Error("the theme's markup names a file on this machine");
+      }
+      return { shadow, palette: paletteOf(rendered, tag) };
+    },
+  };
+}
+
+async function main() {
+  // elements log, and anything they throw later belongs to no page: keep
+  // stdout for the protocol
+  console.log = () => {};
+  console.info = () => {};
+  console.debug = () => {};
+  console.warn = () => {};
+  console.error = () => {};
+  process.on("uncaughtException", () => {});
+  process.on("unhandledRejection", () => {});
+  const lines = createInterface({ input: process.stdin });
+  let theme = null;
+  // pages are drawn one at a time: the store holds one active page
+  let queue = Promise.resolve();
+  lines.on("line", (line) => {
+    queue = queue.then(async () => {
+      let message;
+      try {
+        message = JSON.parse(line);
+      } catch {
+        return;
+      }
+      if (message && message.init) {
+        try {
+          const started = await start(message.init);
+          if (started.fatal) {
+            out(started, () => process.exit(0));
+            return;
+          }
+          theme = started;
+          out({ ready: true, styles: started.styles });
+        } catch (error) {
+          out(
+            {
+              fatal: "start",
+              message: String((error && error.message) || error).slice(0, 300),
+            },
+            () => process.exit(0),
+          );
+        }
+        return;
+      }
+      if (!theme || !message || message.id === undefined) {
+        return;
+      }
+      try {
+        const drawn = await theme.draw(message.item, message.attributes);
+        out({ id: message.id, shadow: drawn.shadow, palette: drawn.palette });
+      } catch (error) {
+        out({
+          id: message.id,
+          error: String((error && error.message) || error).slice(0, 300),
+        });
+      }
+    });
+  });
+  lines.on("close", () => {
+    queue.then(() => process.exit(0));
+  });
+}
+
+// imported by the unit tests for its helpers; run as a worker otherwise
+if (
+  process.argv[1] &&
+  fileURLToPath(import.meta.url) === path.resolve(process.argv[1])
+) {
+  main();
+}
