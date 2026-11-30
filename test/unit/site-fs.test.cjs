@@ -1140,6 +1140,47 @@ test(
   },
 );
 
+// haxtheweb/issues#3427: the export says where the site lives. A renderer
+// that knows (haxcms-nodejs with the base path meta) writes it into the home
+// page and, with a known address, into 404.html, which replaces the site's
+test(
+  "buildStaticSite writes the renderer's 404.html with the site's base path",
+  { ...opts, timeout: 60000 },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-404-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const out = path.join(parent, "out");
+      const built = await buildStaticSite(
+        root,
+        out,
+        "https://intranet.example.edu/dept/handbook/",
+      );
+      const home = fs.readFileSync(path.join(out, "index.html"), "utf8");
+      const meta = '<meta name="haxcms-base-path" content="/dept/handbook/">';
+      if (!built.renderer || home.indexOf(meta) === -1) {
+        // an older haxcms-nodejs renderer: nothing to check yet
+        return;
+      }
+      assert.ok(
+        fs.readFileSync(path.join(out, "404.html"), "utf8").indexOf(meta) !==
+          -1,
+      );
+      // without an address the home page uses its own folder
+      await buildStaticSite(root, out, "");
+      assert.ok(
+        fs
+          .readFileSync(path.join(out, "index.html"), "utf8")
+          .indexOf('<meta name="haxcms-base-path" content="./">') !== -1,
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
 test(
   "buildStaticSite only replaces a folder it made",
   { ...opts, timeout: 60000 },

@@ -1744,7 +1744,14 @@ export async function buildStaticSite(
       if (!target.startsWith(out + path.sep)) {
         continue;
       }
-      if (page.path !== "index.html" && fs.existsSync(target)) {
+      // index.html and 404.html are the renderer's own versions of the
+      // shell and the redirect page (404.html says where the site lives,
+      // haxtheweb/issues#3427); anything else the site already has stays
+      if (
+        page.path !== "index.html" &&
+        page.path !== "404.html" &&
+        fs.existsSync(target)
+      ) {
         continue;
       }
       fs.mkdirSync(path.dirname(target), { recursive: true });
