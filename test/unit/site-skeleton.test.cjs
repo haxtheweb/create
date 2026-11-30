@@ -146,10 +146,7 @@ test("extractSkeletonPayload throws on a non-object skeleton", opts, () => {
 // --- loadSkeletonFileData ---
 
 test("loadSkeletonFileData throws for an empty / missing path", opts, () => {
-  assert.throws(
-    () => loadSkeletonFileData(""),
-    /Kit file path is required/,
-  );
+  assert.throws(() => loadSkeletonFileData(""), /Kit file path is required/);
   assert.throws(
     () => loadSkeletonFileData("/no/such/file.json"),
     /Kit file does not exist/,
