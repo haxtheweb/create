@@ -22,8 +22,10 @@ const START_TIMEOUT = 60000;
 const PAGE_TIMEOUT = 20000;
 
 /**
- * Whether a site's theme can be drawn: a @haxtheweb package theme on DDD.
- * A theme in the site's own custom/ folder isn't drawn yet.
+ * Whether a site's theme can be drawn: a @haxtheweb package theme, with the
+ * design system the site picks ("" for DDD; the worker draws it with that
+ * system's styles when the theme takes one). A theme in the site's own
+ * custom/ folder isn't drawn yet.
  * @param manifest site.json
  * @returns {{element: string, path: string}|null}
  */
@@ -44,10 +46,11 @@ export function drawableTheme(manifest) {
     typeof theme.designSystem === "string"
       ? theme.designSystem.trim().toLowerCase()
       : "";
-  if (designSystem !== "" && designSystem !== "ddd") {
-    return null;
-  }
-  return { element: theme.element, path: theme.path };
+  return {
+    element: theme.element,
+    path: theme.path,
+    designSystem: designSystem === "ddd" ? "" : designSystem,
+  };
 }
 
 /**
@@ -133,6 +136,8 @@ export async function startThemeShells(
       ready({
         ok: true,
         styles: typeof doc.styles === "string" ? doc.styles : "",
+        designSystem:
+          typeof doc.designSystem === "string" ? doc.designSystem : "",
       });
     } else if (doc.fatal) {
       ready({ ok: false, reason: doc.fatal, message: doc.message });
@@ -174,6 +179,7 @@ export async function startThemeShells(
         siteDirectory: path.resolve(siteDirectory),
         element: theme.element,
         path: theme.path,
+        designSystem: theme.designSystem,
         publicBuild:
           (typeof cdn === "string" && cdn !== "" ? cdn : "./") +
           "build/es6/node_modules/",
@@ -230,5 +236,16 @@ export async function startThemeShells(
       );
     });
   };
-  return { renderShell, shellStyles: start.styles, close: stop, stats };
+  // each page answers which design system it was drawn on, so the page is
+  // only written with a drawn theme that matches the site's
+  const designSystem = start.designSystem;
+  const answer = (drawn) =>
+    drawn === null ? null : { ...drawn, designSystem };
+  const draw = renderShell;
+  return {
+    renderShell: (context) => draw(context).then(answer),
+    shellStyles: start.styles,
+    close: stop,
+    stats,
+  };
 }

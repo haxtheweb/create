@@ -80,15 +80,18 @@ function fakeSpawn(script) {
   return { spawn, children };
 }
 
-test("drawableTheme: @haxtheweb package themes on DDD only", () => {
-  assert.deepEqual(drawableTheme(manifest(CLEAN)), CLEAN);
+test("drawableTheme: @haxtheweb package themes, with the site's design system", () => {
+  assert.deepEqual(drawableTheme(manifest(CLEAN)), {
+    ...CLEAN,
+    designSystem: "",
+  });
+  assert.deepEqual(drawableTheme(manifest({ ...CLEAN, designSystem: "ddd" })), {
+    ...CLEAN,
+    designSystem: "",
+  });
   assert.deepEqual(
-    drawableTheme(manifest({ ...CLEAN, designSystem: "ddd" })),
-    CLEAN,
-  );
-  assert.equal(
-    drawableTheme(manifest({ ...CLEAN, designSystem: "bootstrap" })),
-    null,
+    drawableTheme(manifest({ ...CLEAN, designSystem: " Future-Traveler " })),
+    { ...CLEAN, designSystem: "future-traveler" },
   );
   assert.equal(
     drawableTheme(
@@ -139,6 +142,7 @@ test("startThemeShells draws each page through the worker", async () => {
     shadow: SHADOW,
     palette: "5",
     responsive: { sm: 600, md: 900, lg: 1200, xl: 1440, menu: true },
+    designSystem: "",
   });
   assert.deepEqual(children[0].written[1], {
     id: 1,
@@ -175,8 +179,30 @@ test("a page the worker can't draw comes back null and is counted", async () => 
     shadow: SHADOW,
     palette: "",
     responsive: null,
+    designSystem: "",
   });
   assert.deepEqual(drawing.stats, { drawn: 1, failed: 1 });
+  drawing.close();
+});
+
+test("the site's design system goes to the worker, and each page says which it drew on", async () => {
+  const { spawn, children } = fakeSpawn({
+    init: {
+      ready: true,
+      styles: ":root{--y:2}",
+      designSystem: "future-traveler",
+    },
+    page: (doc) => ({ id: doc.id, shadow: SHADOW }),
+  });
+  const drawing = await startThemeShells(
+    "/site",
+    manifest({ ...CLEAN, designSystem: "future-traveler" }),
+    { cdn: "./" },
+    { spawn, workerPath: "worker.mjs", env: {} },
+  );
+  assert.equal(children[0].written[0].init.designSystem, "future-traveler");
+  const drawn = await drawing.renderShell({ item: { id: "a" } });
+  assert.equal(drawn.designSystem, "future-traveler");
   drawing.close();
 });
 
@@ -448,4 +474,82 @@ test("worker helpers: font faces and a theme's own design system", async () => {
     "",
   );
   assert.equal(await w.fontFaces("/nowhere", async () => ({}), ["Roboto"]), "");
+});
+
+test("worker helpers: the site's design system, read from the registry", async () => {
+  const w = await import(WORKER);
+  class Takes {
+    static get acceptsDesignSystems() {
+      return true;
+    }
+    static get defaultDesignSystem() {
+      return "starts-on";
+    }
+  }
+  assert.equal(
+    w.siteDesignSystemOf(" Future-Traveler ", Takes),
+    "future-traveler",
+  );
+  assert.equal(w.siteDesignSystemOf("", Takes), "starts-on");
+  assert.equal(w.siteDesignSystemOf("ddd", Takes), "starts-on");
+  assert.equal(w.siteDesignSystemOf("../x", Takes), "starts-on");
+  // a theme that takes no design system is drawn on DDD, as in the browser
+  assert.equal(w.siteDesignSystemOf("future-traveler", class {}), "");
+  assert.equal(w.siteDesignSystemOf("future-traveler", null), "");
+
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-ds-"));
+  try {
+    const pkg = (name, files) => {
+      const dir = path.join(root, "node_modules", ...name.split("/"));
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name, version: "1.0.0", type: "module" }),
+      );
+      for (const [file, text] of Object.entries(files)) {
+        fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+        fs.writeFileSync(path.join(dir, file), text);
+      }
+    };
+    pkg("@haxtheweb/haxcms-elements", {
+      "lib/designSystems.json": JSON.stringify({
+        good: { path: "@haxtheweb/ds/ds.js", activate: "activateGood" },
+        outside: { path: "../ds/ds.js", activate: "activateGood" },
+        "no-function": { path: "@haxtheweb/ds/ds.js", activate: "nothing" },
+        "no-file": { path: "@haxtheweb/ds/gone.js", activate: "activateGood" },
+      }),
+    });
+    pkg("@haxtheweb/ds", {
+      "ds.js":
+        "export function activateGood(manager){" +
+        'manager.addDesignSystem({name:"good",styles:[],fonts:["Roboto"]});' +
+        'manager.addDesignSystem({name:"half"})}',
+    });
+    const load = (file) => import(pathToFileURL(file).href);
+    const good = await w.registeredDesignSystem(root, load, "good");
+    assert.equal(good.name, "good");
+    assert.deepEqual(good.fonts, ["Roboto"]);
+    for (const name of [
+      "outside",
+      "no-function",
+      "no-file",
+      "half",
+      "none",
+      "",
+    ]) {
+      assert.equal(
+        await w.registeredDesignSystem(root, load, name),
+        null,
+        name,
+      );
+    }
+    assert.equal(
+      await w.registeredDesignSystem("/nowhere", load, "good"),
+      null,
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

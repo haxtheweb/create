@@ -10,10 +10,11 @@
  * element modules.
  *
  * Protocol: JSON lines on stdin and stdout.
- *   in:  { init: { siteDirectory, element, path, elementsRoot, roots, publicBuild } }
+ *   in:  { init: { siteDirectory, element, path, designSystem, elementsRoot, roots, publicBuild } }
  *        first line; publicBuild is where the published page loads
  *        build/es6/node_modules/ from (assets elements point at go there)
- *   out: { ready: true, styles } | { fatal: "<code>", message }
+ *   out: { ready: true, styles, designSystem } | { fatal: "<code>", message }
+ *        designSystem: the design system the page was drawn on ("" for DDD)
  *        styles: the page-level sheets the browser would add from
  *        JavaScript: DDD's global styles (the SSR kit's globalCss) and the
  *        theme's own (themePageStyles); "" when there are none
@@ -268,6 +269,87 @@ export async function themeDesignSystem(kit, root, load, Theme) {
   } catch {
     system = null;
   }
+  return designSystemCss(kit, root, load, system);
+}
+
+/**
+ * The design system a site picks in site.json (metadata.theme.designSystem),
+ * or, when it picks none, the one the theme starts on (defaultDesignSystem),
+ * as the browser applies it (haxcms-elements HAXCMSDesignSystems.js): only
+ * for a theme that accepts design systems, "" for DDD.
+ * @param {string} picked the site's designSystem value
+ * @param {Function} Theme the theme's class
+ * @returns {string} the system's name, "" for none or DDD
+ */
+export function siteDesignSystemOf(picked, Theme) {
+  const clean = (value) => {
+    const name = typeof value === "string" ? value.trim().toLowerCase() : "";
+    return /^[a-z0-9-]+$/.test(name) && name !== "ddd" ? name : "";
+  };
+  if (!Theme || Theme.acceptsDesignSystems !== true) {
+    return "";
+  }
+  return clean(picked) || clean(Theme.defaultDesignSystem);
+}
+
+/**
+ * A registered design system's definition ({ styles, fonts, ... }), read the
+ * way the browser gets it: the registry (haxcms-elements
+ * lib/designSystems.json) names the module and its activate function, which
+ * registers the system with the manager it is given. Here that is a stand-in
+ * manager that only keeps what is registered, so nothing touches a document.
+ * @returns {Promise<Object|null>}
+ */
+export async function registeredDesignSystem(root, load, name) {
+  const file = resolveElementFile(
+    root,
+    "@haxtheweb/haxcms-elements/lib/designSystems.json",
+  );
+  if (!name || !file || !existsSync(file)) {
+    return null;
+  }
+  try {
+    const registry = JSON.parse(readFileSync(file, "utf8"));
+    const entry = registry[name];
+    if (
+      !entry ||
+      typeof entry.path !== "string" ||
+      !/^@haxtheweb\/[\w./-]+\.js$/.test(entry.path) ||
+      typeof entry.activate !== "string"
+    ) {
+      return null;
+    }
+    const modulePath = resolveElementFile(root, entry.path);
+    if (!modulePath || !existsSync(modulePath)) {
+      return null;
+    }
+    const module = await load(modulePath);
+    if (typeof module[entry.activate] !== "function") {
+      return null;
+    }
+    const manager = {
+      systems: {},
+      active: null,
+      addDesignSystem(system) {
+        if (system && system.name && system.styles && system.fonts) {
+          this.systems[system.name] = system;
+        }
+      },
+    };
+    module[entry.activate](manager);
+    return manager.systems[name] || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The page-level CSS of a design system definition: its font faces and its
+ * styles (on top of DDD's, which the page already has, as the manager stacks
+ * a system that extends DDD on DDD)
+ * @returns {Promise<string>}
+ */
+async function designSystemCss(kit, root, load, system) {
   if (!system || typeof kit.cssTextOf !== "function") {
     return "";
   }
@@ -389,14 +471,34 @@ async function start(init) {
   const responsive = responsiveOf(globalThis.customElements.get(tag));
   const publish = publisher(kit, root, publicBuild);
   const Theme = globalThis.customElements.get(tag);
+  // the site's design system, when the theme takes one; a theme that turns
+  // on its own (ssrDesignSystem) keeps that
+  const systemName = siteDesignSystemOf(init.designSystem, Theme);
+  let siteSystemCss = "";
+  if (systemName) {
+    const system = await registeredDesignSystem(root, load, systemName);
+    if (!system) {
+      return {
+        fatal: "design-system",
+        message: `the design system ${systemName} could not be read`,
+      };
+    }
+    siteSystemCss = await designSystemCss(kit, root, load, system);
+  }
   const themeCss =
     themePageStyles(kit, Theme) +
-    (await themeDesignSystem(kit, root, load, Theme));
+    (await themeDesignSystem(kit, root, load, Theme)) +
+    siteSystemCss;
   const published = themeCss ? publish(themeCss) : "";
+  if (themeCss && kit.hasLocalPath(published)) {
+    return {
+      fatal: "local-path",
+      message: "the page styles name a file on this machine",
+    };
+  }
   return {
-    styles:
-      (await pageStyles(kit, root, load, publish)) +
-      (published && !kit.hasLocalPath(published) ? published : ""),
+    designSystem: systemName,
+    styles: (await pageStyles(kit, root, load, publish)) + published,
     async draw(item, attributes) {
       store.activeId = item && item.id ? String(item.id) : null;
       const markup = elementMarkup(tag, attributes);
@@ -455,7 +557,11 @@ async function main() {
             return;
           }
           theme = started;
-          out({ ready: true, styles: started.styles });
+          out({
+            ready: true,
+            styles: started.styles,
+            designSystem: started.designSystem,
+          });
         } catch (error) {
           out(
             {
