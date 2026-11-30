@@ -779,6 +779,8 @@
   "aliasOfferWhere": "Where should the alias be saved?",
   "aliasOfferUser": "Just for me ({file})",
   "aliasOfferProject": "In this folder's project file ({file})",
+  "aliasFileNotOwned": "Alias file {file} belongs to another account and was not read",
+  "aliasOverridesUser": "{alias} from {userFile} is replaced by the one in {file}",
   "siteActionSiteLoginLink": "Generate a one-time login link (forgot password)",
   "cliOptTtl": "lifetime of a site:login-link (seconds, or 10m / 1h); default 10m",
   "cliOptUser": "HAXcms account for site:login-link (defaults to the site admin)",

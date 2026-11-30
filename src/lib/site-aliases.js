@@ -116,26 +116,65 @@ export function parseAliasFile(text, file, homeDir = os.homedir()) {
   return { aliases, problems };
 }
 
+// this account's id, or null where the platform has none (Windows)
+function currentUid() {
+  return typeof process.getuid === "function" ? process.getuid() : null;
+}
+
 /**
  * Every alias visible from `cwd`. The user file is read first and project
  * files override it, nearest last so it wins.
+ *
+ * Security (trusted-alias-files): project files are found in every parent
+ * folder, so one can sit in a folder someone else writes to (/tmp, a shared
+ * mount). A project file owned by another account (root aside) is not read,
+ * and a project file that replaces an alias from the user's own file is
+ * reported, so `@prod` never quietly points somewhere new.
+ * `uid` is a parameter so the ownership rule can be tested.
  */
-export function loadAliases(cwd = process.cwd(), homeDir = os.homedir()) {
-  const files = [userAliasFile(homeDir), ...projectAliasFiles(cwd).reverse()];
+export function loadAliases(
+  cwd = process.cwd(),
+  homeDir = os.homedir(),
+  uid = currentUid(),
+) {
+  const userFile = userAliasFile(homeDir);
+  const files = [userFile, ...projectAliasFiles(cwd).reverse()];
   const aliases = {};
   const problems = [];
   const read = [];
+  let userNames = [];
   for (const file of files) {
     let text = null;
     try {
+      if (file !== userFile && uid !== null) {
+        const owner = fs.statSync(file).uid;
+        if (owner !== uid && owner !== 0) {
+          problems.push(t("aliasFileNotOwned", { file: file }));
+          continue;
+        }
+      }
       text = fs.readFileSync(file, "utf8");
     } catch {
       continue;
     }
     read.push(file);
     const parsed = parseAliasFile(text, file, homeDir);
+    if (file === userFile) {
+      userNames = Object.keys(parsed.aliases);
+    }
     Object.assign(aliases, parsed.aliases);
     problems.push(...parsed.problems);
+  }
+  for (const name of userNames) {
+    if (aliases[name].file !== userFile) {
+      problems.push(
+        t("aliasOverridesUser", {
+          alias: `@${name}`,
+          file: aliases[name].file,
+          userFile: userFile,
+        }),
+      );
+    }
   }
   return { aliases, problems, files: read };
 }

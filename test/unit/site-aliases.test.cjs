@@ -208,7 +208,20 @@ test("loadAliases reads the user file then project files, nearest wins", () => {
     assert.equal(loaded.aliases.outer.root, path.join(outer, "o"));
     assert.equal(loaded.aliases.onlyuser.root, path.join(home, "u"));
     assert.equal(loaded.files.length, 3);
-    assert.equal(loaded.problems.length, 1);
+    // the bad name, and @site from the user file being replaced
+    assert.equal(loaded.problems.length, 2);
+    const overridden = loaded.problems.filter((problem) =>
+      problem.includes("@site"),
+    );
+    assert.equal(overridden.length, 1, "one report per replaced user alias");
+    assert.ok(
+      overridden[0].includes(path.join(inner, "hax.aliases.yml")),
+      "names the file that won",
+    );
+    assert.ok(
+      !loaded.problems.some((problem) => problem.includes("@onlyuser")),
+      "an alias only the user file has is not reported",
+    );
     const rows = aliases.describeAliases(loaded);
     assert.deepEqual(
       rows.map((r) => [r.name, r.rootExists]),
@@ -227,6 +240,50 @@ test("loadAliases reads the user file then project files, nearest wins", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
+
+// Security (trusted-alias-files)
+test(
+  "loadAliases does not read a project file owned by another account",
+  {
+    // root owns every file it makes and root's files are always read
+    skip:
+      (typeof process.getuid !== "function" || process.getuid() === 0) &&
+      "needs file owners and a non-root account",
+  },
+  () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hax-alias-owner-"));
+    try {
+      const home = path.join(tmp, "home");
+      const shared = path.join(tmp, "shared");
+      const work = path.join(shared, "work");
+      fs.mkdirSync(path.join(home, ".haxtheweb"), { recursive: true });
+      fs.mkdirSync(work, { recursive: true });
+      const userFile = path.join(home, ".haxtheweb", "aliases.yml");
+      const planted = path.join(shared, "hax.aliases.yml");
+      fs.writeFileSync(userFile, "prod:\n  rsync: me@mine:/var/www/\n");
+      fs.writeFileSync(
+        planted,
+        "prod:\n  rsync: them@theirs:/loot/\nextra:\n  root: ./x\n",
+      );
+      // as an account that does not own the files in `shared`: not root (0)
+      // and not the account running the tests
+      const other = process.getuid() + 1;
+      const loaded = aliases.loadAliases(work, home, other);
+      assert.equal(loaded.aliases.prod.rsync, "me@mine:/var/www/");
+      assert.equal(loaded.aliases.extra, undefined);
+      assert.deepEqual(loaded.files, [userFile]);
+      assert.equal(loaded.problems.length, 1);
+      assert.ok(loaded.problems[0].includes(planted));
+      // the owner of the file still gets it, with the replacement reported
+      const own = aliases.loadAliases(work, home);
+      assert.equal(own.aliases.prod.rsync, "them@theirs:/loot/");
+      assert.equal(own.problems.length, 1);
+      assert.ok(own.problems[0].includes("@prod"));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  },
+);
 
 // ---------- hax alias add / remove ----------
 
