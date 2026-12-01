@@ -220,7 +220,7 @@ export async function startThemeShells(
     stop();
     return { skipped: start.reason, message: start.message };
   }
-  const renderShell = ({ item, attributes }) => {
+  const renderShell = ({ item, attributes, content }) => {
     if (closed) {
       return Promise.resolve(null);
     }
@@ -247,6 +247,9 @@ export async function startThemeShells(
           id,
           item: { id: item && item.id ? String(item.id) : "" },
           attributes,
+          // the page's content, for a theme that lays itself out from it
+          // (the worker leaves anything over its size limit out)
+          content: typeof content === "string" ? content : "",
         }) + "\n",
       );
     });

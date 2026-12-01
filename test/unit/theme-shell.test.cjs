@@ -254,7 +254,10 @@ test("startThemeShells draws each page through the worker", async () => {
   const drawn = await drawing.renderShell({
     item: { id: "item-1" },
     attributes: { class: "haxcms-theme-element" },
+    content: '<video-player source="v"></video-player><h2>One</h2>',
   });
+  // the page's content goes to the worker too, for a theme that lays
+  // itself out from its page (serverPageContent)
   assert.deepEqual(drawn, {
     shadow: SHADOW,
     palette: "5",
@@ -266,6 +269,7 @@ test("startThemeShells draws each page through the worker", async () => {
     id: 1,
     item: { id: "item-1" },
     attributes: { class: "haxcms-theme-element" },
+    content: '<video-player source="v"></video-player><h2>One</h2>',
   });
   assert.deepEqual(drawing.stats, { drawn: 1, failed: 0 });
   drawing.close();
