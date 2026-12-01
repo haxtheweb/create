@@ -632,7 +632,7 @@ test("worker helpers: the attributes a drawn theme reflected onto itself", async
     '<x-theme class="haxcms-theme-element" data-haxcms-ssr="item-1" theme-ready ' +
     'responsive-size="xs" sidebar-open empty-content tray-status landing ' +
     'header-layout="split" title="a &quot;b&quot; &amp; c" data-palette="3" given="x">' +
-    "<template shadowrootmode=\"open\"></template></x-theme>";
+    '<template shadowrootmode="open"></template></x-theme>';
   assert.deepEqual(
     w.reflectedAttributesOf(rendered, "x-theme", { given: "y" }),
     { landing: "", "header-layout": "split", title: 'a "b" & c' },
