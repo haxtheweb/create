@@ -29,6 +29,8 @@ const {
   suggestSiteAction,
   unknownSiteActionMessage,
   rebuildSiteTargets,
+  filesUploadBody,
+  uploadFailureMessage,
 } = available ? siteModule : {};
 
 const opts = { skip: skipReason, timeout: 15000 };
@@ -167,3 +169,33 @@ test(
     assert.deepEqual(await rebuildSiteTargets({}, ["images"]), ["images"]);
   },
 );
+
+// --- site:files-upload --target-path ---
+
+test("filesUploadBody sends --target-path as the subfolder", opts, () => {
+  assert.deepEqual(filesUploadBody("pizza", "menus"), {
+    site: { name: "pizza" },
+    subfolder: "menus",
+  });
+  assert.deepEqual(filesUploadBody("pizza", "  photos/2026 "), {
+    site: { name: "pizza" },
+    subfolder: "photos/2026",
+  });
+  // no flag, an empty one or a bare --target-path: files/ itself
+  for (const none of [undefined, "", "   ", true]) {
+    assert.deepEqual(filesUploadBody("pizza", none), {
+      site: { name: "pizza" },
+    });
+  }
+});
+
+test("uploadFailureMessage gives the server's reason", opts, () => {
+  assert.equal(
+    uploadFailureMessage({
+      status: 400,
+      data: { message: "Invalid subfolder" },
+    }),
+    "Invalid subfolder",
+  );
+  assert.equal(uploadFailureMessage(null), "the server gave no reason");
+});

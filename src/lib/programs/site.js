@@ -1886,6 +1886,24 @@ export function restoreSiteAfterStaticPublish(siteDirectory) {
   return restored;
 }
 
+// body for a site:files-upload request: --target-path is the folder under
+// files/ (the API's subfolder field; the backend checks it)
+export function filesUploadBody(siteName, targetPath) {
+  const body = { site: { name: siteName } };
+  if (typeof targetPath === "string" && targetPath.trim() !== "") {
+    body.subfolder = targetPath.trim();
+  }
+  return body;
+}
+
+// the message an upload response gives for a refused file
+export function uploadFailureMessage(data) {
+  if (data && data.data && typeof data.data.message === "string") {
+    return data.data.message;
+  }
+  return t("siteUploadUnknownFailure");
+}
+
 // actions the site dispatcher accepts that are not listed in siteActions()
 // (aliases for common mistypes plus scripted-only operations).
 // site:file-list is an alias of site:list-files, which is listed.
@@ -4394,9 +4412,10 @@ export async function siteCommandDetected(commandRun) {
                   try {
                     resp = await cliBridge.cliBridge(
                       "v1/files",
-                      {
-                        site: { name: activeHaxsite.name },
-                      },
+                      filesUploadBody(
+                        activeHaxsite.name,
+                        commandRun.options.targetPath,
+                      ),
                       "post",
                       fileObj,
                     );
@@ -4405,6 +4424,17 @@ export async function siteCommandDetected(commandRun) {
                   }
                   if (resp.res.data && resp.res.data.status === 200) {
                     uploaded++;
+                  } else {
+                    // say which file was refused and why (an invalid
+                    // --target-path refuses every one)
+                    process.exitCode = 1;
+                    log(
+                      t("siteUploadFileFailed", {
+                        name: file,
+                        message: uploadFailureMessage(resp.res.data),
+                      }),
+                      "error",
+                    );
                   }
                 }
               }
@@ -4430,14 +4460,18 @@ export async function siteCommandDetected(commandRun) {
               try {
                 resp = await cliBridge.cliBridge(
                   "v1/files",
-                  {
-                    site: { name: activeHaxsite.name },
-                  },
+                  filesUploadBody(
+                    activeHaxsite.name,
+                    commandRun.options.targetPath,
+                  ),
                   "post",
                   fileObj,
                 );
               } finally {
                 staged.remove();
+              }
+              if (!resp.res.data || resp.res.data.status !== 200) {
+                process.exitCode = 1;
               }
               logStructuredOutput(commandRun, resp.res.data);
             }

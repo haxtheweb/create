@@ -89,7 +89,7 @@ Interactive `--node-op` picks one field to edit: `title`, `content`, `slug`, `pu
 
 Change the whole site's theme with `hax site site:theme --theme=<theme> --y --no-i` (same as the site API's appearance settings).
 
-Add images, PDFs and other assets to `files/` with `hax site site:files-upload --source ./menu.pdf --y --no-i --agent` (`--source` can also be a folder; its files are uploaded one by one). Don't copy files into `files/` by hand: the upload records each file in `files.json` and runs the upload checks, which a copy skips. `hax site site:list-files --format json --y --no-i` lists them with their UUIDs, and `hax site site:files-delete --file-uuid <uuid> --y --no-i --agent` removes one. Reference an uploaded file from page content as `files/<name>`.
+Add images, PDFs and other assets to `files/` with `hax site site:files-upload --source ./menu.pdf --y --no-i --agent` (`--source` can also be a folder; its files are uploaded one by one). Add `--target-path menus` to put them in `files/menus/` (made if missing; plain folder names only, nothing under `haxcms-managed/`). Don't copy files into `files/` by hand: the upload records each file in `files.json` and runs the upload checks, which a copy skips. `hax site site:list-files --format json --y --no-i` lists them with their UUIDs, and `hax site site:files-delete --file-uuid <uuid> --y --no-i --agent` removes one. Reference an uploaded file from page content by the `path` the upload returns (`files/<name>`, or `files/menus/<name>` with `--target-path`).
 
 To mark a page draft/private (e.g. verbatim transcripts), set `metadata.published: false` in the import item. After creation, verify with `hax site site:items`.
 
