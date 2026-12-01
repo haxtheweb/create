@@ -150,6 +150,12 @@ export async function startThemeShells(
               shadow: doc.shadow,
               palette: doc.palette || "",
               responsive: doc.responsive || null,
+              reflected:
+                doc.reflected &&
+                typeof doc.reflected === "object" &&
+                !Array.isArray(doc.reflected)
+                  ? doc.reflected
+                  : {},
             }
           : null,
       );
