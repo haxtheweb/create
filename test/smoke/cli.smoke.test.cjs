@@ -75,6 +75,14 @@ test(
     });
     assert.equal(res.status, 0, `stderr: ${res.stderr}`);
     assert.match(res.stdout, /Usage:/i);
+    // haxtheweb/issues#3440: the files/ actions are listed, with an example
+    assert.match(res.stdout, /site:files-upload - /);
+    assert.match(res.stdout, /site:files-delete - /);
+    assert.match(
+      res.stdout,
+      /hax site site:files-upload --source \.\/menu\.pdf --y --no-i/,
+    );
+    assert.match(res.stdout, /--source <char>\s+file or folder to add/);
   },
 );
 

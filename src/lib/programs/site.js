@@ -1887,14 +1887,13 @@ export function restoreSiteAfterStaticPublish(siteDirectory) {
 }
 
 // actions the site dispatcher accepts that are not listed in siteActions()
-// (aliases for common mistypes plus scripted-only operations)
+// (aliases for common mistypes plus scripted-only operations).
+// site:file-list is an alias of site:list-files, which is listed.
 export function siteHiddenActions() {
   return [
     "site:status",
     "node:status",
     "site:file-list",
-    "site:files-upload",
-    "site:files-delete",
     "site:search-replace",
     "site:doctor",
     "quit",
@@ -1958,6 +1957,8 @@ export function siteActions() {
     { value: "site:items", label: t("siteActionSiteItems") },
     { value: "site:items-import", label: t("siteActionSiteItemsImport") },
     { value: "site:list-files", label: t("siteActionSiteListFiles") },
+    { value: "site:files-upload", label: t("siteActionSiteFilesUpload") },
+    { value: "site:files-delete", label: t("siteActionSiteFilesDelete") },
     { value: "site:search", label: t("siteActionSiteSearch") },
     { value: "site:tags", label: t("siteActionSiteTags") },
     { value: "site:blocks", label: t("siteActionSiteBlocks") },
@@ -2028,6 +2029,7 @@ export function siteAgentOrientation(siteDirectory) {
       'hax site node:add --title "Page" --slug page --content ./page.html --y --no-i',
       'hax site node:edit --item-id page --title "New title" --content ./page.html --y --no-i',
       "hax site site:items-import --items-import ./items.json --y --no-i",
+      "hax site site:files-upload --source ./photo.jpg --y --no-i",
       "hax site site:validate --format json --y --no-i",
       "hax site site:archive --y --no-i",
       "hax site site:rebuild --y --no-i",
