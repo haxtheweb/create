@@ -72,7 +72,7 @@ export function drawableTheme(manifest, env = process.env) {
  *   code in (with a node_modules, such as the site's own folder when the
  *   build installed the theme there)
  * @param deps injectable { spawn, workerPath, env, startTimeout, pageTimeout } for tests
- * @returns {Promise<{renderShell: Function, shellStyles: string, close: Function, stats: object}|{skipped: string}>}
+ * @returns {Promise<{renderShell: Function, shellStyles: string, siteChrome: string, close: Function, stats: object}|{skipped: string}>}
  */
 export async function startThemeShells(
   siteDirectory,
@@ -147,6 +147,7 @@ export async function startThemeShells(
         styles: typeof doc.styles === "string" ? doc.styles : "",
         designSystem:
           typeof doc.designSystem === "string" ? doc.designSystem : "",
+        chrome: typeof doc.chrome === "string" ? doc.chrome : "",
       });
     } else if (doc.fatal) {
       ready({ ok: false, reason: doc.fatal, message: doc.message });
@@ -159,6 +160,7 @@ export async function startThemeShells(
               shadow: doc.shadow,
               palette: doc.palette || "",
               responsive: doc.responsive || null,
+              content: typeof doc.content === "string" ? doc.content : null,
               reflected:
                 doc.reflected &&
                 typeof doc.reflected === "object" &&
@@ -263,6 +265,8 @@ export async function startThemeShells(
   return {
     renderShell: (context) => draw(context).then(answer),
     shellStyles: start.styles,
+    // what the site keeps above its theme (the HAX network bar), drawn once
+    siteChrome: start.chrome,
     close: stop,
     stats,
   };

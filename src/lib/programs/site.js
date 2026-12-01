@@ -1387,6 +1387,7 @@ export async function writeStaticPublishPages(siteDirectory, domain = "") {
         domain,
         renderShell: drawing.renderShell,
         shellStyles: drawing.shellStyles,
+        siteChrome: drawing.siteChrome,
       });
     } finally {
       if (drawing.close) {
@@ -1849,6 +1850,7 @@ export async function buildStaticSite(
         cdn,
         renderShell: drawing.renderShell,
         shellStyles: drawing.shellStyles,
+        siteChrome: drawing.siteChrome,
       });
     } finally {
       if (drawing.close) {
