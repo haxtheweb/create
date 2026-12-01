@@ -484,6 +484,9 @@ export async function registeredDesignSystem(root, load, name) {
 
 // how many times a page is rendered while replace-tags name elements that
 // load in between (each pass can reveal the next level)
+// a page's content larger than this isn't handed to the theme (it draws as
+// if the page were empty)
+export const MAX_PAGE_CONTENT = 1024 * 1024;
 const MAX_DRAW_PASSES = 4;
 
 /**
@@ -692,9 +695,18 @@ async function start(init) {
   const connectedThemes = [];
   // a theme that can't be drawn once connected is drawn as Lit SSR draws it
   let connectTheme = true;
+  // the page being drawn: its content as HTML. On the server the theme has
+  // no children, so a theme that lays itself out from its page (Learn's
+  // video stage) reads serverPageContent instead, before its first render;
+  // in the browser it reads its children, and the property isn't there
+  let pageContent = "";
   if (Array.isArray(LitElementRenderer.renderOptions)) {
     LitElementRenderer.renderOptions.push((element) => {
-      if (!connectTheme || !element || element.constructor !== Theme) {
+      if (!element || element.constructor !== Theme) {
+        return undefined;
+      }
+      element.serverPageContent = pageContent;
+      if (!connectTheme) {
         return undefined;
       }
       const connect = element.connectedCallback;
@@ -750,8 +762,12 @@ async function start(init) {
   return {
     designSystem: systemName,
     styles: (await pageStyles(kit, root, load, publish)) + published,
-    async draw(item, attributes) {
+    async draw(item, attributes, content) {
       store.activeId = item && item.id ? String(item.id) : null;
+      pageContent =
+        typeof content === "string" && content.length <= MAX_PAGE_CONTENT
+          ? content
+          : "";
       const markup = elementMarkup(tag, attributes);
       let rendered = "";
       // again (a few times at most) when a replace-tag named an element
@@ -875,7 +891,11 @@ async function main() {
         return;
       }
       try {
-        const drawn = await theme.draw(message.item, message.attributes);
+        const drawn = await theme.draw(
+          message.item,
+          message.attributes,
+          message.content,
+        );
         out({
           id: message.id,
           shadow: drawn.shadow,
