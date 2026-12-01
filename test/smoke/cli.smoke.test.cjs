@@ -83,6 +83,7 @@ test(
       /hax site site:files-upload --source \.\/menu\.pdf --y --no-i/,
     );
     assert.match(res.stdout, /--source <char>\s+file or folder to add/);
+    assert.match(res.stdout, /--target-path menus --y --no-i/);
   },
 );
 

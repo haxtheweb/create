@@ -408,6 +408,7 @@ async function main() {
       "  hax site site:list-files --format json --y --no-i",
       "  hax site site:files-upload --source ./menu.pdf --y --no-i",
       "  hax site site:files-upload --source ./photos --y --no-i",
+      "  hax site site:files-upload --source ./menu.pdf --target-path menus --y --no-i",
       "  hax site site:files-delete --file-uuid <uuid> --y --no-i",
     ].join("\n"),
   );
