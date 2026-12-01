@@ -53,6 +53,7 @@ import {
   validateSite,
   parseRebuildTargets,
   defaultArchivePath,
+  defaultExportPath,
   createSiteArchive,
   restoreSiteArchive,
   assertArchiveRestorable,
@@ -1604,7 +1605,52 @@ function stripServerOnlyFromStaticBuild(out) {
   }
 }
 
-function copySiteForStaticBuild(from, to, skipDir) {
+// The page folders (pages/<id>/) of unpublished pages, as absolute paths
+// under root: a static build leaves their sources (index.html and its .md,
+// .json, .xml, .yaml copies) out, so a draft's content is not downloadable
+// from the static host. site.json itself is copied unchanged (it powers the
+// site); a draft's entry stays in it. A folder a published page also uses is
+// kept.
+export function unpublishedPageFolders(root) {
+  let items = [];
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, "site.json"), "utf8"),
+    );
+    items = Array.isArray(manifest.items) ? manifest.items : [];
+  } catch {
+    return new Set();
+  }
+  const pagesRoot = path.resolve(root, "pages") + path.sep;
+  const folderOf = (item) =>
+    item && typeof item.location === "string" && item.location !== ""
+      ? path.resolve(root, path.dirname(item.location))
+      : "";
+  const kept = new Set();
+  const drafts = new Set();
+  for (const item of items) {
+    const folder = folderOf(item);
+    // only a folder under pages/, never pages/ itself or anything else
+    if (
+      folder === "" ||
+      (folder + path.sep).indexOf(pagesRoot) !== 0 ||
+      folder + path.sep === pagesRoot
+    ) {
+      continue;
+    }
+    if (item.metadata && item.metadata.published === false) {
+      drafts.add(folder);
+    } else {
+      kept.add(folder);
+    }
+  }
+  for (const folder of kept) {
+    drafts.delete(folder);
+  }
+  return drafts;
+}
+
+function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
   fs.mkdirSync(to, { recursive: true });
   for (const entry of fs.readdirSync(from)) {
     if (STATIC_COPY_SKIP.has(entry) || /\.log$/i.test(entry)) {
@@ -1614,12 +1660,17 @@ function copySiteForStaticBuild(from, to, skipDir) {
       continue;
     }
     const source = path.join(from, entry);
-    if (source === skipDir) {
+    if (source === skipDir || skipFolders.has(source)) {
       continue;
     }
     const stat = fs.lstatSync(source);
     if (stat.isDirectory()) {
-      copySiteForStaticBuild(source, path.join(to, entry), skipDir);
+      copySiteForStaticBuild(
+        source,
+        path.join(to, entry),
+        skipDir,
+        skipFolders,
+      );
     } else if (stat.isFile()) {
       fs.copyFileSync(source, path.join(to, entry));
     }
@@ -1675,7 +1726,8 @@ export async function buildStaticSite(
       }
       fs.rmSync(out, { recursive: true, force: true });
     }
-    copySiteForStaticBuild(root, out, out);
+    // unpublished pages' sources stay out of what a static host serves
+    copySiteForStaticBuild(root, out, out, unpublishedPageFolders(root));
     fs.writeFileSync(path.join(out, STATIC_BUILD_MARKER), "");
   }
   const site = new haxcmsLib.HAXCMSSite();
@@ -1695,6 +1747,10 @@ export async function buildStaticSite(
   // page's alternate links point at them)
   if (typeof site.writePageAlternateFormats === "function") {
     for (const item of site.manifest.items || []) {
+      // an unpublished page's sources were left out on purpose
+      if (item && item.metadata && item.metadata.published === false) {
+        continue;
+      }
       try {
         const markdown =
           item && typeof item.location === "string"
@@ -2442,6 +2498,26 @@ export async function siteCommandDetected(commandRun) {
             outlineUpkeepLib.compactSiblingOrders(activeHaxsite.manifest.items)
           ) {
             importChangedManifest = true;
+          }
+          // indent is each page's depth; addPage takes it from the item as
+          // given (none, for most imports), so set it from the parents the
+          // way every later page operation does
+          if (
+            activeHaxsite.manifest &&
+            Array.isArray(activeHaxsite.manifest.items) &&
+            typeof outlineUpkeepLib.syncIndentToDepth === "function"
+          ) {
+            const indentsBefore = activeHaxsite.manifest.items
+              .map((item) => (item ? item.indent : null))
+              .join(",");
+            outlineUpkeepLib.syncIndentToDepth(activeHaxsite.manifest.items);
+            if (
+              activeHaxsite.manifest.items
+                .map((item) => (item ? item.indent : null))
+                .join(",") !== indentsBefore
+            ) {
+              importChangedManifest = true;
+            }
           }
           if (importChangedManifest) {
             await activeHaxsite.manifest.save();
@@ -4342,11 +4418,12 @@ export async function siteCommandDetected(commandRun) {
             // below so the caller can follow the href.
             const downloadFormats = ["pdf", "docx", "epub", "html"];
             if (downloadFormats.includes(exportFormat) && resp.res.data) {
-              let targetFile = commandRun.options.toFile;
-              if (!targetFile) {
-                targetFile = `${activeHaxsite.name}.${exportFormat}`;
-              }
+              // --to-file, else outside the site (~/.haxtheweb/exports/<site>/)
+              let targetFile = commandRun.options.toFile
+                ? resolveLocalPath(commandRun.options.toFile)
+                : defaultExportPath(activeHaxsite.name, exportFormat);
               targetFile = path.resolve(targetFile);
+              fs.mkdirSync(path.dirname(targetFile), { recursive: true });
               fs.writeFileSync(targetFile, resp.res.data);
               if (!commandRun.options.quiet) {
                 p.outro(
@@ -4767,6 +4844,12 @@ export async function siteCommandDetected(commandRun) {
                 }),
               );
             }
+          }
+          // --cdn ./ with no build/ in the output: the published site has no
+          // front end to load (said with --format json too, on stderr)
+          if (built.cdn === "./" && !staticBuildShipsOwnBuild(built.out)) {
+            process.exitCode = 1;
+            log(t("siteBuildStaticNoBuild", { out: built.out }), "warn");
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
