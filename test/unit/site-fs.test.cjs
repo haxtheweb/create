@@ -1140,6 +1140,46 @@ test("unpublishedPageFolders keeps a folder a published page also uses", () => {
   }
 });
 
+test("unpublishedPageFolders leaves out folders no page uses (deleted pages)", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "hax-orphan-folders-"));
+  try {
+    for (const dir of ["home", "deleted-page", "group/child", "draft"]) {
+      fs.mkdirSync(path.join(parent, "pages", dir), { recursive: true });
+      fs.writeFileSync(
+        path.join(parent, "pages", dir, "index.html"),
+        "<p>x</p>",
+      );
+    }
+    fs.writeFileSync(path.join(parent, "pages", "stray.html"), "<p>x</p>");
+    fs.writeFileSync(
+      path.join(parent, "site.json"),
+      JSON.stringify({
+        items: [
+          { id: "home", location: "pages/home/index.html", metadata: {} },
+          {
+            id: "child",
+            location: "pages/group/child/index.html",
+            metadata: {},
+          },
+          {
+            id: "draft",
+            location: "pages/draft/index.html",
+            metadata: { published: false },
+          },
+        ],
+      }),
+    );
+    // a deleted page's folder and an unpublished one are left out; a folder
+    // holding a published page's folder is kept; a loose file is not a folder
+    assert.deepEqual(Array.from(unpublishedPageFolders(parent)).sort(), [
+      path.join(parent, "pages", "deleted-page"),
+      path.resolve(parent, "pages", "draft"),
+    ]);
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test(
   "buildStaticSite copies the site for a static host and leaves the site alone",
   { ...opts, timeout: 60000 },

@@ -122,6 +122,19 @@ test("imported pages get indent from their depth", opts, () => {
     siteDir,
   );
   assert.equal(res.status, 0, res.describe);
+  // the import is its own commit, not swept into the next change's
+  const last = require("node:child_process")
+    .execFileSync("git", ["log", "-1", "--format=%s"], { cwd: siteDir })
+    .toString();
+  assert.match(last, /Imported 3 pages/);
+  assert.equal(
+    require("node:child_process")
+      .execFileSync("git", ["status", "--porcelain"], { cwd: siteDir })
+      .toString()
+      .trim(),
+    "",
+    "nothing left uncommitted",
+  );
   const manifest = readSite(siteDir);
   assert.equal(itemBySlug(manifest, "menu").indent, 0);
   assert.equal(itemBySlug(manifest, "menu/specials").indent, 1);
