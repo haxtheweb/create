@@ -102,7 +102,7 @@ Before any bulk change (an items import, many `node:edit` calls, `site:search-re
 3. Make the change through the CLI.
 4. `hax site site:validate --format json --y --no-i` again. It exits 1 on structural errors (duplicate ids or slugs, missing parents, parent cycles, missing page files); fix any errors your change introduced. Warnings (dead internal links, missing `files/` references, unknown elements) are worth fixing too.
 
-Never hand-edit generated files (`llms.txt`, `sitemap.xml`, `rss.xml`, `atom.xml`, `lunrSearchIndex.json`, the managed `AGENTS.md` block). Regenerate them with `hax site site:rebuild --y --no-i --agent`, or only some with `--only rss,sitemap,search,llms,managed,skills`.
+Never hand-edit generated files (`llms.txt`, `sitemap.xml`, `rss.xml`, `atom.xml`, `lunrSearchIndex.json`, the managed `AGENTS.md` block). Regenerate them with `hax site site:rebuild --y --no-i --agent`, or only some with `--only rss,sitemap,search,llms,managed,skills,images` (`images` makes the `ddd-hero` framing cuts and `simple-img` sized copies each page's content asks for, for pages written by an import, a Kit or by hand).
 
 For theme testing or a demo, `hax site node:generate --count 10 --parent <id-or-slug> --y --no-i --agent` adds placeholder pages through the same path as `node:add`. (PRAW Rule — see RULES.md "HAXcms page creation via CLI".)
 
