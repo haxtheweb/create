@@ -200,7 +200,9 @@ export function reflectedAttributesOf(rendered, tag, given) {
  * How the theme sizes itself in the browser, so the page can give its first
  * paint the same layout: the breakpoints it measures its width against
  * (responsive-utility's sm, md, lg, xl) and whether it has the mobile menu,
- * which opens from md up. null when the theme doesn't size itself.
+ * which opens from md up, and the media query below which its navigation
+ * starts closed (sidebar, from the theme's sidebarMediaQuery). null when
+ * the theme doesn't size itself.
  * @param {Function} Theme the theme's class
  */
 export function responsiveOf(Theme) {
@@ -210,16 +212,31 @@ export function responsiveOf(Theme) {
   } catch {
     return null;
   }
+  // a theme whose navigation starts closed below a width (sidebar-open)
+  let sidebar = "";
+  try {
+    sidebar = Theme.sidebarMediaQuery;
+  } catch {
+    sidebar = "";
+  }
+  sidebar =
+    typeof sidebar === "string" && SIDEBAR_QUERY.test(sidebar) ? sidebar : "";
   const points = ["sm", "md", "lg", "xl"];
   if (!points.every((key) => Number.isInteger(theme[key]))) {
-    return null;
+    return sidebar ? { sidebar } : null;
   }
   const responsive = { menu: typeof theme.HAXCMSMobileMenu === "function" };
   for (const key of points) {
     responsive[key] = theme[key];
   }
+  if (sidebar) {
+    responsive.sidebar = sidebar;
+  }
   return responsive;
 }
+
+// the media queries a page's sizing script can use: one max-width in px
+const SIDEBAR_QUERY = /^\(max-width: \d{1,5}px\)$/;
 
 /** <tag a="b" c></tag>, with the names and values the page writes */
 export function elementMarkup(tag, attributes) {
@@ -339,7 +356,30 @@ export async function themeDesignSystem(kit, root, load, Theme) {
   } catch {
     system = null;
   }
+  if (!system) {
+    system = activeThemeSystem();
+  }
   return designSystemCss(kit, root, load, system);
+}
+
+/**
+ * The design system a theme turned on while it was made (the bridge themes
+ * call activate<Name>DesignSystem() in their constructor), as the design
+ * system manager on the server holds it: its definition, or null for DDD
+ * or none. A page drawn without it showed the theme's text in a fallback
+ * font until the browser loaded the system's fonts, and moved.
+ * @returns {Object|null}
+ */
+export function activeThemeSystem() {
+  const holder = globalThis.DesignSystemManager;
+  const manager = holder && holder.instance;
+  if (!manager || typeof manager.active !== "string") {
+    return null;
+  }
+  const name = manager.active;
+  const system =
+    name && name !== "ddd" && manager.systems ? manager.systems[name] : null;
+  return system && system.styles && system.fonts ? system : null;
 }
 
 /**

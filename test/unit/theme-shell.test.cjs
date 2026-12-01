@@ -640,3 +640,64 @@ test("worker helpers: the attributes a drawn theme reflected onto itself", async
   assert.deepEqual(w.reflectedAttributesOf("<p></p>", "x-theme", {}), {});
   assert.deepEqual(w.reflectedAttributesOf(null, "x-theme", {}), {});
 });
+
+test("worker helpers: a theme's sidebar media query goes with its breakpoints", async () => {
+  const w = await import(WORKER);
+  class Sized {
+    constructor() {
+      Object.assign(this, { sm: 600, md: 900, lg: 1200, xl: 1500 });
+    }
+    static get sidebarMediaQuery() {
+      return "(max-width: 1024px)";
+    }
+  }
+  assert.deepEqual(w.responsiveOf(Sized), {
+    menu: false,
+    sm: 600,
+    md: 900,
+    lg: 1200,
+    xl: 1500,
+    sidebar: "(max-width: 1024px)",
+  });
+  // a query alone is enough; anything but one plain max-width is left out
+  class QueryOnly {
+    static get sidebarMediaQuery() {
+      return "(max-width: 768px)";
+    }
+  }
+  assert.deepEqual(w.responsiveOf(QueryOnly), {
+    sidebar: "(max-width: 768px)",
+  });
+  class Odd {
+    static get sidebarMediaQuery() {
+      return "screen and (max-width: 768px)";
+    }
+  }
+  assert.equal(w.responsiveOf(Odd), null);
+});
+
+test("worker helpers: the design system a theme turned on while it was made", async () => {
+  const w = await import(WORKER);
+  const saved = globalThis.DesignSystemManager;
+  try {
+    const system = { name: "spectrum", styles: [], fonts: ["Source Sans 3"] };
+    globalThis.DesignSystemManager = {
+      instance: { active: "spectrum", systems: { spectrum: system, ddd: {} } },
+    };
+    assert.equal(w.activeThemeSystem(), system);
+    // DDD, none, or a system without styles and fonts: nothing to add
+    globalThis.DesignSystemManager.instance.active = "ddd";
+    assert.equal(w.activeThemeSystem(), null);
+    globalThis.DesignSystemManager.instance.active = null;
+    assert.equal(w.activeThemeSystem(), null);
+    globalThis.DesignSystemManager.instance = {
+      active: "half",
+      systems: { half: { name: "half" } },
+    };
+    assert.equal(w.activeThemeSystem(), null);
+    globalThis.DesignSystemManager = undefined;
+    assert.equal(w.activeThemeSystem(), null);
+  } finally {
+    globalThis.DesignSystemManager = saved;
+  }
+});
