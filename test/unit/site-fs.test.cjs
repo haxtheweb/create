@@ -38,6 +38,7 @@ const {
   writeStaticPublishPages,
   removeStaticPublishPages,
   buildStaticSite,
+  unpublishedPageFolders,
   staticBuildCdn,
   staticBuildShipsOwnBuild,
   STATIC_DEFAULT_CDN,
@@ -1022,6 +1023,122 @@ test(
     }
   },
 );
+
+// an unpublished page's sources (index.html and its .md/.json/... copies)
+// are not downloadable from the static host; site.json is copied unchanged
+test(
+  "buildStaticSite leaves unpublished pages' sources out and site.json as it is",
+  { ...opts, timeout: 60000 },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-draft-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(root, "site.json"), "utf8"),
+      );
+      manifest.items.push({
+        id: "item-draft",
+        indent: 0,
+        location: "pages/item-draft/index.html",
+        order: 1,
+        parent: null,
+        slug: "holiday-hours",
+        title: "Holiday hours",
+        description: "",
+        metadata: { published: false },
+      });
+      fs.writeFileSync(path.join(root, "site.json"), JSON.stringify(manifest));
+      fs.mkdirSync(path.join(root, "pages", "item-draft"));
+      fs.writeFileSync(
+        path.join(root, "pages", "item-draft", "index.html"),
+        "<p>Closed Thanksgiving.</p>",
+      );
+      fs.writeFileSync(
+        path.join(root, "pages", "item-draft", "index.md"),
+        "Closed Thanksgiving.\n",
+      );
+      const out = path.join(parent, "out");
+      await buildStaticSite(root, out, "https://static.example/");
+      assert.ok(!fs.existsSync(path.join(out, "pages", "item-draft")));
+      // the published page is there
+      assert.ok(fs.existsSync(path.join(out, "pages", "item-1", "index.html")));
+      // nothing in the output carries the draft's words
+      const walk = (dir) =>
+        fs
+          .readdirSync(dir, { withFileTypes: true })
+          .flatMap((e) =>
+            e.isDirectory()
+              ? walk(path.join(dir, e.name))
+              : [path.join(dir, e.name)],
+          );
+      for (const file of walk(out)) {
+        if (/\.(html|md|json|xml|yaml|txt)$/.test(file)) {
+          assert.equal(
+            fs.readFileSync(file, "utf8").indexOf("Closed Thanksgiving"),
+            -1,
+            file,
+          );
+        }
+      }
+      // site.json is copied as it was, the draft's entry included
+      assert.equal(
+        fs.readFileSync(path.join(out, "site.json"), "utf8"),
+        JSON.stringify(manifest),
+      );
+      // the site keeps its draft
+      assert.ok(
+        fs.existsSync(path.join(root, "pages", "item-draft", "index.html")),
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+test("unpublishedPageFolders keeps a folder a published page also uses", () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "hax-draft-folders-"));
+  try {
+    fs.writeFileSync(
+      path.join(parent, "site.json"),
+      JSON.stringify({
+        items: [
+          {
+            id: "a",
+            location: "pages/a/index.html",
+            metadata: { published: false },
+          },
+          {
+            id: "b",
+            location: "pages/shared/index.html",
+            metadata: { published: false },
+          },
+          { id: "c", location: "pages/shared/index.html", metadata: {} },
+          {
+            id: "d",
+            location: "../outside/index.html",
+            metadata: { published: false },
+          },
+          {
+            id: "e",
+            location: "pages/index.html",
+            metadata: { published: false },
+          },
+        ],
+      }),
+    );
+    assert.deepEqual(Array.from(unpublishedPageFolders(parent)), [
+      path.resolve(parent, "pages", "a"),
+    ]);
+    assert.deepEqual(
+      Array.from(unpublishedPageFolders(path.join(parent, "missing"))),
+      [],
+    );
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
 
 test(
   "buildStaticSite copies the site for a static host and leaves the site alone",

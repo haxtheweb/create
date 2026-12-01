@@ -127,6 +127,42 @@ export function validateSiteItems(items) {
       }
     }
   }
+  // indent is a page's depth (0 at the top level); an import that left it
+  // null or wrong is repaired by the next page change, so this only warns
+  for (const item of byId.values()) {
+    if (reported.has(item.id)) {
+      continue;
+    }
+    let depth = 0;
+    let current = item;
+    const seen = new Set();
+    while (current && current.parent && !seen.has(current.id)) {
+      seen.add(current.id);
+      depth++;
+      current = byId.get(current.parent);
+    }
+    // an item with no indent key is left alone (hand-written site.json)
+    if (!Object.prototype.hasOwnProperty.call(item, "indent")) {
+      continue;
+    }
+    if (
+      item.indent === null ||
+      item.indent === "" ||
+      Number(item.indent) !== depth
+    ) {
+      warnings.push(
+        issue(
+          "indentMismatch",
+          item,
+          t("siteValidateIndentMismatch", {
+            id: item.id,
+            indent: String(item.indent),
+            depth: String(depth),
+          }),
+        ),
+      );
+    }
+  }
   return { errors, warnings };
 }
 
@@ -410,6 +446,26 @@ export function defaultArchivePath(siteName, homeDir = os.homedir(), date) {
     "archives",
     name,
     `${name}-${archiveTimestamp(date)}.tar.gz`,
+  );
+}
+
+// site:export with no --to-file: outside the site, like site:archive, so
+// the export (which holds unpublished and hidden pages) is never inside the
+// folder a static build or deploy publishes
+export function defaultExportPath(
+  siteName,
+  format,
+  homeDir = os.homedir(),
+  date,
+) {
+  const name = safeArchiveName(siteName);
+  const ext = String(format || "").replace(/[^a-z0-9]/gi, "") || "export";
+  return path.join(
+    homeDir,
+    ".haxtheweb",
+    "exports",
+    name,
+    `${name}-${archiveTimestamp(date)}.${ext}`,
   );
 }
 

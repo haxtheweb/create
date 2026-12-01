@@ -63,6 +63,26 @@ test("validateSiteItems reports a parent cycle once", () => {
   assert.equal(cycles.length, 1);
 });
 
+test("validateSiteItems warns about an indent that isn't the page's depth", () => {
+  const { errors, warnings } = tools.validateSiteItems([
+    { id: "menu", slug: "menu", parent: null, indent: 0 },
+    // what site:items-import used to leave on a child page
+    { id: "specials", slug: "menu/specials", parent: "menu", indent: null },
+    { id: "deep", slug: "deep", parent: "specials", indent: 1 },
+    { id: "fine", slug: "fine", parent: "menu", indent: 1 },
+    // no indent key at all: left alone
+    { id: "loose", slug: "loose", parent: "menu" },
+  ]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(
+    warnings.map((w) => [w.code, w.item]),
+    [
+      ["indentMismatch", "specials"],
+      ["indentMismatch", "deep"],
+    ],
+  );
+});
+
 test("validateSiteItems rejects a missing items array and id-less items", () => {
   assert.equal(
     tools.validateSiteItems(undefined).errors[0].code,
@@ -235,6 +255,26 @@ test("defaultArchivePath lands outside the site under ~/.haxtheweb/archives", ()
   assert.ok(!tools.safeArchiveName("../../x").includes("/"));
   assert.ok(!tools.safeArchiveName("../../x").startsWith("."));
   assert.equal(tools.safeArchiveName(""), "site");
+});
+
+test("defaultExportPath lands outside the site under ~/.haxtheweb/exports", () => {
+  const date = new Date(2026, 10, 6, 9, 5, 7);
+  assert.equal(
+    tools.defaultExportPath("my site", "html", "/home/u", date),
+    path.join(
+      "/home/u",
+      ".haxtheweb",
+      "exports",
+      "my-site",
+      "my-site-20261106-090507.html",
+    ),
+  );
+  // a format can't add folders or dots
+  assert.ok(
+    tools
+      .defaultExportPath("s", "../../pdf", "/home/u", date)
+      .endsWith(path.join("exports", "s", "s-20261106-090507.pdf")),
+  );
 });
 
 test("archiveEntryProblems accepts a normal site with managed symlinks", () => {

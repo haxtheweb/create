@@ -80,6 +80,65 @@ test("a JSON export imports with parents remapped to new ids", opts, () => {
   assert.match(pageHtml(siteDir, lesson), /beta body/);
 });
 
+// an export that gives no indent (the common case for a hand-written or
+// generated items file) gets each page's depth, so site:validate is clean
+// right after the import, not only after the next page change
+test("imported pages get indent from their depth", opts, () => {
+  const siteDir = createSite(env, workDir, "import-indent");
+  const file = path.join(workDir, "items-no-indent.json");
+  fs.writeFileSync(
+    file,
+    JSON.stringify([
+      // a child listed before its parent, as an outline export can
+      {
+        id: "kid",
+        title: "Specials",
+        slug: "menu/specials",
+        order: 0,
+        parent: "top",
+        content: "<p>c</p>",
+      },
+      {
+        id: "top",
+        title: "Menu",
+        slug: "menu",
+        order: 0,
+        parent: null,
+        content: "<p>p</p>",
+      },
+      {
+        id: "grandkid",
+        title: "Tuesday",
+        slug: "menu/specials/tuesday",
+        order: 0,
+        parent: "kid",
+        content: "<p>g</p>",
+      },
+    ]),
+  );
+  const res = hax(
+    env,
+    ["site", "site:items-import", "--items-import", file, "--keep-ids", ...NI],
+    siteDir,
+  );
+  assert.equal(res.status, 0, res.describe);
+  const manifest = readSite(siteDir);
+  assert.equal(itemBySlug(manifest, "menu").indent, 0);
+  assert.equal(itemBySlug(manifest, "menu/specials").indent, 1);
+  assert.equal(itemBySlug(manifest, "menu/specials/tuesday").indent, 2);
+  const check = hax(
+    env,
+    ["site", "site:validate", "--format", "json", ...NI],
+    siteDir,
+  );
+  assert.equal(check.status, 0, check.describe);
+  const report = JSON.parse(check.stdout);
+  assert.deepEqual(
+    report.warnings.filter((w) => w.code === "indentMismatch"),
+    [],
+  );
+});
+
 test("imported HTML is sanitized before it is stored", opts, () => {
   const siteDir = path.join(workDir, "import-json");
   const lesson = itemBySlug(readSite(siteDir), "lesson-b");
