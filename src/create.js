@@ -398,6 +398,19 @@ async function main() {
     .option("--rsync <char>", t("cliOptRsync"))
     .option("--project", t("cliOptProject"))
     .version(packageJson.version);
+  // haxtheweb/issues#3440: files/ is managed through these actions, which
+  // keep files.json and the upload checks; copying files in by hand skips both
+  siteProg.addHelpText(
+    "after",
+    [
+      "",
+      t("cliSiteFilesExamples"),
+      "  hax site site:list-files --format json --y --no-i",
+      "  hax site site:files-upload --source ./menu.pdf --y --no-i",
+      "  hax site site:files-upload --source ./photos --y --no-i",
+      "  hax site site:files-delete --file-uuid <uuid> --y --no-i",
+    ].join("\n"),
+  );
   let siteNodeOps = siteNodeOperations();
   for (let i in siteNodeOps) {
     // --content help spells out how the value is read (URL, file or HTML)
