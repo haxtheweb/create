@@ -33,7 +33,7 @@
  */
 /* eslint-disable n/no-process-exit --
    this is a standalone child process: it exits itself once stdout has flushed */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -41,12 +41,41 @@ import {
   findPackageDir,
   findSsrKit,
   installResolverFallback,
+  installSiteResolver,
   resolveElementFile,
 } from "./ssr-resolve.mjs";
 
 const STORE = "@haxtheweb/haxcms-elements/lib/core/haxcms-site-store.js";
 // a package specifier the theme loads from (manifest metadata.theme.path)
 const PACKAGE_SPECIFIER = /^@haxtheweb\/[a-z0-9._-]+\/[\w./-]+\.js$/;
+// or a site's own theme, by its path in the site folder
+// (./custom/build/custom.es6.js)
+const SITE_THEME = /^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/;
+
+/**
+ * The file a site's own theme loads from: a .js file inside the site folder
+ * (its real path too, so a link can't point out of it), or null. Set
+ * HAX_THEME_SHELL_CUSTOM=0 to draw only @haxtheweb themes.
+ * @param {string} siteDirectory
+ * @param {string} specifier the theme's path in site.json
+ * @returns {string|null}
+ */
+export function siteThemeFile(siteDirectory, specifier) {
+  if (
+    process.env.HAX_THEME_SHELL_CUSTOM === "0" ||
+    !SITE_THEME.test(specifier) ||
+    specifier.includes("..")
+  ) {
+    return null;
+  }
+  try {
+    const site = realpathSync(siteDirectory);
+    const file = realpathSync(path.join(site, specifier));
+    return file.startsWith(site + path.sep) ? file : null;
+  } catch {
+    return null;
+  }
+}
 const THEME_TAG = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
 const ATTRIBUTE_NAME = /^[a-z][a-z0-9-]*$/;
 // the markers Lit SSR leaves for hydration; the theme draws itself fresh in
@@ -550,10 +579,16 @@ async function start(init) {
   const tag = String(init.element || "");
   const publicBuild = publicBuildOf(init.publicBuild);
   const specifier = String(init.path || "");
-  if (!THEME_TAG.test(tag) || !PACKAGE_SPECIFIER.test(specifier)) {
+  const siteTheme = PACKAGE_SPECIFIER.test(specifier)
+    ? null
+    : siteThemeFile(siteDirectory, specifier);
+  if (
+    !THEME_TAG.test(tag) ||
+    (!PACKAGE_SPECIFIER.test(specifier) && !siteTheme)
+  ) {
     return {
       fatal: "theme",
-      message: `the theme ${tag} does not load from a @haxtheweb package`,
+      message: `the theme ${tag} does not load from a @haxtheweb package or the site's folder`,
     };
   }
   const roots = Array.isArray(init.roots) ? init.roots : [];
@@ -570,7 +605,7 @@ async function start(init) {
         "@haxtheweb/haxcms-elements is not installed (set HAX_SSR_ELEMENTS to a webcomponents checkout or a node_modules that has it)",
     };
   }
-  const themeFile = resolveElementFile(root, specifier);
+  const themeFile = siteTheme || resolveElementFile(root, specifier);
   if (!themeFile || !existsSync(themeFile)) {
     return { fatal: "missing-theme", message: `Cannot find ${specifier}` };
   }
@@ -603,6 +638,9 @@ async function start(init) {
     };
   }
   installResolverFallback(() => {});
+  if (siteTheme) {
+    installSiteResolver(siteDirectory, root);
+  }
   // the shim has to exist before any element module is evaluated
   await load(path.join(ssrDir, "lib", "install-global-dom-shim.js"));
   kit.installInertDom();
