@@ -142,6 +142,7 @@ test("startThemeShells draws each page through the worker", async () => {
     shadow: SHADOW,
     palette: "5",
     responsive: { sm: 600, md: 900, lg: 1200, xl: 1440, menu: true },
+    reflected: {},
     designSystem: "",
   });
   assert.deepEqual(children[0].written[1], {
@@ -179,6 +180,7 @@ test("a page the worker can't draw comes back null and is counted", async () => 
     shadow: SHADOW,
     palette: "",
     responsive: null,
+    reflected: {},
     designSystem: "",
   });
   assert.deepEqual(drawing.stats, { drawn: 1, failed: 1 });
@@ -552,4 +554,89 @@ test("worker helpers: the site's design system, read from the registry", async (
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("worker helpers: an element a replace-tag names loads from the registry", async () => {
+  const w = await import(WORKER);
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-reg-"));
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-"));
+  const savedCE = globalThis.customElements;
+  const defined = {};
+  globalThis.customElements = {
+    get: (tag) => defined[tag],
+    define: (tag, c) => (defined[tag] = c),
+  };
+  try {
+    const dir = path.join(root, "node_modules", "@haxtheweb", "x-el");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "@haxtheweb/x-el",
+        version: "1.0.0",
+        type: "module",
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "x-el.js"),
+      'globalThis.customElements.define("x-el", class {});',
+    );
+    fs.writeFileSync(path.join(dir, "x-none.js"), "export const nothing = 1;");
+    // the site's registry first, the elements root's after it
+    fs.writeFileSync(
+      path.join(site, "wc-registry.json"),
+      JSON.stringify({
+        "x-el": "@haxtheweb/x-el/x-el.js",
+        "x-outside": "../../etc/x.js",
+        "x-other": "other-package/x.js",
+      }),
+    );
+    fs.writeFileSync(
+      path.join(root, "wc-registry.json"),
+      JSON.stringify({ "x-none": "@haxtheweb/x-el/x-none.js" }),
+    );
+    const load = (file) => import(pathToFileURL(file).href);
+    assert.equal(await w.loadRegisteredElement(root, site, load, "x-el"), true);
+    assert.ok(defined["x-el"]);
+    // already defined: nothing to load
+    assert.equal(await w.loadRegisteredElement(root, site, load, "x-el"), true);
+    // a module that doesn't define the tag, paths outside @haxtheweb, unknown
+    assert.equal(
+      await w.loadRegisteredElement(root, site, load, "x-none"),
+      false,
+    );
+    assert.equal(
+      await w.loadRegisteredElement(root, site, load, "x-outside"),
+      false,
+    );
+    assert.equal(
+      await w.loadRegisteredElement(root, site, load, "x-other"),
+      false,
+    );
+    assert.equal(
+      await w.loadRegisteredElement(root, site, load, "x-missing"),
+      false,
+    );
+  } finally {
+    globalThis.customElements = savedCE;
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(site, { recursive: true, force: true });
+  }
+});
+
+test("worker helpers: the attributes a drawn theme reflected onto itself", async () => {
+  const w = await import(WORKER);
+  const rendered =
+    '<x-theme class="haxcms-theme-element" data-haxcms-ssr="item-1" theme-ready ' +
+    'responsive-size="xs" sidebar-open empty-content tray-status landing ' +
+    'header-layout="split" title="a &quot;b&quot; &amp; c" data-palette="3" given="x">' +
+    '<template shadowrootmode="open"></template></x-theme>';
+  assert.deepEqual(
+    w.reflectedAttributesOf(rendered, "x-theme", { given: "y" }),
+    { landing: "", "header-layout": "split", title: 'a "b" & c' },
+  );
+  assert.deepEqual(w.reflectedAttributesOf("<p></p>", "x-theme", {}), {});
+  assert.deepEqual(w.reflectedAttributesOf(null, "x-theme", {}), {});
 });

@@ -126,6 +126,76 @@ export function paletteOf(rendered, tag) {
   return found ? found[1] : "";
 }
 
+// attributes a drawn theme's host doesn't take from the server render: the
+// page's own (class, data-haxcms-ssr, theme-ready), what the sizing script
+// sets from the width (responsive-*, menu-open), state the theme decides
+// from the width or the loaded page (sidebar-open, empty-content,
+// tray-status), and Lit's own
+const UNREFLECTED = new Set([
+  "class",
+  "style",
+  "id",
+  "theme-ready",
+  "data-palette",
+  "defer-hydration",
+  "responsive-size",
+  "responsive-width",
+  "menu-open",
+  "sidebar-open",
+  "empty-content",
+  "tray-status",
+  "edit-mode",
+  "is-logged-in",
+]);
+const MAX_REFLECTED = 16;
+
+const unescapeAttribute = (value) =>
+  value
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+
+/**
+ * The attributes the theme reflected onto itself while it was drawn (Lit
+ * SSR writes them on the host), from what it read in the site's data: such
+ * as landing, which a theme's :host([landing]) styles lay out by. The page
+ * writes them so the drawn theme's host matches its shadow root. Names in
+ * UNREFLECTED, the ones the page already writes, and any name or value that
+ * isn't plain are left out.
+ * @param {string} rendered Lit SSR output for <tag ...></tag>
+ * @param {string} tag
+ * @param {Object} given the attributes the page writes on the theme
+ * @returns {Object} name -> value ("" for a boolean attribute)
+ */
+export function reflectedAttributesOf(rendered, tag, given) {
+  const markup = String(rendered || "");
+  const open = markup.indexOf("<" + tag);
+  const end = open === -1 ? -1 : markup.indexOf(">", open);
+  const out = {};
+  if (end === -1) {
+    return out;
+  }
+  const opening = markup.substring(open + tag.length + 1, end);
+  const attribute = /\s([a-z][a-z0-9-]{0,63})(?:="([^"]{0,200})")?(?=\s|$)/g;
+  let found;
+  let count = 0;
+  while ((found = attribute.exec(opening)) !== null && count < MAX_REFLECTED) {
+    const name = found[1];
+    if (
+      UNREFLECTED.has(name) ||
+      name.startsWith("data-haxcms") ||
+      (given && Object.prototype.hasOwnProperty.call(given, name))
+    ) {
+      continue;
+    }
+    out[name] = found[2] === undefined ? "" : unescapeAttribute(found[2]);
+    count++;
+  }
+  return out;
+}
+
 /**
  * How the theme sizes itself in the browser, so the page can give its first
  * paint the same layout: the breakpoints it measures its width against
@@ -343,6 +413,50 @@ export async function registeredDesignSystem(root, load, name) {
   }
 }
 
+// how many times a page is rendered while replace-tags name elements that
+// load in between (each pass can reveal the next level)
+const MAX_DRAW_PASSES = 4;
+
+/**
+ * Load the element a tag names in the registry (wc-registry.json, the
+ * site's first, then the elements root's), so the server can draw it.
+ * Only @haxtheweb package modules load.
+ * @returns {Promise<boolean>} whether the tag is defined afterwards
+ */
+export async function loadRegisteredElement(root, siteDirectory, load, tag) {
+  if (globalThis.customElements.get(tag)) {
+    return true;
+  }
+  for (const file of [
+    siteDirectory ? path.join(siteDirectory, "wc-registry.json") : "",
+    root ? path.join(root, "wc-registry.json") : "",
+  ]) {
+    if (!file || !existsSync(file)) {
+      continue;
+    }
+    try {
+      const registry = JSON.parse(readFileSync(file, "utf8"));
+      const specifier = registry && registry[tag];
+      if (
+        typeof specifier !== "string" ||
+        !/^@haxtheweb\/[\w./-]+\.js$/.test(specifier) ||
+        specifier.includes("..")
+      ) {
+        continue;
+      }
+      const modulePath = resolveElementFile(root, specifier);
+      if (!modulePath || !existsSync(modulePath)) {
+        continue;
+      }
+      await load(modulePath);
+      return Boolean(globalThis.customElements.get(tag));
+    } catch {
+      return Boolean(globalThis.customElements.get(tag));
+    }
+  }
+  return false;
+}
+
 /**
  * The page-level CSS of a design system definition: its font faces and its
  * styles (on top of DDD's, which the page already has, as the manager stacks
@@ -465,8 +579,67 @@ async function start(init) {
   if (!globalThis.customElements.get(tag)) {
     return { fatal: "theme", message: `${specifier} does not define ${tag}` };
   }
-  const renderInfo = {
-    elementRenderers: [kit.shellStylesRenderer(LitElementRenderer)],
+  // replace-tag draws the element it names (the site menu, for one) where
+  // the kit can; the elements it names are loaded as pages ask for them
+  const wantedTags = new Set();
+  const triedTags = new Set();
+  const elementRenderers = [kit.shellStylesRenderer(LitElementRenderer)];
+  if (
+    typeof kit.replaceTagRenderer === "function" &&
+    typeof kit.replaceTagsInPlace === "function"
+  ) {
+    if (!globalThis.customElements.get("replace-tag")) {
+      await loadRegisteredElement(root, siteDirectory, load, "replace-tag");
+    }
+    const { FallbackRenderer } = await load(
+      path.join(ssrDir, "lib", "element-renderer.js"),
+    );
+    const { renderValue } = await load(
+      path.join(ssrDir, "lib", "render-value.js"),
+    );
+    elementRenderers.unshift(
+      kit.replaceTagRenderer(
+        { FallbackRenderer, renderValue, html, unsafeStatic },
+        { wanted: (wantedTag) => wantedTags.add(wantedTag) },
+      ),
+    );
+  }
+  const renderInfo = { elementRenderers };
+  // the theme reads the site's data in connectedCallback (its autoruns: the
+  // menu items, whether this is the landing page, ...), which Lit SSR skips
+  // by default. The theme's own connectedCallback is called (Lit's
+  // renderOptions), and anything it throws is let go: what it set before
+  // that still counts. Its autoruns are stopped (disconnectedCallback) once
+  // the page is drawn, so they don't run for the pages after it.
+  const connectedThemes = [];
+  // a theme that can't be drawn once connected is drawn as Lit SSR draws it
+  let connectTheme = true;
+  if (Array.isArray(LitElementRenderer.renderOptions)) {
+    LitElementRenderer.renderOptions.push((element) => {
+      if (!connectTheme || !element || element.constructor !== Theme) {
+        return undefined;
+      }
+      const connect = element.connectedCallback;
+      element.connectedCallback = function () {
+        try {
+          connect.call(this);
+        } catch {
+          // a theme whose connectedCallback needs the browser draws as before
+        }
+      };
+      connectedThemes.push(element);
+      return { connectedCallback: true };
+    });
+  }
+  const disconnectThemes = () => {
+    while (connectedThemes.length) {
+      const element = connectedThemes.pop();
+      try {
+        element.disconnectedCallback();
+      } catch {
+        // nothing to stop
+      }
+    }
   };
   const responsive = responsiveOf(globalThis.customElements.get(tag));
   const publish = publisher(kit, root, publicBuild);
@@ -502,18 +675,60 @@ async function start(init) {
     async draw(item, attributes) {
       store.activeId = item && item.id ? String(item.id) : null;
       const markup = elementMarkup(tag, attributes);
-      const { html: rendered, truncated } = await kit.collectCapped(
-        render(html`${unsafeStatic(markup)}`, renderInfo),
-      );
-      if (truncated) {
-        throw new Error("the theme's markup is too large");
+      let rendered = "";
+      // again (a few times at most) when a replace-tag named an element
+      // that wasn't loaded yet and now is
+      for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
+        wantedTags.clear();
+        const drawOnce = async () => {
+          try {
+            return await kit.collectCapped(
+              render(html`${unsafeStatic(markup)}`, renderInfo),
+            );
+          } finally {
+            disconnectThemes();
+          }
+        };
+        let result;
+        try {
+          result = await drawOnce();
+        } catch (error) {
+          if (!connectTheme) {
+            throw error;
+          }
+          connectTheme = false;
+          result = await drawOnce();
+        }
+        if (result.truncated) {
+          throw new Error("the theme's markup is too large");
+        }
+        rendered = result.html;
+        let loaded = false;
+        for (const wantedTag of wantedTags) {
+          if (!triedTags.has(wantedTag)) {
+            triedTags.add(wantedTag);
+            loaded =
+              (await loadRegisteredElement(
+                root,
+                siteDirectory,
+                load,
+                wantedTag,
+              )) || loaded;
+          }
+        }
+        if (!loaded) {
+          break;
+        }
       }
       // light-DOM elements (site-active-title) keep their template as
       // children, where the theme's styles reach it
-      const placed =
+      let placed =
         typeof kit.lightDomInPlace === "function"
           ? kit.lightDomInPlace(rendered)
           : rendered;
+      if (typeof kit.replaceTagsInPlace === "function") {
+        placed = kit.replaceTagsInPlace(placed);
+      }
       let shadow = shadowOf(placed, tag);
       if (shadow === null) {
         throw new Error("the theme drew no shadow root");
@@ -522,7 +737,12 @@ async function start(init) {
       if (kit.hasLocalPath(shadow)) {
         throw new Error("the theme's markup names a file on this machine");
       }
-      return { shadow, palette: paletteOf(rendered, tag), responsive };
+      return {
+        shadow,
+        palette: paletteOf(rendered, tag),
+        responsive,
+        reflected: reflectedAttributesOf(rendered, tag, attributes),
+      };
     },
   };
 }
@@ -583,6 +803,7 @@ async function main() {
           shadow: drawn.shadow,
           palette: drawn.palette,
           responsive: drawn.responsive,
+          reflected: drawn.reflected,
         });
       } catch (error) {
         out({
