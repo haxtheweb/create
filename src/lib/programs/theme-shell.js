@@ -24,12 +24,14 @@ const PAGE_TIMEOUT = 20000;
 /**
  * Whether a site's theme can be drawn: a @haxtheweb package theme, with the
  * design system the site picks ("" for DDD; the worker draws it with that
- * system's styles when the theme takes one). A theme in the site's own
- * custom/ folder isn't drawn yet.
+ * system's styles when the theme takes one), or the site's own theme by its
+ * path in the site folder (./custom/build/custom.es6.js) unless
+ * HAX_THEME_SHELL_CUSTOM=0.
  * @param manifest site.json
+ * @param env the environment (process.env when not given)
  * @returns {{element: string, path: string}|null}
  */
-export function drawableTheme(manifest) {
+export function drawableTheme(manifest, env = process.env) {
   const theme =
     manifest && manifest.metadata && manifest.metadata.theme
       ? manifest.metadata.theme
@@ -38,7 +40,14 @@ export function drawableTheme(manifest) {
     !theme ||
     typeof theme.element !== "string" ||
     typeof theme.path !== "string" ||
-    !/^@haxtheweb\//.test(theme.path)
+    // a @haxtheweb package, or the site's own theme in its folder (the
+    // worker checks the file is there and inside the site)
+    !(
+      /^@haxtheweb\//.test(theme.path) ||
+      (/^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/.test(theme.path) &&
+        !theme.path.includes("..") &&
+        env.HAX_THEME_SHELL_CUSTOM !== "0")
+    )
   ) {
     return null;
   }
@@ -82,7 +91,7 @@ export async function startThemeShells(
   if (env.HAX_THEME_SHELL === "0") {
     return { skipped: "off" };
   }
-  const theme = drawableTheme(manifest);
+  const theme = drawableTheme(manifest, env);
   if (!theme) {
     return { skipped: "theme" };
   }

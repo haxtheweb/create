@@ -11,6 +11,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { register } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { MessageChannel } from "node:worker_threads";
 
 /**
@@ -115,6 +116,47 @@ export function installResolverFallback(report) {
     parentURL: import.meta.url,
     data: { port: port2 },
     transferList: [port2],
+  });
+}
+
+// a site's own theme module (custom/build/custom.es6.js) imports the
+// elements by package name (@haxtheweb/...), which the site folder doesn't
+// install; those resolve as if imported from the elements root
+const SITE_HOOKS = `
+let site;
+let anchor;
+export async function initialize(data) {
+  site = data.site;
+  anchor = data.anchor;
+}
+export async function resolve(specifier, context, nextResolve) {
+  if (
+    context.parentURL &&
+    context.parentURL.startsWith(site) &&
+    /^@haxtheweb\\/[\\w./-]+$/.test(specifier) &&
+    specifier.indexOf("..") === -1
+  ) {
+    return nextResolve(specifier, { ...context, parentURL: anchor });
+  }
+  return nextResolve(specifier, context);
+}
+`;
+
+/**
+ * Let modules in a site's folder import @haxtheweb packages from the
+ * elements root (haxtheweb/issues#3431: a site's own theme). Only
+ * @haxtheweb/ names are redirected, and only for importers inside the site
+ * folder; anything else resolves as Node would.
+ * @param {string} siteDirectory
+ * @param {string} root the elements root (has node_modules/@haxtheweb)
+ */
+export function installSiteResolver(siteDirectory, root) {
+  const site = pathToFileURL(realpathSync(siteDirectory) + path.sep).href;
+  // any file in the root resolves its packages from root/node_modules
+  const anchor = pathToFileURL(path.join(root, "package.json")).href;
+  register("data:text/javascript," + encodeURIComponent(SITE_HOOKS), {
+    parentURL: import.meta.url,
+    data: { site, anchor },
   });
 }
 

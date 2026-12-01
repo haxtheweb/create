@@ -93,14 +93,131 @@ test("drawableTheme: @haxtheweb package themes, with the site's design system", 
     drawableTheme(manifest({ ...CLEAN, designSystem: " Future-Traveler " })),
     { ...CLEAN, designSystem: "future-traveler" },
   );
-  assert.equal(
-    drawableTheme(
-      manifest({ element: "my-theme", path: "./custom/build/custom.es6.js" }),
-    ),
-    null,
-  );
   assert.equal(drawableTheme(manifest(null)), null);
   assert.equal(drawableTheme(null), null);
+});
+
+test("drawableTheme: a site's own theme by its path in the site folder", () => {
+  const custom = { element: "my-theme", path: "./custom/build/custom.es6.js" };
+  assert.deepEqual(drawableTheme(manifest(custom)), {
+    ...custom,
+    designSystem: "",
+  });
+  for (const bad of [
+    "./custom/../../x.js",
+    "../custom/build/custom.es6.js",
+    "/etc/custom.es6.js",
+    "custom/build/custom.es6.js",
+    "./custom/build/custom.css",
+    "https://example.com/custom.js",
+  ]) {
+    assert.equal(
+      drawableTheme(manifest({ element: "my-theme", path: bad })),
+      null,
+      bad,
+    );
+  }
+  const off = { HAX_THEME_SHELL_CUSTOM: "0" };
+  assert.equal(drawableTheme(manifest(custom), off), null);
+  // the package themes still draw
+  assert.notEqual(drawableTheme(manifest(CLEAN), off), null);
+});
+
+test("worker: a site's own theme file stays inside the site folder", async () => {
+  const w = await import(WORKER);
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "hax-own-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "hax-out-"));
+  const before = process.env.HAX_THEME_SHELL_CUSTOM;
+  try {
+    fs.mkdirSync(path.join(site, "custom", "build"), { recursive: true });
+    fs.writeFileSync(path.join(site, "custom", "build", "custom.es6.js"), "");
+    fs.writeFileSync(path.join(outside, "away.js"), "");
+    fs.symlinkSync(
+      path.join(outside, "away.js"),
+      path.join(site, "custom", "away.js"),
+    );
+    assert.equal(
+      w.siteThemeFile(site, "./custom/build/custom.es6.js"),
+      fs.realpathSync(path.join(site, "custom", "build", "custom.es6.js")),
+    );
+    // a link out of the site, a missing file, a path that climbs out
+    assert.equal(w.siteThemeFile(site, "./custom/away.js"), null);
+    assert.equal(w.siteThemeFile(site, "./custom/build/gone.js"), null);
+    assert.equal(w.siteThemeFile(site, "./custom/../../x.js"), null);
+    assert.equal(
+      w.siteThemeFile(site, "@haxtheweb/clean-one/clean-one.js"),
+      null,
+    );
+    process.env.HAX_THEME_SHELL_CUSTOM = "0";
+    assert.equal(w.siteThemeFile(site, "./custom/build/custom.es6.js"), null);
+  } finally {
+    if (before === undefined) {
+      delete process.env.HAX_THEME_SHELL_CUSTOM;
+    } else {
+      process.env.HAX_THEME_SHELL_CUSTOM = before;
+    }
+    fs.rmSync(site, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("installSiteResolver: the site's modules find @haxtheweb in the elements root, nothing else moves", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "hax-sr-"));
+  try {
+    const root = path.join(base, "root");
+    const site = path.join(base, "site");
+    const pkgDir = path.join(root, "node_modules", "@haxtheweb", "fake");
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(path.join(root, "package.json"), "{}");
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({ name: "@haxtheweb/fake", type: "module" }),
+    );
+    fs.writeFileSync(path.join(pkgDir, "x.js"), 'export const who = "root";');
+    fs.mkdirSync(path.join(site, "custom", "build"), { recursive: true });
+    fs.writeFileSync(
+      path.join(site, "custom", "build", "custom.mjs"),
+      'export { who } from "@haxtheweb/fake/x.js";',
+    );
+    // outside the site: not redirected, so it can't find the package
+    fs.writeFileSync(
+      path.join(base, "elsewhere.mjs"),
+      'export { who } from "@haxtheweb/fake/x.js";',
+    );
+    const resolveModule = pathToFileURL(
+      path.join(__dirname, "../../src/lib/programs/ssr-resolve.mjs"),
+    ).href;
+    const script = `
+      const { installSiteResolver } = await import(${JSON.stringify(resolveModule)});
+      installSiteResolver(${JSON.stringify(site)}, ${JSON.stringify(root)});
+      const own = await import(${JSON.stringify(pathToFileURL(path.join(site, "custom", "build", "custom.mjs")).href)});
+      let other = "no";
+      try {
+        await import(${JSON.stringify(pathToFileURL(path.join(base, "elsewhere.mjs")).href)});
+        other = "yes";
+      } catch (e) {
+        other = e.code || "error";
+      }
+      process.stdout.write(JSON.stringify({ own: own.who, other }));
+    `;
+    const run = spawnSync(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), {
+      own: "root",
+      other: "ERR_MODULE_NOT_FOUND",
+    });
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("startThemeShells draws each page through the worker", async () => {
@@ -244,13 +361,20 @@ test("startThemeShells skips without drawing when it can't start", async () => {
     },
   );
   assert.deepEqual(off, { skipped: "off" });
-  const custom = await startThemeShells(
+  const offSite = await startThemeShells(
     "/site",
-    manifest({ element: "x-y", path: "./custom/build/custom.es6.js" }),
+    manifest({ element: "x-y", path: "https://example.com/x-y.js" }),
     {},
     { env: {} },
   );
-  assert.deepEqual(custom, { skipped: "theme" });
+  assert.deepEqual(offSite, { skipped: "theme" });
+  const customOff = await startThemeShells(
+    "/site",
+    manifest({ element: "x-y", path: "./custom/build/custom.es6.js" }),
+    {},
+    { env: { HAX_THEME_SHELL_CUSTOM: "0" } },
+  );
+  assert.deepEqual(customOff, { skipped: "theme" });
   const fatal = fakeSpawn({
     init: { fatal: "missing-elements", message: "no elements" },
   });
