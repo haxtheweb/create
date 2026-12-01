@@ -24,9 +24,12 @@ const {
   module: siteModule,
 } = require("../_helpers/site-canary.cjs");
 
-const { siteActions, suggestSiteAction, unknownSiteActionMessage } = available
-  ? siteModule
-  : {};
+const {
+  siteActions,
+  suggestSiteAction,
+  unknownSiteActionMessage,
+  rebuildSiteTargets,
+} = available ? siteModule : {};
 
 const opts = { skip: skipReason, timeout: 15000 };
 
@@ -136,5 +139,31 @@ test(
       unknownSiteActionMessage("zzzzzzzzzzzz"),
       /Did you mean/,
     );
+  },
+);
+
+// --- site:rebuild images (haxtheweb/issues#3439) ---
+
+test(
+  "rebuildSiteTargets images calls the site's rebuildPageImages",
+  opts,
+  async () => {
+    let calls = 0;
+    const site = {
+      rebuildPageImages: async () => {
+        calls++;
+        return { pages: 1, framings: [], variants: [] };
+      },
+    };
+    assert.deepEqual(await rebuildSiteTargets(site, ["images"]), ["images"]);
+    assert.equal(calls, 1);
+  },
+);
+
+test(
+  "rebuildSiteTargets images is a no-op on a backend without it",
+  opts,
+  async () => {
+    assert.deepEqual(await rebuildSiteTargets({}, ["images"]), ["images"]);
   },
 );

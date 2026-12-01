@@ -5028,6 +5028,13 @@ export async function rebuildSiteTargets(site, targets) {
       if (typeof site.rebuildAgentSkills === "function") {
         await site.rebuildAgentSkills();
       }
+    } else if (target === "images") {
+      // pages written by an import, a Kit or by hand get the framing cuts
+      // and simple-img variants saveNode makes (haxtheweb/issues#3439);
+      // a haxcms-nodejs without it has nothing to do here
+      if (typeof site.rebuildPageImages === "function") {
+        await site.rebuildPageImages();
+      }
     }
     done.push(target);
   }

@@ -208,8 +208,10 @@ test("parseRebuildTargets defaults to every target in a fixed order", () => {
     "llms",
     "managed",
     "skills",
+    "images",
   ]);
   assert.deepEqual(tools.parseRebuildTargets("llms, RSS"), ["rss", "llms"]);
+  assert.deepEqual(tools.parseRebuildTargets("images"), ["images"]);
 });
 
 test("parseRebuildTargets throws on an unknown target", () => {

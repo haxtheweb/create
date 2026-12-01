@@ -754,7 +754,7 @@
   "siteGenerateDefaultTitle": "Sample page",
   "siteGenerateDone": "{count} placeholder pages added",
   "siteListEmpty": "No HAX sites found in {path}",
-  "cliOptOnly": "site:rebuild targets to rebuild, comma separated (rss, sitemap, search, llms, managed, skills)",
+  "cliOptOnly": "site:rebuild targets to rebuild, comma separated (rss, sitemap, search, llms, managed, skills, images)",
   "cliOptCount": "number of pages for node:generate (default 10, max 200)",
   "cliCmdList": "List every command, action and option (--format json for tools and agents)",
   "cliCmdCompletion": "Print a shell completion script",

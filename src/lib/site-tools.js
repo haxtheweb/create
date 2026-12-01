@@ -345,6 +345,8 @@ export function validateSite(siteDirectory, manifest, registry = {}) {
 
 // ---------- site:rebuild ----------
 
+// images: the ddd-hero framing cuts and simple-img variants each page's
+// content asks for (haxtheweb/issues#3439)
 export const REBUILD_TARGETS = [
   "rss",
   "sitemap",
@@ -352,6 +354,7 @@ export const REBUILD_TARGETS = [
   "llms",
   "managed",
   "skills",
+  "images",
 ];
 
 // --only "rss,search" -> ["rss","search"]; empty -> every target.
