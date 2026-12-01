@@ -262,6 +262,7 @@ test("startThemeShells draws each page through the worker", async () => {
     shadow: SHADOW,
     palette: "5",
     responsive: { sm: 600, md: 900, lg: 1200, xl: 1440, menu: true },
+    content: null,
     reflected: {},
     designSystem: "",
   });
@@ -301,6 +302,7 @@ test("a page the worker can't draw comes back null and is counted", async () => 
     shadow: SHADOW,
     palette: "",
     responsive: null,
+    content: null,
     reflected: {},
     designSystem: "",
   });
@@ -828,4 +830,63 @@ test("worker helpers: the design system a theme turned on while it was made", as
   } finally {
     globalThis.DesignSystemManager = saved;
   }
+});
+
+test("contentTags lists the custom elements page content uses, once each", async () => {
+  const w = await import(WORKER);
+  assert.deepEqual(
+    w.contentTags(
+      '<grid-plate layout="1-1"><ddd-card slot="col-1"></ddd-card><ddd-card/>' +
+        "<p>a-b</p><x-y>z</x-y></grid-plate>",
+    ),
+    ["grid-plate", "ddd-card", "x-y"],
+  );
+  assert.deepEqual(w.contentTags("<p>plain</p>"), []);
+  assert.deepEqual(w.contentTags(null), []);
+});
+
+test("keepShadowsThatShow drops drawn shadow roots that would hide or show nothing", async () => {
+  const w = await import(WORKER);
+  const parse5 = require("parse5");
+  // the kit's rule: anything but styles, comments and template tags shows
+  const hasContent = (markup) =>
+    markup
+      .replace(/<style[\s\S]*?<\/style>/g, "")
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/\s+/g, "") !== "";
+  const kept = w.keepShadowsThatShow(
+    '<x-card><template shadowrootmode="open"><div>card</div><slot></slot></template><p>light</p></x-card>',
+    parse5,
+    hasContent,
+  );
+  assert.ok(kept.includes('<template shadowrootmode="open">'));
+  // no slot, with light content: the drawn root would hide it
+  const hiding = w.keepShadowsThatShow(
+    '<x-wrap><template shadowrootmode="open"><div>chrome</div></template><p>light</p></x-wrap>',
+    parse5,
+    hasContent,
+  );
+  assert.equal(hiding, "<x-wrap><p>light</p></x-wrap>");
+  // only styles: shows nothing
+  const empty = w.keepShadowsThatShow(
+    '<x-empty><template shadowrootmode="open"><style>:host{}</style></template></x-empty>',
+    parse5,
+    hasContent,
+  );
+  assert.equal(empty, "<x-empty></x-empty>");
+});
+
+test("wantsNetworkBar reads the theme variable network: hax", async () => {
+  const w = await import(WORKER);
+  assert.equal(
+    w.wantsNetworkBar({
+      metadata: { theme: { variables: { network: "hax" } } },
+    }),
+    true,
+  );
+  assert.equal(
+    w.wantsNetworkBar({ metadata: { theme: { variables: {} } } }),
+    false,
+  );
+  assert.equal(w.wantsNetworkBar(null), false);
 });

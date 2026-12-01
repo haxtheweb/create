@@ -35,6 +35,7 @@
    this is a standalone child process: it exits itself once stdout has flushed */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
@@ -482,12 +483,128 @@ export async function registeredDesignSystem(root, load, name) {
   }
 }
 
+// a custom element tag in page content: a name with a hyphen, then a space,
+// a slash or the end of the tag
+const CONTENT_TAG = /<([a-z][a-z0-9]*-[a-z0-9._-]*)(?=[\s/>])/g;
+
+/**
+ * The custom element tags page content uses, each once, in order.
+ * @param {string} content
+ * @returns {string[]}
+ */
+export function contentTags(content) {
+  const tags = [];
+  if (typeof content !== "string") {
+    return tags;
+  }
+  CONTENT_TAG.lastIndex = 0;
+  let match;
+  while ((match = CONTENT_TAG.exec(content)) !== null) {
+    if (!tags.includes(match[1])) {
+      tags.push(match[1]);
+    }
+  }
+  return tags;
+}
+
+/**
+ * Drawn page content keeps a drawn shadow root only where it shows at least
+ * what the element showed undrawn: one that holds nothing a reader sees is
+ * dropped, and so is one with no slot on an element that has light content
+ * (the shadow root would hide that content until the element's code runs).
+ * The element then paints as before, undrawn. Returns the markup again.
+ * @param {string} markup drawn content
+ * @param {{parseFragment: Function, serialize: Function}} parse5
+ * @param {Function} hasContent the kit's hasContent(markup, tag)
+ * @returns {string}
+ */
+export function keepShadowsThatShow(markup, parse5, hasContent) {
+  const fragment = parse5.parseFragment(markup);
+  const isShadow = (node) =>
+    node &&
+    node.nodeName === "template" &&
+    Array.isArray(node.attrs) &&
+    node.attrs.some(
+      (attr) =>
+        (attr.name === "shadowrootmode" || attr.name === "shadowroot") &&
+        attr.value === "open",
+    );
+  const lightShows = (node) =>
+    node.childNodes.some(
+      (child) =>
+        !isShadow(child) &&
+        (child.nodeName === "#text"
+          ? child.value.trim() !== ""
+          : child.nodeName !== "#comment"),
+    );
+  const walk = (node) => {
+    const children = node.content ? node.content.childNodes : node.childNodes;
+    if (!Array.isArray(children)) {
+      return;
+    }
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i];
+      if (
+        isShadow(child) &&
+        node.nodeName &&
+        node.nodeName.indexOf("-") !== -1
+      ) {
+        const inner = parse5.serialize(child.content);
+        const shows = hasContent(inner, "template");
+        const slots = /<slot[\s>/]/i.test(inner);
+        if (!shows || (!slots && lightShows(node))) {
+          children.splice(i, 1);
+          continue;
+        }
+      }
+      walk(child);
+    }
+  };
+  walk(fragment);
+  return parse5.serialize(fragment);
+}
+
 // how many times a page is rendered while replace-tags name elements that
 // load in between (each pass can reveal the next level)
 // a page's content larger than this isn't handed to the theme (it draws as
 // if the page were empty)
 export const MAX_PAGE_CONTENT = 1024 * 1024;
 const MAX_DRAW_PASSES = 4;
+
+// the HAX network bar a static page draws above the theme, and where it
+// sits before its code runs (as haxcms-elements utils/network-bar-place.js
+// places it): about 65px tall at every width, pinned to the top. Its own
+// formatting context keeps the margins of what is drawn inside it from
+// reaching the page, and until its code runs it is clipped to its height
+// and hidden until all of it is read (data-haxcms-read, set by the static
+// page): a browser can paint while it is still reading the drawn bar, whose
+// styles come after its markup.
+const NETWORK_BAR_MARKUP =
+  "<hax-network-bar data-haxcms-network></hax-network-bar>";
+const NETWORK_BAR_PAGE_CSS =
+  ":root{--haxcms-top-offset:65px}" +
+  "body>hax-network-bar[data-haxcms-network]{display:flow-root;position:sticky;top:0;z-index:1000}" +
+  "body>hax-network-bar[data-haxcms-network]:not(:defined){min-height:65px;max-height:66px;overflow:clip}" +
+  "body>hax-network-bar[data-haxcms-network]:not(:defined):not([data-haxcms-read]){visibility:hidden}";
+
+/**
+ * Whether a site asks for the HAX network bar: the theme variable
+ * network: "hax" (site.json metadata.theme.variables).
+ * @param {object} manifest site.json
+ * @returns {boolean}
+ */
+export function wantsNetworkBar(manifest) {
+  const theme =
+    manifest && manifest.metadata && manifest.metadata.theme
+      ? manifest.metadata.theme
+      : null;
+  return !!(theme && theme.variables && theme.variables.network === "hax");
+}
+// drawn page content may be this many times the page's own markup, plus this
+// much, before the page is written undrawn (every drawn element repeats its
+// first-paint styles)
+const MAX_CONTENT_GROWTH = 8;
+const MAX_CONTENT_EXTRA = 400000;
 
 /**
  * Load the element a tag names in the registry (wc-registry.json, the
@@ -686,6 +803,14 @@ async function start(init) {
     );
   }
   const renderInfo = { elementRenderers };
+  // the parser Lit SSR uses, to check drawn page content (no parser: the
+  // page content is written as it is, undrawn)
+  let parse5 = null;
+  try {
+    parse5 = createRequire(path.join(ssrDir, "package.json"))("parse5");
+  } catch {
+    parse5 = null;
+  }
   // the theme reads the site's data in connectedCallback (its autoruns: the
   // menu items, whether this is the landing page, ...), which Lit SSR skips
   // by default. The theme's own connectedCallback is called (Lit's
@@ -759,9 +884,115 @@ async function start(init) {
       message: "the page styles name a file on this machine",
     };
   }
+  // the HAX network bar above the theme, for a site in the network whose
+  // theme doesn't draw it (haxcms-elements utils/network-bar-place.js keeps
+  // this copy); best-effort, the pages are drawn without it otherwise
+  let chrome = "";
+  if (wantsNetworkBar(manifest) && !(Theme && Theme.drawsNetworkBar === true)) {
+    try {
+      if (
+        await loadRegisteredElement(
+          root,
+          siteDirectory,
+          load,
+          "hax-network-bar",
+        )
+      ) {
+        const drawnBar = await kit.collectCapped(
+          render(html`${unsafeStatic(NETWORK_BAR_MARKUP)}`, renderInfo),
+        );
+        const bar = drawnBar.truncated ? "" : publish(drawnBar.html);
+        if (bar && !kit.hasLocalPath(bar)) {
+          chrome = bar;
+        }
+      }
+    } catch {
+      chrome = "";
+    }
+  }
   return {
     designSystem: systemName,
-    styles: (await pageStyles(kit, root, load, publish)) + published,
+    chrome,
+    styles:
+      (await pageStyles(kit, root, load, publish)) +
+      published +
+      (chrome ? NETWORK_BAR_PAGE_CSS : ""),
+    /**
+     * The page content with its custom elements drawn (each a declarative
+     * shadow root, as the theme is), or null to write it as it is: no
+     * element to draw, an element that can't be drawn here, markup that
+     * names a file on this machine, or a drawing far bigger than the page.
+     */
+    async drawContent(content) {
+      const tags = contentTags(content);
+      if (
+        !parse5 ||
+        tags.length === 0 ||
+        typeof kit.hasContent !== "function"
+      ) {
+        return null;
+      }
+      for (const contentTag of tags) {
+        if (
+          !globalThis.customElements.get(contentTag) &&
+          !triedTags.has(contentTag) &&
+          !(
+            typeof kit.ssrSkipReason === "function" &&
+            kit.ssrSkipReason(contentTag)
+          )
+        ) {
+          triedTags.add(contentTag);
+          await loadRegisteredElement(root, siteDirectory, load, contentTag);
+        }
+      }
+      if (
+        !tags.some((contentTag) => globalThis.customElements.get(contentTag))
+      ) {
+        return null;
+      }
+      let rendered = "";
+      for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
+        wantedTags.clear();
+        const result = await kit.collectCapped(
+          render(html`${unsafeStatic(content)}`, renderInfo),
+        );
+        if (result.truncated) {
+          return null;
+        }
+        rendered = result.html;
+        let loaded = false;
+        for (const wantedTag of wantedTags) {
+          if (!triedTags.has(wantedTag)) {
+            triedTags.add(wantedTag);
+            loaded =
+              (await loadRegisteredElement(
+                root,
+                siteDirectory,
+                load,
+                wantedTag,
+              )) || loaded;
+          }
+        }
+        if (!loaded) {
+          break;
+        }
+      }
+      let placed =
+        typeof kit.lightDomInPlace === "function"
+          ? kit.lightDomInPlace(rendered)
+          : rendered;
+      if (typeof kit.replaceTagsInPlace === "function") {
+        placed = kit.replaceTagsInPlace(placed);
+      }
+      placed = publish(keepShadowsThatShow(placed, parse5, kit.hasContent));
+      if (
+        kit.hasLocalPath(placed) ||
+        placed.length > content.length * MAX_CONTENT_GROWTH + MAX_CONTENT_EXTRA
+      ) {
+        return null;
+      }
+      return placed;
+    },
     async draw(item, attributes, content) {
       store.activeId = item && item.id ? String(item.id) : null;
       pageContent =
@@ -875,6 +1106,7 @@ async function main() {
             ready: true,
             styles: started.styles,
             designSystem: started.designSystem,
+            chrome: started.chrome || "",
           });
         } catch (error) {
           out(
@@ -896,12 +1128,23 @@ async function main() {
           message.attributes,
           message.content,
         );
+        // the page's own elements, best-effort: the theme stays drawn
+        // when they can't be
+        let content = null;
+        if (typeof message.content === "string" && message.content !== "") {
+          try {
+            content = await theme.drawContent(message.content);
+          } catch {
+            content = null;
+          }
+        }
         out({
           id: message.id,
           shadow: drawn.shadow,
           palette: drawn.palette,
           responsive: drawn.responsive,
           reflected: drawn.reflected,
+          content,
         });
       } catch (error) {
         out({
