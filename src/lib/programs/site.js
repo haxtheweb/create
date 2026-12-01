@@ -1605,12 +1605,13 @@ function stripServerOnlyFromStaticBuild(out) {
   }
 }
 
-// The page folders (pages/<id>/) of unpublished pages, as absolute paths
-// under root: a static build leaves their sources (index.html and its .md,
-// .json, .xml, .yaml copies) out, so a draft's content is not downloadable
-// from the static host. site.json itself is copied unchanged (it powers the
-// site); a draft's entry stays in it. A folder a published page also uses is
-// kept.
+// The page folders (pages/<id>/) a static build leaves out, as absolute paths
+// under root: those of unpublished pages, and those no page in site.json uses
+// any more (a deleted page's folder stays in the site, where git history and
+// a restore can use it). Their sources (index.html and its .md, .json, .xml,
+// .yaml copies) are then not downloadable from the static host. site.json
+// itself is copied unchanged (it powers the site); a draft's entry stays in
+// it. A folder a published page uses, or that holds one, is kept.
 export function unpublishedPageFolders(root) {
   let items = [];
   try {
@@ -1646,6 +1647,31 @@ export function unpublishedPageFolders(root) {
   }
   for (const folder of kept) {
     drafts.delete(folder);
+  }
+  // folders under pages/ that no page in site.json uses
+  const used = new Set(kept);
+  for (const folder of drafts) {
+    used.add(folder);
+  }
+  const holdsUsed = (dir) => {
+    for (const folder of used) {
+      if (folder === dir || folder.indexOf(dir + path.sep) === 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+  let entries = [];
+  try {
+    entries = fs.readdirSync(pagesRoot, { withFileTypes: true });
+  } catch {
+    entries = [];
+  }
+  for (const entry of entries) {
+    const dir = path.join(pagesRoot, entry.name);
+    if (entry.isDirectory() && !holdsUsed(dir)) {
+      drafts.add(dir);
+    }
   }
   return drafts;
 }
@@ -2525,6 +2551,14 @@ export async function siteCommandDetected(commandRun) {
               await activeHaxsite.updateAlternateFormats();
             }
           }
+          // the import is its own commit: left uncommitted, it went into the
+          // next change's commit under that change's message
+          await cliSiteCommit(
+            activeHaxsite,
+            // commit messages stay English, like logs
+            `Imported ${josImport.items.length} pages`,
+            "importItems",
+          );
           if (!commandRun.options.quiet) {
             log(`${josImport.items.length} nodes imported`);
           }
