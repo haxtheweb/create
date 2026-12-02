@@ -307,7 +307,7 @@ test(
 // Security / data loss: local artifacts are moved aside for the publish and
 // moved back afterwards; a real build/ directory is never deleted.
 test(
-  "prepareSiteForStaticPublish moves build/, wc-registry.json and assets/babel* aside and restore brings them back byte-identical",
+  "prepareSiteForStaticPublish moves build/, wc-registry.json and the retired assets/babel-*.js aside and restore brings them back byte-identical",
   opts,
   () => {
     const parent = fs.mkdtempSync(
@@ -324,6 +324,8 @@ test(
       fs.mkdirSync(path.join(root, "assets"));
       fs.writeFileSync(path.join(root, "assets", "babel-top.js"), "babel");
       fs.writeFileSync(path.join(root, "assets", "logo.svg"), "<svg/>");
+      // a site's own asset whose name happens to start with babel stays
+      fs.writeFileSync(path.join(root, "assets", "babel-fish.svg"), "<svg/>");
 
       const state = prepareSiteForStaticPublish(root);
       assert.deepEqual(state.stash.moved.sort(), [
@@ -346,6 +348,10 @@ test(
       assert.ok(
         fs.existsSync(path.join(root, "assets", "logo.svg")),
         "non-babel assets untouched",
+      );
+      assert.ok(
+        fs.existsSync(path.join(root, "assets", "babel-fish.svg")),
+        "only the retired shim names are moved, not every babel* asset",
       );
       // ...but preserved, not deleted
       assert.equal(
