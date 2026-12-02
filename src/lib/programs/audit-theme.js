@@ -467,6 +467,18 @@ export function auditThemeSource(source) {
     }
   }
 
+  // in-place-values: a site or page value the theme draws itself sits
+  // inside haxcms-in-place, so a logged-in person can change it there
+  for (const offset of unwrappedInPlaceValues(ast, source)) {
+    add(
+      "in-place-values",
+      "warning",
+      offset,
+      t("auditThemeInPlace"),
+      t("auditThemeInPlaceFix"),
+    );
+  }
+
   // globalthis + optional-chaining (HAX JS standards)
   walk.full(ast, (n) => {
     if (
@@ -495,6 +507,74 @@ export function auditThemeSource(source) {
 
   findings.sort((a, b) => (a.line || 0) - (b.line || 0));
   return { findings, error: null, tag };
+}
+
+// site and page values a theme can draw (praw RULES.md, "HAXcms Themes Make
+// the Values They Draw Editable In Place")
+const IN_PLACE_VALUE =
+  /\b(manifest\.(title|description)|metadata\.author\.(name|image)|variables\.(icon|image)|activeItem\.(title|description)|siteTitle|siteDescription)\b/;
+
+/**
+ * @description Offsets of html`` template values that draw a site or page
+ * value (as text, or as an image src / icon) outside any haxcms-in-place,
+ * counting wrappers opened in enclosing templates.
+ */
+export function unwrappedInPlaceValues(ast, source) {
+  const out = [];
+  // open haxcms-in-place wrappers in the quasis before expression i
+  const openBefore = (tpl, i) => {
+    let text = "";
+    for (let q = 0; q <= i; q++) {
+      text += tpl.quasis[q].value.raw;
+    }
+    text = stripHtmlComments(text);
+    const opened = (text.match(/<haxcms-in-place\b/g) || []).length;
+    const closed = (text.match(/<\/haxcms-in-place\s*>/g) || []).length;
+    return opened - closed;
+  };
+  walk.ancestor(ast, {
+    TaggedTemplateExpression(node, _state, ancestors) {
+      if (node.tag.type !== "Identifier" || node.tag.name !== "html") {
+        return;
+      }
+      const tpl = node.quasi;
+      // wrappers opened around this template by templates that hold it
+      let outer = 0;
+      for (let a = ancestors.length - 2; a >= 0; a--) {
+        const anc = ancestors[a];
+        if (anc.type === "TemplateLiteral") {
+          const child = ancestors[a + 1];
+          const idx = anc.expressions.indexOf(child);
+          const found =
+            idx > -1
+              ? idx
+              : anc.expressions.findIndex(
+                  (e) => e.start <= node.start && e.end >= node.end,
+                );
+          if (found > -1) {
+            outer += openBefore(anc, found);
+          }
+        }
+      }
+      tpl.expressions.forEach((expr, i) => {
+        const code = source.slice(expr.start, expr.end);
+        // a nested template is checked on its own
+        if (/\bhtml`/.test(code) || !IN_PLACE_VALUE.test(code)) {
+          return;
+        }
+        const before = tpl.quasis[i].value.raw;
+        const asText = />[^<]*$/.test(before);
+        const asMedia = /\b(src|icon|image)\s*=\s*["']?$/.test(before);
+        if (!asText && !asMedia) {
+          return;
+        }
+        if (outer + openBefore(tpl, i) <= 0) {
+          out.push(expr.start);
+        }
+      });
+    },
+  });
+  return out;
 }
 
 function writeAllSync(text) {

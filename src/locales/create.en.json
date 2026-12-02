@@ -714,6 +714,8 @@
   "auditThemeGlobalThisFix": "Replace window. with globalThis.",
   "auditThemeOptionalChaining": "Optional chaining (?.) is used; the HAX ecosystem does not allow it.",
   "auditThemeOptionalChainingFix": "Guard each step explicitly, e.g. a && a.b && a.b.c.",
+  "auditThemeInPlace": "The theme draws a site or page value (title, description, icon, image or author) outside haxcms-in-place, so it cannot be changed where it is drawn.",
+  "auditThemeInPlaceFix": "Wrap it: <haxcms-in-place address=\"site:title\"><span data-in-place-text>${title}</span></haxcms-in-place> (addresses in HAXCMSInPlaceFields.js), wrap a link from outside, or use site-title / site-active-title / site-active-media-banner.",
   "siteActionNodeGenerate": "Generate placeholder pages",
   "siteActionSiteValidate": "Validate site structure and content",
   "siteActionSiteRebuild": "Rebuild generated files (feeds, sitemap, search, llms.txt)",
