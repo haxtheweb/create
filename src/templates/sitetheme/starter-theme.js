@@ -249,6 +249,12 @@ class <%= className %> extends HAXCMSThemeParts(
       <a class="skip-link" href="#contentcontainer">${this.t.skipToContent}</a>
       <header part="header">
         ${this.HAXCMSMobileMenuButton()}
+        <!-- @hax-theme-contract in-place-values: a site or page value the
+             theme draws itself sits inside haxcms-in-place, so a logged-in
+             person can change it where it is drawn. site-title and
+             site-active-title already do it; to draw one by hand:
+             <haxcms-in-place address="site:description"><span
+             data-in-place-text>...</span></haxcms-in-place> -->
         <site-title></site-title>
         <!-- @hax-theme-optional regions: names must be ones Appearance > Regions
              can assign: header, sidebarFirst, sidebarSecond, contentTop,
