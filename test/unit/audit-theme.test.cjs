@@ -309,6 +309,24 @@ test("in-place-values: a value the theme draws itself is wrapped", () => {
       ),
     ),
   );
+  // the logo, the license, and the author's email or social links as links
+  assert.ok(
+    has(theme('<img src="${this.manifest.metadata.site.logo}" alt="">')),
+  );
+  assert.ok(has(theme("<p>${this.manifest.license}</p>")));
+  assert.ok(
+    has(theme('<a href="mailto:${this.manifest.metadata.author.email}">x</a>')),
+  );
+  assert.ok(
+    has(theme('<a href="${this.manifest.metadata.author.socialLink2}">x</a>')),
+  );
+  assert.ok(
+    !has(
+      theme(
+        '<haxcms-in-place address="site:authorEmail"><a href="mailto:${this.manifest.metadata.author.email}">x</a></haxcms-in-place>',
+      ),
+    ),
+  );
   // wrapped, also from an enclosing template
   assert.ok(
     !has(
