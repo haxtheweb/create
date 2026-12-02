@@ -89,7 +89,7 @@ svg {
 ## JavaScript standards
 
 - `globalThis` instead of `window`.
-- No optional chaining (`?.`) and no nullish coalescing (`??`): the Polymer-era parser in the build toolchain fails on both. Use explicit `&&` guards and undefined checks.
+- Modern syntax is fine: optional chaining (`?.`) and nullish coalescing (`??`) build and ship as written now that the release build is esbuild.
 - No TypeScript. Import third-party libraries from their compiled JavaScript distributions.
 - Formatting: run Prettier and match what the scaffold emits.
 
@@ -99,7 +99,7 @@ svg {
 
 - Literal values where DDD tokens exist: spacing, borders, radius, shadows, fonts, colors.
 - Hard-coded colors in `fill`, `stroke`, `background` and other paint properties, and in SVG `fill` / `stroke` / `stop-color` attributes.
-- JavaScript: `?.`, `??`, `window` references, `DDD(LitElement)`.
+- JavaScript: `window` references, `DDD(LitElement)`.
 
 Multi-line CSS values are not inspected, so keep color declarations on one line or review them by hand.
 
