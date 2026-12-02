@@ -512,7 +512,7 @@ export function auditThemeSource(source) {
 // site and page values a theme can draw (praw RULES.md, "HAXcms Themes Make
 // the Values They Draw Editable In Place")
 const IN_PLACE_VALUE =
-  /\b(manifest\.(title|description)|metadata\.author\.(name|image)|variables\.(icon|image)|activeItem\.(title|description)|siteTitle|siteDescription)\b/;
+  /\b(manifest\.(title|description|license)|metadata\.author\.(name|image|email|socialLink2?)|metadata\.site\.logo|variables\.(icon|image)|activeItem\.(title|description)|siteTitle|siteDescription)\b/;
 
 /**
  * @description Offsets of html`` template values that draw a site or page
@@ -564,7 +564,9 @@ export function unwrappedInPlaceValues(ast, source) {
         }
         const before = tpl.quasis[i].value.raw;
         const asText = />[^<]*$/.test(before);
-        const asMedia = /\b(src|icon|image)\s*=\s*["']?$/.test(before);
+        const asMedia =
+          /\b(src|icon|image)\s*=\s*["']?$/.test(before) ||
+          /\bhref\s*=\s*["']?(mailto:)?$/.test(before);
         if (!asText && !asMedia) {
           return;
         }
