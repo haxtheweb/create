@@ -58,7 +58,11 @@ function fakeSpawn(script) {
       write: (line) => {
         const doc = JSON.parse(line);
         child.written.push(doc);
-        const answer = doc.init ? script.init : script.page && script.page(doc);
+        const answer = doc.init
+          ? typeof script.init === "function"
+            ? script.init(doc, children.length)
+            : script.init
+          : script.page && script.page(doc);
         if (answer === undefined) {
           return;
         }
@@ -355,6 +359,99 @@ test("a page that hangs stops the worker; later pages are plain", async () => {
   assert.equal(children[0].killed, true);
   assert.equal(await drawing.renderShell({ item: { id: "next" } }), null);
   assert.deepEqual(drawing.stats, { drawn: 0, failed: 1 });
+});
+
+test("startThemeShells installs the theme's code once when none is found, then draws", async () => {
+  // the first worker finds no elements, the second (with the cache) starts
+  const worker = fakeSpawn({
+    init: (doc, n) =>
+      n === 1
+        ? { fatal: "missing-elements", message: "no elements" }
+        : { ready: true, styles: "", chrome: "" },
+  });
+  const asked = [];
+  const drawing = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    { roots: ["/site"], install: true },
+    {
+      spawn: worker.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      prepareThemeCode: async (siteDirectory, theme, install) => {
+        asked.push({ siteDirectory, theme: theme.element, install });
+        return { root: "/cache", installed: ["@haxtheweb/clean-two"] };
+      },
+    },
+  );
+  assert.deepEqual(asked, [
+    { siteDirectory: "/site", theme: "clean-one", install: true },
+  ]);
+  assert.equal(worker.children.length, 2);
+  assert.equal(worker.children[0].killed, true);
+  assert.deepEqual(worker.children[1].written[0].init.roots, [
+    path.resolve("/site"),
+    path.resolve("/cache"),
+  ]);
+  assert.deepEqual(drawing.stats.installed, ["@haxtheweb/clean-two"]);
+  drawing.close();
+
+  // still missing after installing: no third try
+  const stillMissing = fakeSpawn({
+    init: { fatal: "missing-theme", message: "Cannot find it" },
+  });
+  const twice = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    { install: true },
+    {
+      spawn: stillMissing.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      prepareThemeCode: async () => ({ root: "/cache", installed: [] }),
+    },
+  );
+  assert.equal(stillMissing.children.length, 2);
+  assert.deepEqual(twice, {
+    skipped: "missing-theme",
+    message: "Cannot find it",
+  });
+
+  // the install doesn't happen (declined, no network): why goes with it
+  const declined = fakeSpawn({
+    init: { fatal: "missing-elements", message: "no elements" },
+  });
+  const plain = await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    { install: async () => false },
+    {
+      spawn: declined.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      prepareThemeCode: async () => ({ message: "declined" }),
+    },
+  );
+  assert.deepEqual(plain, { skipped: "missing-elements", message: "declined" });
+
+  // other failures don't install
+  let prepared = 0;
+  const exits = fakeSpawn({ init: "close" });
+  await startThemeShells(
+    "/site",
+    manifest(CLEAN),
+    { install: true },
+    {
+      spawn: exits.spawn,
+      workerPath: "worker.mjs",
+      env: {},
+      prepareThemeCode: async () => {
+        prepared++;
+        return {};
+      },
+    },
+  );
+  assert.equal(prepared, 0);
 });
 
 test("startThemeShells skips without drawing when it can't start", async () => {
