@@ -12,10 +12,13 @@
  * The theme's code is looked for in HAX_SSR_ELEMENTS (a webcomponents
  * checkout or a folder with a node_modules that has the theme), then the
  * site's own folder (a build can `npm install --no-save` the theme there),
- * then next to the CLI. HAX_THEME_SHELL=0 turns it off.
+ * then next to the CLI. When none has it and the caller allows it
+ * (options.install), the build installs the theme's code into a cache folder
+ * and tries again (theme-shell-install.js). HAX_THEME_SHELL=0 turns it off.
  */
 import { spawn as nodeSpawn } from "node:child_process";
 import * as path from "node:path";
+import { prepareThemeCode } from "./theme-shell-install.js";
 
 // starting loads Lit SSR, the store and the theme; one page takes ~100ms
 const START_TIMEOUT = 60000;
@@ -66,12 +69,15 @@ export function drawableTheme(manifest, env = process.env) {
  * Start drawing a site's theme.
  * @param siteDirectory the site's folder (with site.json)
  * @param manifest the site's site.json
- * @param options { cdn, roots }: cdn is where the published pages load
- *   build/ from ("./" or a CDN URL ending in "/"; "" when the shell decides
- *   in the browser, then "./"); roots are more folders to find the theme's
- *   code in (with a node_modules, such as the site's own folder when the
- *   build installed the theme there)
- * @param deps injectable { spawn, workerPath, env, startTimeout, pageTimeout } for tests
+ * @param options { cdn, roots, install }: cdn is where the published pages
+ *   load build/ from ("./" or a CDN URL ending in "/"; "" when the shell
+ *   decides in the browser, then "./"); roots are more folders to find the
+ *   theme's code in (with a node_modules, such as the site's own folder when
+ *   the build installed the theme there); install lets the build install the
+ *   theme's code when none of them has it: true, or a function that gets
+ *   the packages and resolves true to go on (to ask first)
+ * @param deps injectable { spawn, workerPath, env, startTimeout, pageTimeout,
+ *   prepareThemeCode } for tests
  * @returns {Promise<{renderShell: Function, shellStyles: string, siteChrome: string, close: Function, stats: object}|{skipped: string}>}
  */
 export async function startThemeShells(
@@ -220,6 +226,38 @@ export async function startThemeShells(
   clearTimeout(startTimer);
   if (!start.ok) {
     stop();
+    // no theme code anywhere: install it once, then try again with it
+    if (
+      (start.reason === "missing-elements" ||
+        start.reason === "missing-theme") &&
+      options.install &&
+      !options.installedRoot
+    ) {
+      const prepare = deps.prepareThemeCode || prepareThemeCode;
+      const prepared = await prepare(siteDirectory, theme, options.install, {
+        env,
+      });
+      if (prepared && prepared.root) {
+        const again = await startThemeShells(
+          siteDirectory,
+          manifest,
+          {
+            ...options,
+            roots: [...roots, prepared.root],
+            installedRoot: prepared.root,
+          },
+          deps,
+        );
+        if (again.stats) {
+          again.stats.installed = prepared.installed || [];
+        }
+        return again;
+      }
+      return {
+        skipped: start.reason,
+        message: (prepared && prepared.message) || start.message,
+      };
+    }
     return { skipped: start.reason, message: start.message };
   }
   const renderShell = ({ item, attributes, content }) => {

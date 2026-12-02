@@ -1724,6 +1724,7 @@ export async function buildStaticSite(
   outDirectory,
   domain = "",
   requestedCdn = "",
+  options = {},
 ) {
   const root = path.resolve(siteDirectory);
   const out = path.resolve(outDirectory);
@@ -1842,6 +1843,8 @@ export async function buildStaticSite(
       cdn,
       // the site's own folder: a build can install the theme there
       roots: [root],
+      // with none there, the build may install it (see theme-shell-install.js)
+      install: options && options.installTheme ? options.installTheme : false,
     });
     let rendered;
     try {
@@ -1858,8 +1861,17 @@ export async function buildStaticSite(
       }
     }
     shells = drawing.stats
-      ? { drawn: drawing.stats.drawn, failed: drawing.stats.failed }
-      : { drawn: 0, failed: 0, skipped: drawing.skipped };
+      ? {
+          drawn: drawing.stats.drawn,
+          failed: drawing.stats.failed,
+          installed: drawing.stats.installed || [],
+        }
+      : {
+          drawn: 0,
+          failed: 0,
+          skipped: drawing.skipped,
+          message: drawing.message || "",
+        };
     for (const page of rendered) {
       const target = path.resolve(out, page.path);
       if (!target.startsWith(out + path.sep)) {
@@ -4863,6 +4875,22 @@ export async function siteCommandDetected(commandRun) {
               commandRun.options.domain,
             ),
             commandRun.options.cdn,
+            {
+              // the theme's code for server-drawn pages, when the build has
+              // none: asked first in a terminal unless --y
+              installTheme:
+                commandRun.options.y || !process.stdin.isTTY
+                  ? true
+                  : async (packages) => {
+                      const approved = await p.confirm({
+                        message: t("siteBuildStaticInstallConfirm", {
+                          packages: packages.join(" "),
+                        }),
+                        initialValue: true,
+                      });
+                      return !p.isCancel(approved) && approved === true;
+                    },
+            },
           );
           if (commandRun.options.format) {
             logStructuredOutput(commandRun, built);
@@ -4873,11 +4901,29 @@ export async function siteCommandDetected(commandRun) {
             if (!built.renderer) {
               log(t("siteBuildStaticNoRenderer"), "warn");
             } else if (built.shells && built.shells.drawn > 0) {
+              if (built.shells.installed && built.shells.installed.length) {
+                log(
+                  t("siteBuildStaticShellsInstalled", {
+                    count: built.shells.installed.length,
+                  }),
+                );
+              }
               log(
                 t("siteBuildStaticShells", {
                   drawn: built.shells.drawn,
                   failed: built.shells.failed,
                 }),
+              );
+            } else if (
+              built.shells &&
+              (built.shells.skipped === "missing-elements" ||
+                built.shells.skipped === "missing-theme")
+            ) {
+              log(
+                t("siteBuildStaticShellsMissing", {
+                  reason: built.shells.message || built.shells.skipped,
+                }),
+                "warn",
               );
             }
           }

@@ -32,6 +32,9 @@ function isolatedEnv(prefix) {
     GIT_AUTHOR_EMAIL: "smoke-test@example.invalid",
     GIT_COMMITTER_NAME: "HAX Smoke Test",
     GIT_COMMITTER_EMAIL: "smoke-test@example.invalid",
+    // a static build doesn't go to npm for the theme's code (the theme-shell
+    // tests cover installing with a fake npm)
+    HAX_THEME_SHELL_INSTALL: "0",
   };
   // never let an agent marker from the outer shell leak into commits
   delete env.HAX_ACTOR;
