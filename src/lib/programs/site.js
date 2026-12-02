@@ -1093,12 +1093,18 @@ export function removeStaticLlmsFull(siteDirectory) {
 // Local build artifacts that must not be shipped to a static host. They are
 // moved aside (never deleted) for the duration of the publish and moved back
 // afterwards: `build/` can be a real directory holding a user's unbundled
-// build, and wc-registry.json / assets/babel* are regenerated only by a full
-// rebuild, so deleting them from the live site was data loss when a publish
-// was declined or crashed. Nothing in this flow ever rm's a real directory.
+// build, and wc-registry.json is regenerated only by a full rebuild, so
+// deleting them from the live site was data loss when a publish was declined
+// or crashed. Nothing in this flow ever rm's a real directory.
 const STATIC_PUBLISH_ARTIFACTS = ["build", "wc-registry.json"];
-const STATIC_PUBLISH_ASSETS_PREFIX = "babel";
-// folders the stash holds single files from (assets/babel*, and the live-only
+// links to the legacy-browser shims older sites still hold (paths the site
+// folder contract has retired); they point into a multi-site install a static
+// host does not have. Exact names, so a site's own assets are never touched.
+const STATIC_PUBLISH_RETIRED_ASSETS = [
+  path.join("assets", "babel-top.js"),
+  path.join("assets", "babel-bottom.js"),
+];
+// folders the stash holds single files from (the retired assets, and the live-only
 // .well-known/api-catalog); the site keeps the folder itself, so unstash moves
 // their files back one by one
 const STATIC_PUBLISH_NESTED_DIRS = ["assets", ".well-known"];
@@ -1152,20 +1158,9 @@ export function stashStaticPublishArtifacts(siteDirectory) {
   // returns are written in their place and removed again on restore
   const candidates = [
     ...STATIC_PUBLISH_ARTIFACTS,
+    ...STATIC_PUBLISH_RETIRED_ASSETS,
     ...staticHostLiveOnlyFiles(),
   ];
-  try {
-    const assetsDir = path.join(siteDirectory, "assets");
-    if (fs.existsSync(assetsDir) && fs.statSync(assetsDir).isDirectory()) {
-      for (const item of fs.readdirSync(assetsDir)) {
-        if (item.startsWith(STATIC_PUBLISH_ASSETS_PREFIX)) {
-          candidates.push(path.join("assets", item));
-        }
-      }
-    }
-  } catch {
-    // unreadable assets dir: nothing to stash from it
-  }
   for (const rel of candidates) {
     const src = path.join(siteDirectory, rel);
     if (!lexists(src)) {

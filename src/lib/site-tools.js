@@ -491,8 +491,8 @@ export async function createSiteArchive(siteDirectory, target) {
  * Why an archive is unsafe to restore, given the member names (tar -tzf) and
  * the type character of each member (first column of tar -tvzf). Pure.
  *
- * HAXcms sites carry managed symlinks (dist, build, wc-registry.json,
- * assets/babel-*.js) that point outside the site. Restore never extracts a
+ * HAXcms sites carry managed symlinks (dist, build, wc-registry.json, and on
+ * older sites the retired assets/babel-*.js) that point outside the site. Restore never extracts a
  * link and keeps the site's own links, so a symlink member is skipped rather
  * than refused, unless another member would be written through it.
  * Returns { problems: [{ code, entry, message }], skippedLinks: [names] }.
