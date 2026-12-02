@@ -617,25 +617,6 @@ export function auditJavaScriptLine(line) {
   if (code.startsWith("//") || code.startsWith("*") || code.startsWith("/*")) {
     return findings;
   }
-  if (/\?\.(?!\d)/.test(code)) {
-    findings.push({
-      rule: t("auditJsOptionalChainingRule", { operator: "?." }),
-      suggestion: t("auditJsOptionalChainingSuggestion", {
-        guard: "&&",
-        operator: "?.",
-      }),
-    });
-  }
-  if (/\?\?/.test(code)) {
-    findings.push({
-      rule: t("auditJsNullishRule", { operator: "??" }),
-      suggestion: t("auditJsNullishSuggestion", {
-        values: "undefined/null",
-        fallback: "||",
-        other: "?.",
-      }),
-    });
-  }
   if (/(^|[^.\w$])window\s*[.[]/.test(code)) {
     findings.push({
       rule: t("auditJsWindowRule", { name: "window" }),

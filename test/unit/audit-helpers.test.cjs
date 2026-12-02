@@ -281,19 +281,18 @@ test("auditColorAttributes flags hard-coded SVG paint attributes only", () => {
   );
 });
 
-test("auditJavaScriptLine flags ?., ??, window and DDD(LitElement)", () => {
+test("auditJavaScriptLine flags window and DDD(LitElement)", () => {
   const rules = (line) => auditJavaScriptLine(line).map((f) => f.rule);
-  assert.deepEqual(rules("let x = item?.trim();"), [
-    "JS: optional chaining (?.)",
-  ]);
-  assert.deepEqual(rules("const v = a ?? b;"), ["JS: nullish coalescing (??)"]);
   assert.deepEqual(rules('window.addEventListener("x", f);'), [
     "JS: window reference",
   ]);
   assert.deepEqual(rules("class A extends DDD(LitElement) {}"), [
     "JS: DDD(LitElement)",
   ]);
-  // allowed
+  // allowed: modern syntax ships as written since the build moved to esbuild
+  assert.deepEqual(rules("let x = item?.trim();"), []);
+  assert.deepEqual(rules("const v = a ?? b;"), []);
+  assert.deepEqual(rules("this.opts ??= {};"), []);
   assert.deepEqual(rules("const v = a ? b : c;"), []);
   assert.deepEqual(rules("globalThis.window = 1;"), []);
   assert.deepEqual(

@@ -6,7 +6,7 @@ Instructions for AI coding agents working on this HAX web component.
 
 - Read `.agents/skills/hax-webcomponent-dev/SKILL.md` before writing code. It holds the conventions below in more depth and the reference elements to copy from.
 - Use the global `hax` command, never `npx hax` (a different npm package). Pass `--y --no-i` whenever you script it.
-- Run `hax audit` from this folder before you finish. It fails on hard-coded colors (including `fill`, `stroke` and `background`), `?.`, `??`, `window` and `DDD(LitElement)`.
+- Run `hax audit` from this folder before you finish. It fails on hard-coded colors (including `fill`, `stroke` and `background`), `window` and `DDD(LitElement)`.
 
 ## Before you build
 
@@ -19,5 +19,5 @@ Instructions for AI coding agents working on this HAX web component.
 - Inputs: use `simple-fields-field` (`@haxtheweb/simple-fields`), not raw `<input>` / `<select>`.
 - Tooltips: use `simple-tooltip` (`@haxtheweb/simple-tooltip`). Icons: `simple-icon` / `simple-icon-button`.
 - Styling: DDD tokens (`--ddd-spacing-*`, `--ddd-font-*`, `--ddd-theme-*`, `--ddd-radius-*`) instead of literal values.
-- JavaScript: `globalThis` instead of `window`; no optional chaining (`?.`) or nullish coalescing (`??`), since the build toolchain's parser fails on them. No TypeScript.
+- JavaScript: `globalThis` instead of `window`. Modern syntax such as optional chaining (`?.`) and nullish coalescing (`??`) is fine. No TypeScript.
 - This minimal scaffold has no HAX editor support. To add it, provide haxProperties (see the skill); mark fields the element cannot work without as `"required": true` and include a valid `demoSchema`.

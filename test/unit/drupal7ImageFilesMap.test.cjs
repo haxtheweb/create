@@ -12,7 +12,7 @@
 // is files/-relative and accepted by both backends' bulk-import path.
 //
 // Constraints honored: CommonJS (.cjs), require(), globalThis (not window),
-// NO optional chaining (explicit && guards), node:test + node:assert/strict.
+// node:test + node:assert/strict.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");

@@ -272,7 +272,7 @@ test("region-names: only names the Appearance dialog can assign", () => {
   assert.match(found[0].fix, /footerSecondary/);
 });
 
-test("discovery-category, globalthis and optional-chaining", () => {
+test("discovery-category and globalthis; optional chaining is allowed", () => {
   const cat = MINIMAL.replace(
     "@element mini-theme",
     "@haxcms-theme-category Website, Blank\n * @element mini-theme",
@@ -287,7 +287,7 @@ test("discovery-category, globalthis and optional-chaining", () => {
   );
   assert.ok(rules(win).includes("warning:globalthis"));
   const chain = MINIMAL.replace("${this.t.skip}", "${this.t?.skip}");
-  assert.ok(rules(chain).includes("warning:optional-chaining"));
+  assert.ok(!rules(chain).some((r) => /optional-chaining/.test(r)));
 });
 
 test("in-place-values: a value the theme draws itself is wrapped", () => {

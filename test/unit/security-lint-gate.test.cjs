@@ -1,8 +1,8 @@
 "use strict";
 
-// The blocking CI step `npm run lint:security` must keep flagging the two
-// security selectors (shell-string exec() interpolation, optional chaining)
-// and must pass on the current tree. Runs ESLint in-process against a temp
+// The blocking CI step `npm run lint:security` must keep flagging the
+// security selector (shell-string exec() interpolation) and must pass on the
+// current tree. Runs ESLint in-process against a temp
 // file so the gate itself is covered, not just its configuration.
 
 const fs = require("node:fs");
@@ -31,7 +31,7 @@ test("package.json wires lint:security and build.yml runs it without continue-on
   }
 });
 
-test("lint:security flags exec() interpolation and optional chaining, nothing else", async () => {
+test("lint:security flags exec() interpolation, nothing else", async () => {
   const { ESLint } = require("eslint");
   const eslint = new ESLint({
     cwd: ROOT,
@@ -54,9 +54,10 @@ test("lint:security flags exec() interpolation and optional chaining, nothing el
     );
     const [result] = await eslint.lintFiles([file]);
     const messages = result.messages.map((m) => m.message);
-    assert.equal(result.errorCount, 2, JSON.stringify(messages));
+    assert.equal(result.errorCount, 1, JSON.stringify(messages));
     assert.ok(messages.some((m) => /interpolate values into exec/.test(m)));
-    assert.ok(messages.some((m) => /Optional chaining/.test(m)));
+    // optional chaining is allowed (Node 22+ and the Babel build keep it as is)
+    assert.ok(!messages.some((m) => /Optional chaining/.test(m)));
     // the gate is security-only: style/unused-var findings do not block
     assert.equal(result.warningCount, 0, JSON.stringify(messages));
   } finally {

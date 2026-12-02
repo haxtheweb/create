@@ -479,7 +479,7 @@ export function auditThemeSource(source) {
     );
   }
 
-  // globalthis + optional-chaining (HAX JS standards)
+  // globalthis (HAX JS standards)
   walk.full(ast, (n) => {
     if (
       n.type === "MemberExpression" &&
@@ -492,15 +492,6 @@ export function auditThemeSource(source) {
         n.start,
         t("auditThemeGlobalThis"),
         t("auditThemeGlobalThisFix"),
-      );
-    }
-    if (n.type === "ChainExpression") {
-      add(
-        "optional-chaining",
-        "warning",
-        n.start,
-        t("auditThemeOptionalChaining"),
-        t("auditThemeOptionalChainingFix"),
       );
     }
   });
