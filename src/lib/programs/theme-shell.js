@@ -15,8 +15,18 @@
  * then next to the CLI. When none has it and the caller allows it
  * (options.install), the build installs the theme's code into a cache folder
  * and tries again (theme-shell-install.js). HAX_THEME_SHELL=0 turns it off.
+ *
+ * Security (site-code-untrusted): the worker runs code in Node with the
+ * rights of whoever runs the build, so nothing the site's folder supplies is
+ * run there unless they say they trust it (HAX_THEME_SHELL_CUSTOM=1): not
+ * the site's own theme (custom/), and no folder holding a site.json is a
+ * place to load elements from (a site can carry its own node_modules). Only
+ * @haxtheweb packages from HAX_SSR_ELEMENTS, the build's install cache or
+ * next to the CLI run otherwise. The worker gets only the environment it
+ * needs (workerEnv), never tokens or keys the build has.
  */
 import { spawn as nodeSpawn } from "node:child_process";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { prepareThemeCode } from "./theme-shell-install.js";
 
@@ -34,6 +44,48 @@ const PAGE_TIMEOUT = 20000;
  * @param env the environment (process.env when not given)
  * @returns {{element: string, path: string}|null}
  */
+export function trustsSiteCode(env = process.env) {
+  const value = String((env && env.HAX_THEME_SHELL_CUSTOM) || "")
+    .trim()
+    .toLowerCase();
+  return value === "1" || value === "true";
+}
+
+// environment variables the worker is given: what Node, npm's module
+// resolution and the HAX_* settings need; nothing else the build holds
+const WORKER_ENV =
+  /^(?:PATH|Path|HOME|USERPROFILE|TMPDIR|TEMP|TMP|SystemRoot|SYSTEMROOT|windir|LANG|LANGUAGE|LC_[A-Z]+|TZ|NODE_ENV|NODE_PATH|HAX_[A-Z0-9_]+)$/;
+
+/**
+ * The environment the theme-shell worker runs with: only the names in
+ * WORKER_ENV, so a theme's code can't read the build's tokens or keys.
+ * Security (site-code-untrusted).
+ * @param env the build's environment
+ * @returns {object}
+ */
+export function workerEnv(env = process.env) {
+  const out = {};
+  for (const name of Object.keys(env || {})) {
+    if (WORKER_ENV.test(name) && typeof env[name] === "string") {
+      out[name] = env[name];
+    }
+  }
+  return out;
+}
+
+/**
+ * Whether a folder is a site (has a site.json): its node_modules is the
+ * site's to fill, so it is only searched when the site's code is trusted.
+ * @param {string} folder
+ */
+function isSiteFolder(folder) {
+  try {
+    return fs.statSync(path.join(folder, "site.json")).isFile();
+  } catch {
+    return false;
+  }
+}
+
 export function drawableTheme(manifest, env = process.env) {
   const theme =
     manifest && manifest.metadata && manifest.metadata.theme
@@ -49,7 +101,7 @@ export function drawableTheme(manifest, env = process.env) {
       /^@haxtheweb\//.test(theme.path) ||
       (/^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/.test(theme.path) &&
         !theme.path.includes("..") &&
-        env.HAX_THEME_SHELL_CUSTOM !== "0")
+        trustsSiteCode(env))
     )
   ) {
     return null;
@@ -87,13 +139,17 @@ export async function startThemeShells(
   deps = {},
 ) {
   const cdn = options && typeof options.cdn === "string" ? options.cdn : "";
+  const env = deps.env || process.env;
+  const trusted = trustsSiteCode(env);
   const roots =
     options && Array.isArray(options.roots)
       ? options.roots
           .filter((root) => typeof root === "string" && root !== "")
           .map((root) => path.resolve(root))
+          // Security (site-code-untrusted): a site's own folder is not a
+          // place to load code from unless its code is trusted
+          .filter((root) => trusted || !isSiteFolder(root))
       : [];
-  const env = deps.env || process.env;
   if (env.HAX_THEME_SHELL === "0") {
     return { skipped: "off" };
   }
@@ -110,7 +166,7 @@ export async function startThemeShells(
   try {
     child = spawn(process.execPath, [workerPath], {
       stdio: ["pipe", "pipe", "ignore"],
-      env,
+      env: workerEnv(env),
     });
   } catch {
     return { skipped: "spawn-failed" };
