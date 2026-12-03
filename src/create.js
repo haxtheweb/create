@@ -876,8 +876,8 @@ async function main() {
     log(packageData, "debug");
   }
   // Security (npm-client-allowlist): validate --npm-client against a strict allowlist before it
-  // can be interpolated into any exec() shell string downstream. This runs
-  // after the packageData merge so a monorepo's npmClient is also covered.
+  // is run as a program anywhere downstream. This runs after the
+  // packageData merge so a monorepo's npmClient is also covered.
   if (commandRun.options.npmClient) {
     try {
       commandRun.options.npmClient = validateNpmClient(
@@ -887,13 +887,12 @@ async function main() {
       program.error(color.red(e.message));
     }
   }
-  // Security (validated-cli-options): reject shell metacharacters in options that are
-  // interpolated into exec() shell strings across site.js/webcomponent.js/
-  // party.js (publish targets, git remote, rsync source/dest, excludes).
-  // --domain additionally gets a strict hostname charset. --path must be an
-  // existing directory (--root was validated earlier, before chdir). Validates
-  // at the boundary so the existing exec(...${opt}...) call sites are no longer
-  // exploitable, without a full exec()->spawn() migration.
+  // Security (validated-cli-options): reject shell metacharacters in options that
+  // are passed to programs across site.js/webcomponent.js/party.js (publish
+  // targets, git remote, rsync source/dest, excludes). --domain additionally
+  // gets a strict hostname charset. --path must be an existing directory
+  // (--root was validated earlier, before chdir). Commands run with argument
+  // arrays; this boundary check refuses a bad value before any of them.
   try {
     if (commandRun.options.domain) {
       // site:build-static also takes the full published address (the Pages

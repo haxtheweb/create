@@ -266,7 +266,7 @@ export function removeNonEnglishLocales(localesDir) {
 
 export async function webcomponentProcess(commandRun, project, port = "8000") {
   // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
-  // is interpolated into exec() shell strings. create.js validates earlier,
+  // is run as a program. create.js validates earlier,
   // but the site/webcomponent subcommand option paths can bypass that check.
   if (commandRun.options.npmClient) {
     commandRun.options.npmClient = validateNpmClient(
