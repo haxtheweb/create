@@ -3733,9 +3733,9 @@ export async function siteCommandDetected(commandRun) {
             activeHaxsite.directory,
           );
           if (!surgeDomain && rememberedDomain) {
-            // Security (validated-cli-options): the CNAME file is read from disk and interpolated
-            // into an exec() shell string, so it gets the same strict hostname
-            // charset validation --domain receives at the option boundary.
+            // Security (validated-cli-options): the CNAME file is read from disk and passed
+            // to the publish tool, so it gets the same strict hostname charset
+            // validation --domain receives at the option boundary.
             try {
               surgeDomain = validateDomain(rememberedDomain);
               if (!commandRun.options.quiet) {
@@ -6270,7 +6270,7 @@ function createSiteFailure(body) {
 export async function siteProcess(commandRun, project, port = "3000") {
   // auto select operations to perform if requested
   // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
-  // is interpolated into exec() shell strings. create.js validates earlier,
+  // is run as a program. create.js validates earlier,
   // but the site/webcomponent subcommand option paths can bypass that check.
   if (commandRun.options.npmClient) {
     commandRun.options.npmClient = validateNpmClient(

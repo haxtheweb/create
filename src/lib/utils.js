@@ -402,8 +402,8 @@ const ALLOWED_NPM_CLIENTS = new Set(["npm", "yarn", "pnpm"]);
 
 /**
  * Validate --npm-client against a strict allowlist.
- * Security (npm-client-allowlist): npmClient is interpolated into many exec() shell strings;
- * an unvalidated value like "npm; rm -rf ~" would be command injection.
+ * Security (npm-client-allowlist): npmClient is run as a program name, so
+ * only a known package manager is accepted (never "npm; rm -rf ~" or a path).
  * Returns the client if allowed, otherwise throws.
  * @param {string} client
  * @returns {string}
@@ -447,17 +447,18 @@ export function githubRepoLink(gitRepo) {
   return candidate.replace(/\.git$/, "");
 }
 
-// Security (validated-cli-options): characters that are dangerous when a value is interpolated
-// into an exec() shell string. Rejecting these at the option boundary closes
-// the command-injection vector at every exec(...${opt}...) call site without
-// requiring a full exec()->spawn() migration of the publish/clone flows.
-// `%` and `^` are cmd.exe's variable-expansion and escape characters
-// (Windows hosts run the same publish flows through cmd).
+// Security (validated-cli-options): option values that name hosts, paths,
+// remotes or rsync targets never carry shell metacharacters. Commands run
+// with an argument array (runCommand / interactiveExec), never a shell
+// string; on Windows those arguments pass through the cmd.exe line Node
+// builds, where windowsShellArg quotes them. This check at the option boundary is
+// the first layer, so a value is refused before any program sees it.
+// `%` and `^` are cmd.exe's variable-expansion and escape characters.
 const SHELL_METACHARACTER_RE = /[;&|`$<>!(){}#%^\n\r\\]/;
 
 /**
- * Reject shell metacharacters in a value that will be interpolated into a
- * shell string. Returns the value if safe, otherwise throws naming the option.
+ * Reject shell metacharacters in an option value that will be passed to a
+ * program. Returns the value if safe, otherwise throws naming the option.
  * @param {string} value
  * @param {string} optionName
  * @returns {string}
