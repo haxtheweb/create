@@ -55,15 +55,17 @@ const SITE_THEME = /^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/;
 
 /**
  * The file a site's own theme loads from: a .js file inside the site folder
- * (its real path too, so a link can't point out of it), or null. Set
- * HAX_THEME_SHELL_CUSTOM=0 to draw only @haxtheweb themes.
+ * (its real path too, so a link can't point out of it), or null.
+ * Security (site-code-untrusted): only when whoever runs the build trusts
+ * the site's code (HAX_THEME_SHELL_CUSTOM=1); otherwise only @haxtheweb
+ * themes are drawn.
  * @param {string} siteDirectory
  * @param {string} specifier the theme's path in site.json
  * @returns {string|null}
  */
 export function siteThemeFile(siteDirectory, specifier) {
   if (
-    process.env.HAX_THEME_SHELL_CUSTOM === "0" ||
+    !trustsSiteCode() ||
     !SITE_THEME.test(specifier) ||
     specifier.includes("..")
   ) {
@@ -76,6 +78,13 @@ export function siteThemeFile(siteDirectory, specifier) {
   } catch {
     return null;
   }
+}
+// HAX_THEME_SHELL_CUSTOM=1 (or true): the site's own code may run here
+function trustsSiteCode() {
+  const value = String(process.env.HAX_THEME_SHELL_CUSTOM || "")
+    .trim()
+    .toLowerCase();
+  return value === "1" || value === "true";
 }
 const THEME_TAG = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
 const ATTRIBUTE_NAME = /^[a-z][a-z0-9-]*$/;
@@ -712,10 +721,12 @@ async function start(init) {
     };
   }
   const roots = Array.isArray(init.roots) ? init.roots : [];
+  // Security (site-code-untrusted): the site's folder (its node_modules)
+  // is searched only when its code is trusted
   const root = findElementsRoot([
     init.elementsRoot,
     ...roots,
-    siteDirectory,
+    trustsSiteCode() ? siteDirectory : null,
     cliDir,
   ]);
   if (!root) {

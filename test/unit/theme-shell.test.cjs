@@ -14,6 +14,8 @@ const { EventEmitter } = require("node:events");
 const {
   drawableTheme,
   startThemeShells,
+  trustsSiteCode,
+  workerEnv,
 } = require("../../src/lib/programs/theme-shell.js");
 
 const WORKER = pathToFileURL(
@@ -101,12 +103,19 @@ test("drawableTheme: @haxtheweb package themes, with the site's design system", 
   assert.equal(drawableTheme(null), null);
 });
 
-test("drawableTheme: a site's own theme by its path in the site folder", () => {
+test("drawableTheme: a site's own theme only when its code is trusted", () => {
   const custom = { element: "my-theme", path: "./custom/build/custom.es6.js" };
-  assert.deepEqual(drawableTheme(manifest(custom)), {
+  const trusted = { HAX_THEME_SHELL_CUSTOM: "1" };
+  // Security (site-code-untrusted): off unless the build says so
+  assert.equal(drawableTheme(manifest(custom), {}), null);
+  assert.deepEqual(drawableTheme(manifest(custom), trusted), {
     ...custom,
     designSystem: "",
   });
+  assert.notEqual(
+    drawableTheme(manifest(custom), { HAX_THEME_SHELL_CUSTOM: " TRUE " }),
+    null,
+  );
   for (const bad of [
     "./custom/../../x.js",
     "../custom/build/custom.es6.js",
@@ -116,7 +125,7 @@ test("drawableTheme: a site's own theme by its path in the site folder", () => {
     "https://example.com/custom.js",
   ]) {
     assert.equal(
-      drawableTheme(manifest({ element: "my-theme", path: bad })),
+      drawableTheme(manifest({ element: "my-theme", path: bad }), trusted),
       null,
       bad,
     );
@@ -135,6 +144,7 @@ test("worker: a site's own theme file stays inside the site folder", async () =>
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "hax-out-"));
   const before = process.env.HAX_THEME_SHELL_CUSTOM;
   try {
+    process.env.HAX_THEME_SHELL_CUSTOM = "1";
     fs.mkdirSync(path.join(site, "custom", "build"), { recursive: true });
     fs.writeFileSync(path.join(site, "custom", "build", "custom.es6.js"), "");
     fs.writeFileSync(path.join(outside, "away.js"), "");
@@ -155,6 +165,9 @@ test("worker: a site's own theme file stays inside the site folder", async () =>
       null,
     );
     process.env.HAX_THEME_SHELL_CUSTOM = "0";
+    assert.equal(w.siteThemeFile(site, "./custom/build/custom.es6.js"), null);
+    // Security (site-code-untrusted): unset is off too
+    delete process.env.HAX_THEME_SHELL_CUSTOM;
     assert.equal(w.siteThemeFile(site, "./custom/build/custom.es6.js"), null);
   } finally {
     if (before === undefined) {
@@ -986,4 +999,68 @@ test("wantsNetworkBar reads the theme variable network: hax", async () => {
     false,
   );
   assert.equal(w.wantsNetworkBar(null), false);
+});
+
+test("trustsSiteCode: only an explicit 1 or true", () => {
+  for (const yes of ["1", "true", "TRUE", " 1 "]) {
+    assert.equal(trustsSiteCode({ HAX_THEME_SHELL_CUSTOM: yes }), true, yes);
+  }
+  for (const no of [undefined, "", "0", "false", "yes", "2"]) {
+    assert.equal(trustsSiteCode({ HAX_THEME_SHELL_CUSTOM: no }), false, no);
+  }
+});
+
+test("workerEnv: the worker never gets the build's tokens or keys", () => {
+  const env = workerEnv({
+    PATH: "/usr/bin",
+    HOME: "/home/u",
+    HAX_SSR_ELEMENTS: "/wc",
+    HAX_THEME_SHELL_CUSTOM: "1",
+    GITHUB_TOKEN: "ghs_x",
+    NPM_TOKEN: "npm_x",
+    VERCEL_TOKEN: "v",
+    AWS_SECRET_ACCESS_KEY: "k",
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: "oidc",
+    NODE_OPTIONS: "--require /tmp/x.js",
+    hax_lower: "no",
+  });
+  assert.deepEqual(env, {
+    PATH: "/usr/bin",
+    HOME: "/home/u",
+    HAX_SSR_ELEMENTS: "/wc",
+    HAX_THEME_SHELL_CUSTOM: "1",
+  });
+});
+
+test("startThemeShells: a site folder is no place to load code from unless trusted", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "hax-roots-"));
+  const cache = fs.mkdtempSync(path.join(os.tmpdir(), "hax-cache-"));
+  try {
+    fs.writeFileSync(path.join(site, "site.json"), "{}");
+    const run = async (env) => {
+      const fake = fakeSpawn({
+        init: { fatal: "missing-elements", message: "none" },
+      });
+      await startThemeShells(
+        site,
+        manifest(CLEAN),
+        { roots: [site, cache] },
+        { spawn: fake.spawn, workerPath: "worker.mjs", env },
+      );
+      return fake.children[0];
+    };
+    const untrusted = await run({ GITHUB_TOKEN: "ghs_x", PATH: "/bin" });
+    assert.deepEqual(untrusted.written[0].init.roots, [path.resolve(cache)]);
+    assert.deepEqual(untrusted.opts.env, { PATH: "/bin" });
+    const trusted = await run({ HAX_THEME_SHELL_CUSTOM: "1" });
+    assert.deepEqual(trusted.written[0].init.roots, [
+      path.resolve(site),
+      path.resolve(cache),
+    ]);
+  } finally {
+    fs.rmSync(site, { recursive: true, force: true });
+    fs.rmSync(cache, { recursive: true, force: true });
+  }
 });

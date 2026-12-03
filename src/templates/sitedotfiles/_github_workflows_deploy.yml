@@ -51,6 +51,10 @@ jobs:
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}
           OUT_DIR: ${{ runner.temp }}/site
+          # this repository is the site, so its own theme code (custom/) is
+          # trusted to run while the pages are drawn; leave this out when
+          # building a site someone else sent you
+          HAX_THEME_SHELL_CUSTOM: "1"
         run: |
           npx --yes @haxtheweb/create site site:build-static --root . --out-dir "$OUT_DIR" --domain "$SITE_URL" --y --no-i
           test -f "$OUT_DIR/index.html"
