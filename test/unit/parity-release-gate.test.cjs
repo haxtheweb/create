@@ -11,7 +11,7 @@ const {
   compareSpecs,
   formatSpecReport,
 } = require("../parity/spec-diff.cjs");
-const { parityArgs } = require("../parity/release-gate.cjs");
+const { parityArgs, goldenFix } = require("../parity/release-gate.cjs");
 
 function checkouts(nodeSpecs, phpSpecs) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-"));
@@ -122,4 +122,62 @@ test("the gate's own flags are not passed on to parity.cjs", () => {
       "15-add-top-level-page",
     ],
   );
+});
+
+test("goldenFix: a stale snapshot gets the exact re-record command", () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "gate-fix-"));
+  const write = (results) => {
+    fs.mkdirSync(path.join(out, "golden"), { recursive: true });
+    fs.writeFileSync(
+      path.join(out, "golden", "results.json"),
+      JSON.stringify(results),
+    );
+  };
+  const logo = {
+    path: "site.json.metadata.site.logo",
+    ref: "assets/banner.jpg",
+    other: "assets/future-traveler.png",
+  };
+  const leg = { diffs: 1, examples: [logo] };
+  const base = { stepErrors: [], missing: false, skipped: false };
+  try {
+    write([{ ...base, id: "01-a", legs: { nodejs: leg, php: leg, cli: leg } }]);
+    const argv = [
+      "--nodejs",
+      "/x/haxcms-nodejs",
+      "--php",
+      "/x/haxcms php",
+      "--build",
+      "--link-cli",
+      "--old-sites",
+    ];
+    const md = goldenFix({ out }, argv).join("\n");
+    assert.match(md, /snapshots are out of date, not the code/);
+    assert.match(
+      md,
+      /`site\.json\.metadata\.site\.logo`: `assets\/banner\.jpg` became `assets\/future-traveler\.png` \(1 case\(s\)\)/,
+    );
+    // same backends, the CLI still linked, no old-site pass, plus the rewrite
+    assert.match(
+      md,
+      /npm run test:parity:release -- --nodejs \/x\/haxcms-nodejs --php '\/x\/haxcms php' --build --link-cli --update-golden\n/,
+    );
+    assert.match(md, /git add test\/parity\/golden\/snapshots/);
+
+    write([
+      {
+        ...base,
+        id: "01-a",
+        legs: { nodejs: leg, php: { diffs: 0, examples: [] } },
+      },
+    ]);
+    const split = goldenFix({ out }, argv).join("\n");
+    assert.match(split, /parity break to fix in the code/);
+    assert.doesNotMatch(split, /--update-golden/);
+
+    fs.rmSync(path.join(out, "golden"), { recursive: true });
+    assert.deepEqual(goldenFix({ out }, argv), []);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
 });
