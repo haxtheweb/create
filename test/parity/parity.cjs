@@ -28,6 +28,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawn, execFileSync } = require("child_process");
 const { loadConfig } = require("./config.cjs");
+const { resolveGoldenRef } = require("./golden-ref.cjs");
 const { runSequence } = require("./run.cjs");
 const { summarize } = require("./summary.cjs");
 const { runGolden, pluginFixtureDir } = require("./golden.cjs");
@@ -130,6 +131,8 @@ async function bootNode(cfg, logFile) {
 
 async function main() {
   const cfg = loadConfig();
+  // a release tag that is not here fails now, before any server starts
+  if (cfg["golden-ref"]) resolveGoldenRef(cfg["golden-ref"], __dirname);
   if (!fs.existsSync(cfg.cli))
     throw new Error(`CLI not found at ${cfg.cli}: run \`npm run build\` first`);
   fs.mkdirSync(cfg.out, { recursive: true });

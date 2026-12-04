@@ -10,6 +10,8 @@
 //   node test/parity/parity.cjs --golden --fail-on-diff     exit 1 on any mismatch
 //   node test/parity/parity.cjs --golden --update-golden    rewrite snapshots
 //   ... --cases 15-add-top-level-page,16-add-child-page     run some cases only
+//   node test/parity/parity.cjs --golden-ref v26.12.0       compare against the
+//       snapshots tagged with that release (cases newer than it are skipped)
 //
 // --update-golden writes each snapshot from the nodejs (reference) leg and
 // still compares every other leg against it, so a leg that disagrees is
@@ -19,6 +21,7 @@ const path = require("path");
 const { ApiLeg, CliLeg } = require("./legs.cjs");
 const { snapshot, compareSnapshots } = require("./snapshot.cjs");
 const { CASES } = require("./golden/cases.cjs");
+const { resolveGoldenRef, readGoldenAt } = require("./golden-ref.cjs");
 
 const SNAPSHOT_DIR = path.join(__dirname, "golden", "snapshots");
 // the fixture plugins a golden run can turn on: golden-noop (--noop-plugin,
@@ -120,7 +123,8 @@ function goldenPath(id) {
   return path.join(SNAPSHOT_DIR, id + ".json");
 }
 
-function readGolden(id) {
+function readGolden(id, ref) {
+  if (ref) return readGoldenAt(ref, SNAPSHOT_DIR, id);
   const p = goldenPath(id);
   return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : null;
 }
@@ -219,11 +223,16 @@ async function runCase(cfg, nodeInfo, c, runTag) {
   }
   const snaps = {};
   for (const l of legs) snaps[l.name] = legSnapshot(cfg, c, l);
-  let golden = readGolden(c.id);
+  let golden = readGolden(c.id, cfg.goldenRef);
   if (cfg["update-golden"]) {
     golden = toGolden(snaps.nodejs);
     writeGolden(c.id, golden);
     result.updated = true;
+  }
+  if (!golden && cfg.goldenRef) {
+    // the case was added after that release: nothing to hold it to
+    result.skipped = true;
+    return result;
   }
   if (!golden) {
     result.missing = true;
@@ -239,6 +248,7 @@ async function runCase(cfg, nodeInfo, c, runTag) {
 function passed(r) {
   return (
     !r.missing &&
+    !r.skipped &&
     r.stepErrors.length === 0 &&
     Object.values(r.legs).every((l) => l.diffs === 0)
   );
@@ -263,22 +273,31 @@ function short(v) {
 }
 
 function summarizeGolden(results, cfg) {
-  const failed = results.filter((r) => !passed(r));
+  const skipped = results.filter((r) => r.skipped);
+  const failed = results.filter((r) => !passed(r) && !r.skipped);
+  const ran = results.length - skipped.length;
   const lines = [];
   lines.push("### Golden snapshots");
   lines.push("");
   lines.push(
-    `${results.length - failed.length} of ${results.length} case(s) match their golden snapshot on every leg` +
+    `${ran - failed.length} of ${ran} case(s) match their golden snapshot on every leg` +
+      (cfg.goldenRef ? ` (snapshots as of ${cfg.goldenRef})` : "") +
       (cfg["update-golden"]
         ? " (snapshots rewritten from the nodejs leg)"
         : "") +
       ".",
   );
+  if (skipped.length)
+    lines.push(
+      "",
+      `${skipped.length} case(s) skipped, added after ${cfg.goldenRef}: ${skipped.map((r) => "`" + r.id + "`").join(", ")}.`,
+    );
   lines.push("");
   lines.push("| Case | nodejs | php | cli |");
   lines.push("| --- | --- | --- | --- |");
   for (const r of results) {
     const cell = (leg) => {
+      if (r.skipped) return "skipped";
       if (r.missing) return "no snapshot";
       if (!r.legs[leg]) return "-";
       const errs = r.stepErrors.filter((e) => e.leg === leg).length;
@@ -320,6 +339,8 @@ function summarizeGolden(results, cfg) {
 }
 
 async function runGolden(cfg, nodeInfo, log = console.log) {
+  cfg.goldenRef = resolveGoldenRef(cfg["golden-ref"], __dirname);
+  if (cfg.goldenRef) log(`[golden] comparing against ${cfg.goldenRef}`);
   const cases = selectCases(cfg.cases);
   const out = path.join(cfg.out, "golden");
   fs.mkdirSync(out, { recursive: true });
@@ -328,7 +349,9 @@ async function runGolden(cfg, nodeInfo, log = console.log) {
   for (const c of cases) {
     const r = await runCase(cfg, nodeInfo, c, runTag);
     results.push(r);
-    log(`[golden] ${c.id}: ${passed(r) ? "match" : "MISMATCH"}`);
+    log(
+      `[golden] ${c.id}: ${r.skipped ? "skipped (newer than " + cfg.goldenRef + ")" : passed(r) ? "match" : "MISMATCH"}`,
+    );
   }
   fs.writeFileSync(
     path.join(out, "results.json"),

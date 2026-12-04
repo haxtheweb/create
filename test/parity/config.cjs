@@ -39,6 +39,9 @@ const SETTINGS = {
   // golden snapshot suite (golden.cjs) instead of the seeded sequences
   golden: ["HAX_PARITY_GOLDEN", ""],
   "update-golden": ["HAX_PARITY_UPDATE_GOLDEN", ""],
+  // compare against the snapshots a release shipped (its tag in this repo,
+  // e.g. v26.12.0 or 26.12.0) instead of the working tree's (golden-ref.cjs)
+  "golden-ref": ["HAX_PARITY_GOLDEN_REF", ""],
   "fail-on-diff": ["HAX_PARITY_FAIL_ON_DIFF", ""],
   cases: ["HAX_PARITY_CASES", ""],
   // run with the golden-noop plugin on (golden/fixtures/plugins): every hook
@@ -105,8 +108,14 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
   cfg.strict = flag(cfg.strict);
   cfg["update-golden"] = flag(cfg["update-golden"]);
   cfg["fail-on-diff"] = flag(cfg["fail-on-diff"]);
-  // updating snapshots implies the golden suite
-  cfg.golden = flag(cfg.golden) || cfg["update-golden"];
+  // updating snapshots, or comparing against a release's, implies the golden suite
+  cfg["golden-ref"] = cfg["golden-ref"] === "1" ? "" : cfg["golden-ref"];
+  if (cfg["golden-ref"] && cfg["update-golden"])
+    throw new Error(
+      "--golden-ref reads a release's snapshots; --update-golden writes the working tree's. Use one",
+    );
+  cfg.golden =
+    flag(cfg.golden) || cfg["update-golden"] || Boolean(cfg["golden-ref"]);
   cfg.fuzz = flag(cfg.fuzz);
   cfg["noop-plugin"] = flag(cfg["noop-plugin"]);
   cfg["throwing-plugin"] = flag(cfg["throwing-plugin"]);

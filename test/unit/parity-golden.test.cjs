@@ -557,3 +557,76 @@ test("the golden-noop fixture lists the same hooks in its manifest and both runt
   assert.deepEqual(node, manifest);
   assert.deepEqual(php, manifest.map(camel));
 });
+
+test("--golden-ref implies --golden and refuses --update-golden", () => {
+  const ref = loadConfig(["--golden-ref", "v26.12.0"], {});
+  assert.equal(ref.golden, true);
+  assert.equal(ref["golden-ref"], "v26.12.0");
+  const env = loadConfig([], { HAX_PARITY_GOLDEN_REF: "26.11.0" });
+  assert.equal(env.golden, true);
+  assert.equal(env["golden-ref"], "26.11.0");
+  assert.equal(loadConfig([], {})["golden-ref"], "");
+  assert.throws(
+    () => loadConfig(["--golden-ref", "v26.12.0", "--update-golden"], {}),
+    /Use one/,
+  );
+});
+
+test("--golden-ref reads a release tag's snapshots and skips newer cases", () => {
+  const { execFileSync } = require("child_process");
+  const {
+    resolveGoldenRef,
+    readGoldenAt,
+  } = require("../parity/golden-ref.cjs");
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "golden-ref-"));
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: repo, stdio: "pipe" });
+  try {
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "test");
+    git("config", "commit.gpgsign", "false");
+    git("config", "tag.gpgsign", "false");
+    const snaps = path.join(repo, "test", "parity", "golden", "snapshots");
+    fs.mkdirSync(snaps, { recursive: true });
+    fs.writeFileSync(path.join(snaps, "01-a.json"), '{"logo":"banner.jpg"}\n');
+    git("add", "-A");
+    git("commit", "-qm", "one");
+    git("tag", "-a", "v1.2.3", "-m", "v1.2.3");
+    fs.writeFileSync(path.join(snaps, "01-a.json"), '{"logo":"new.png"}\n');
+    fs.writeFileSync(path.join(snaps, "02-b.json"), '{"x":1}\n');
+    git("add", "-A");
+    git("commit", "-qm", "two");
+
+    assert.equal(resolveGoldenRef("1.2.3", repo), "v1.2.3");
+    assert.equal(resolveGoldenRef("v1.2.3", repo), "v1.2.3");
+    assert.equal(resolveGoldenRef("", repo), null);
+    assert.throws(() => resolveGoldenRef("v9.9.9", repo), /git fetch --tags/);
+    for (const bad of ["--output=x", "a..b", "v1;rm", "HEAD:x"])
+      assert.throws(() => resolveGoldenRef(bad, repo), /not a tag/);
+
+    // the tagged content, not the working tree's
+    assert.deepEqual(readGoldenAt("v1.2.3", snaps, "01-a"), {
+      logo: "banner.jpg",
+    });
+    // added after the tag: nothing to hold it to
+    assert.equal(readGoldenAt("v1.2.3", snaps, "02-b"), null);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("summary leaves cases newer than --golden-ref out of the count", () => {
+  const newer = result({ id: "50-new-case", skipped: true, legs: {} });
+  assert.equal(passed(newer), false);
+  const { markdown, failed } = summarizeGolden([result(), newer], {
+    goldenRef: "v26.12.0",
+  });
+  assert.equal(failed, 0);
+  assert.match(markdown, /1 of 1 case\(s\) match .*as of v26\.12\.0/);
+  assert.match(markdown, /1 case\(s\) skipped, added after v26\.12\.0/);
+  assert.match(
+    markdown,
+    /\| `50-new-case` \| skipped \| skipped \| skipped \|/,
+  );
+});
