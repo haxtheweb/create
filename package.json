@@ -1,6 +1,6 @@
 {
   "name": "@haxtheweb/create",
-  "version": "26.11.0",
+  "version": "26.12.0",
   "publishConfig": {
     "access": "public"
   },

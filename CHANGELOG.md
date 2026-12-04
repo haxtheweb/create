@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [26.12.0](https://github.com/haxtheweb/create/compare/v26.11.0...v26.12.0) (2026-12-04)
+
+
+### Bug Fixes
+
+* **site:** wait for the Pages artifact to be listed before deploying ([9a3f8e5](https://github.com/haxtheweb/create/commit/9a3f8e55cf2c05b57095746e02e5aa1e1f6b0cf8))
+
 ## [26.11.0](https://github.com/haxtheweb/create/compare/v26.8.1...v26.11.0) (2026-11-25)
 
 ### Features
