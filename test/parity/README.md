@@ -156,7 +156,18 @@ npm run test:parity:golden -- --fail-on-diff
 # after an intentional output change, or for a new case: rewrite the
 # snapshots from the nodejs leg, review the git diff, commit it
 npm run test:parity:golden -- --update-golden --cases 26-title-and-slug
+
+# compare against the snapshots a release shipped with (its tag here, v26.12.0;
+# a bare 26.12.0 works too). Cases added after that release are skipped.
+npm run test:parity:golden -- --golden-ref v26.12.0 --fail-on-diff
 ```
+
+Every release tags this repo, and the tag holds `golden/snapshots/` as
+reviewed for that release, so each release's snapshots stay available without
+copying them. Before a backend refactor, run with `--golden-ref` set to the
+last release: the refactor should match it everywhere except changes you
+meant. A fresh or shallow clone needs `git fetch --tags origin` first.
+`--golden-ref` only reads; it cannot be combined with `--update-golden`.
 
 `--update-golden` still compares php and the CLI against the snapshot it just
 wrote, so a leg that disagrees is reported, not written into the golden file.
@@ -169,6 +180,7 @@ A step that fails (HTTP 400+, CLI exit code) fails its case. Results go to
 | `--update-golden` | `HAX_PARITY_UPDATE_GOLDEN` | rewrite snapshots (implies `--golden`)    |
 | `--fail-on-diff`  | `HAX_PARITY_FAIL_ON_DIFF`  | exit 1 when any case does not match       |
 | `--cases`         | `HAX_PARITY_CASES`         | comma-separated case ids (default: all)   |
+| `--golden-ref`    | `HAX_PARITY_GOLDEN_REF`    | compare against a release tag's snapshots |
 
 To add a case: append it to `golden/cases.cjs`, run with
 `--update-golden --cases <id>`, check the new snapshot shows what the case
