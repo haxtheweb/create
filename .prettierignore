@@ -21,3 +21,7 @@ test/parity/golden/snapshots
 
 # import documents the golden import cases read: kept byte for byte
 test/parity/golden/fixtures
+
+# written by commit-and-tag-version on every release (`chore(release): x.y.z`);
+# its format is the tool's, and a reformat would come back next release
+CHANGELOG.md
