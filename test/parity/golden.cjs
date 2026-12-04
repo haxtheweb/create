@@ -338,6 +338,49 @@ function summarizeGolden(results, cfg) {
   return { markdown: lines.join("\n"), failed: failed.length };
 }
 
+// What a failed golden run means, so the report can say what to do:
+//   "agree": every failing case changed the same way on every leg it ran on
+//     (the backends and the CLI still match each other; the snapshots are
+//     what's out of date, e.g. a new default), so re-recording fixes it if
+//     the change was meant
+//   "split": some case came out differently on different legs: a parity
+//     break to fix in the code, not in the snapshots
+//   "other": missing snapshots or failed steps; read the details
+// changes lists each distinct change with how many cases show it.
+function diagnoseGolden(results) {
+  const failing = results.filter((r) => !r.skipped && !passed(r));
+  if (!failing.length) return { kind: "pass", changes: [], split: [] };
+  if (failing.some((r) => r.missing || (r.stepErrors || []).length))
+    return { kind: "other", changes: [], split: [] };
+  const split = [];
+  const changes = new Map();
+  for (const r of failing) {
+    const legs = Object.entries(r.legs || {});
+    const sig = (l) => JSON.stringify([l.diffs, l.examples]);
+    if (new Set(legs.map(([, l]) => sig(l))).size > 1) {
+      split.push({
+        id: r.id,
+        legs: legs.map(([name, l]) => `${name}: ${l.diffs} diff(s)`),
+      });
+      continue;
+    }
+    for (const d of (legs[0] && legs[0][1].examples) || []) {
+      const key = JSON.stringify([d.path, d.ref, d.other]);
+      changes.set(key, (changes.get(key) || 0) + 1);
+    }
+  }
+  return {
+    kind: split.length ? "split" : "agree",
+    split,
+    changes: [...changes.entries()]
+      .map(([k, cases]) => {
+        const [p, ref, other] = JSON.parse(k);
+        return { path: p, ref, other, cases };
+      })
+      .sort((a, b) => b.cases - a.cases),
+  };
+}
+
 async function runGolden(cfg, nodeInfo, log = console.log) {
   cfg.goldenRef = resolveGoldenRef(cfg["golden-ref"], __dirname);
   if (cfg.goldenRef) log(`[golden] comparing against ${cfg.goldenRef}`);
@@ -363,6 +406,7 @@ async function runGolden(cfg, nodeInfo, log = console.log) {
 }
 
 module.exports = {
+  diagnoseGolden,
   runGolden,
   NOOP_PLUGIN_DIR,
   pluginFixtureDir,

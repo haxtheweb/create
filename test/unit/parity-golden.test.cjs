@@ -630,3 +630,40 @@ test("summary leaves cases newer than --golden-ref out of the count", () => {
     /\| `50-new-case` \| skipped \| skipped \| skipped \|/,
   );
 });
+
+test("diagnoseGolden: same change on every leg is a stale snapshot", () => {
+  const { diagnoseGolden } = require("../parity/golden.cjs");
+  const logo = {
+    path: "site.json.metadata.site.logo",
+    ref: "assets/banner.jpg",
+    other: "assets/future-traveler.png",
+  };
+  const leg = { diffs: 1, examples: [logo] };
+  const agree = diagnoseGolden([
+    result({ id: "01-a", legs: { nodejs: leg, php: leg, cli: leg } }),
+    result({ id: "09-b", legs: { nodejs: leg, php: leg } }),
+    result({ id: "46-c" }),
+  ]);
+  assert.equal(agree.kind, "agree");
+  assert.deepEqual(agree.changes, [{ ...logo, cases: 2 }]);
+
+  const split = diagnoseGolden([
+    result({
+      id: "01-a",
+      legs: { nodejs: leg, php: { diffs: 0, examples: [] }, cli: leg },
+    }),
+  ]);
+  assert.equal(split.kind, "split");
+  assert.deepEqual(split.split, [
+    {
+      id: "01-a",
+      legs: ["nodejs: 1 diff(s)", "php: 0 diff(s)", "cli: 1 diff(s)"],
+    },
+  ]);
+
+  assert.equal(
+    diagnoseGolden([result({ id: "x", missing: true, legs: {} })]).kind,
+    "other",
+  );
+  assert.equal(diagnoseGolden([result()]).kind, "pass");
+});

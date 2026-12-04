@@ -28,6 +28,7 @@ const path = require("path");
 const { spawnSync } = require("child_process");
 const { loadConfig, REPO_ROOT } = require("./config.cjs");
 const { compareSpecs, formatSpecReport } = require("./spec-diff.cjs");
+const { diagnoseGolden } = require("./golden.cjs");
 
 const GATE_FLAGS = ["build", "link-cli", "specs-only", "old-sites"];
 
@@ -93,6 +94,66 @@ function parityArgs(argv) {
     out.push(a);
   }
   return out;
+}
+
+// shell-quote one argument for a command the report tells you to run
+function sh(a) {
+  return /^[A-Za-z0-9_./=:@-]+$/.test(a)
+    ? a
+    : "'" + a.replace(/'/g, "'\\''") + "'";
+}
+
+// "What to do" for a failed golden run, from golden/results.json
+function goldenFix(cfg, argv) {
+  let results;
+  try {
+    results = JSON.parse(
+      fs.readFileSync(path.join(cfg.out, "golden", "results.json"), "utf8"),
+    );
+  } catch (e) {
+    return [];
+  }
+  const d = diagnoseGolden(results);
+  if (d.kind === "agree") {
+    const rerun = ["npm", "run", "test:parity:release", "--"]
+      .concat(
+        argv.filter((a) => a !== "--old-sites" && a !== "--update-golden"),
+      )
+      .concat(["--update-golden"])
+      .map(sh)
+      .join(" ");
+    return [
+      "### What to do",
+      "",
+      "Every leg made the same change, so the backends and the CLI still agree with each other: the snapshots are out of date, not the code. What changed:",
+      "",
+      ...d.changes.map(
+        (c) =>
+          `- \`${c.path}\`: \`${c.ref}\` became \`${c.other}\` (${c.cases} case(s))`,
+      ),
+      "",
+      "If that is meant, re-record them on the build that will ship and commit them:",
+      "",
+      "```",
+      `cd ${REPO_ROOT}`,
+      rerun,
+      "git diff --stat test/parity/golden/snapshots",
+      "git add test/parity/golden/snapshots",
+      'git commit -m "Golden snapshots: <what changed>"',
+      "```",
+      "",
+      "Then run the release again; nothing was committed or tagged. If it is not meant, find the change that set it and revert it.",
+    ];
+  }
+  if (d.kind === "split")
+    return [
+      "### What to do",
+      "",
+      "The legs disagree, so this is a parity break to fix in the code (re-recording would hide it). Make the leg that differs match the others:",
+      "",
+      ...d.split.map((s) => `- \`${s.id}\`: ${s.legs.join(", ")}`),
+    ];
+  return [];
 }
 
 function main(argv = process.argv.slice(2)) {
@@ -182,6 +243,13 @@ function main(argv = process.argv.slice(2)) {
       if (on("old-sites")) oldSites = false;
     }
     log("golden snapshots: " + (golden ? "match" : "FAILED"));
+    if (golden === false) {
+      const fix = goldenFix(cfg, argv);
+      if (fix.length) {
+        lines.push(...fix, "");
+        fix.forEach((l) => l && log(l.replace(/`/g, "")));
+      }
+    }
     if (oldSites !== null) {
       lines.push(
         "### Old-site compatibility",
@@ -206,4 +274,4 @@ function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { main, parityArgs, GATE_FLAGS };
+module.exports = { main, parityArgs, goldenFix, GATE_FLAGS };

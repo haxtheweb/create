@@ -384,7 +384,13 @@ warning between releases.
 
 A gate failure is either a real parity break (fix the backend that is wrong)
 or an intended output change: refresh the snapshots with `--update-golden`,
-review the diff and commit it to this repo before releasing.
+review the diff and commit it to this repo before releasing. The report's
+**What to do** section (also printed at the end of the run) tells them apart:
+when every leg made the same change it lists each change with how many cases
+show it and gives the exact command that re-records the snapshots on the build
+that will ship (the same flags with `--update-golden`, CLI still linked, so all
+three legs are checked); when the legs disagree it lists which leg differs in
+each case, and re-recording is not offered.
 
 ## Accepted differences
 
