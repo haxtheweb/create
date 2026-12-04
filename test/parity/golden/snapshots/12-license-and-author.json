@@ -12,7 +12,7 @@
       },
       "site": {
         "name": "SITE_NAME",
-        "logo": "assets/banner.jpg",
+        "logo": "assets/future-traveler.png",
         "settings": {
           "lang": "en-US",
           "publishPagesOn": true,
