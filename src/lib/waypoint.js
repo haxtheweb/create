@@ -774,8 +774,9 @@ export async function sendSite(
     }
   }
   // set the name aside first where the host asks for that and the account
-  // doesn't have it yet (account and sites are both optional in the spec)
-  if (kind !== "beam" && waypoint.endpoints["connect.sites"]) {
+  // doesn't have it yet (account and sites are both optional in the spec);
+  // storing a copy under a name needs it as much as launching does
+  if (waypoint.endpoints["connect.sites"]) {
     let have = [];
     if (waypoint.endpoints["connect.account"]) {
       const mine = await readJson(
