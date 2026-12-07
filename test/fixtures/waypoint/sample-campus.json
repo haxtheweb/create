@@ -1,0 +1,52 @@
+{
+  "$schema": "../../schemas/waypoint.schema.json",
+  "waypoint": 1,
+  "kind": "native",
+  "identity": {
+    "name": "Sample Campus Sites",
+    "machineName": "sites.example.edu",
+    "description": "Static hosting for the sample campus. Launch-only: it keeps what each site was built from for its own rollback, but doesn't hand copies back.",
+    "icon": "https://sites.example.edu/icon.svg",
+    "owner": "Sample Campus",
+    "author": null,
+    "url": "https://sites.example.edu/",
+    "terms": "https://sites.example.edu/terms",
+    "privacy": "https://sites.example.edu/privacy",
+    "plans": null
+  },
+  "capabilities": {
+    "authenticate": { "available": true, "methods": ["oauth2-pkce"] },
+    "beam": { "available": false },
+    "broadcast": { "available": true },
+    "preview": { "available": false },
+    "privateBroadcast": { "available": true, "methods": ["identity-provider"] },
+    "liveRuntime": { "available": false },
+    "addresses": { "modes": ["requested-name", "own-domain"] },
+    "takeDown": { "level": "self-serve" }
+  },
+  "build": { "isolated": true },
+  "limits": {
+    "tier": null,
+    "siteBytes": 52428800,
+    "fileBytes": 10485760,
+    "pages": 5000,
+    "sites": 2
+  },
+  "dataLocation": ["US"],
+  "visitorTracking": { "tracks": false },
+  "cost": "free",
+  "status": { "health": "https://sites.example.edu/healthz", "page": null },
+  "connect": {
+    "authorize": "https://sites.example.edu/connect/authorize",
+    "token": "https://sites.example.edu/connect/token",
+    "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+    "account": "https://sites.example.edu/api/v1/account",
+    "sites": "https://sites.example.edu/api/v1/account/sites"
+  },
+  "endpoints": {
+    "site": "https://sites.example.edu/api/v1/sites/{name}",
+    "broadcast": "https://sites.example.edu/api/v1/sites/{name}/broadcast",
+    "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+    "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel"
+  }
+}

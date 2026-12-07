@@ -2,6 +2,7 @@
 import { setTimeout } from "node:timers/promises";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
 import open from "open";
 import * as p from "@clack/prompts";
 import * as ejs from "ejs";
@@ -32,6 +33,7 @@ import {
   sanitizeIfString,
 } from "../site-security.js";
 import { t, getLanguage } from "../i18n.js";
+import * as waypointLib from "../waypoint.js";
 import { normalizeSiteLanguage } from "../language-registry.js";
 import { apiMessage, annotateApiBody } from "../api-messages.js";
 import {
@@ -1729,6 +1731,258 @@ function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
  * point, as before) and shells counts the pages drawn with the site's theme
  * ({ drawn, failed, skipped? }, see theme-shell.js).
  */
+// ---- Waypoints (haxtheweb/issues#3422, #3465 Phase 5) ---------------------
+// site:waypoint, site:beam, site:preview and site:launch: the CLI's client
+// for the Waypoint spec (https://github.com/haxtheweb/waypoint-schema), the
+// same checks Make makes. The site is sent as its site:build-static output,
+// built into a private temp folder that is removed afterwards.
+
+// what a person reads after a Waypoint action
+function reportWaypointResult(action, result) {
+  if (action === "site:waypoint") {
+    const can = result.capabilities;
+    const doing = [
+      can.beam ? t("waypointCanBeam") : null,
+      can.preview ? t("waypointCanPreview") : null,
+      can.broadcast ? t("waypointCanLaunch") : null,
+    ].filter(Boolean);
+    p.note(
+      [
+        t("waypointReportOwner", { owner: result.owner || "-" }),
+        result.bridge
+          ? t("waypointReportBridge", { operator: result.bridge })
+          : null,
+        t("waypointReportCan", { list: doing.join(", ") || "-" }),
+        t(result.up ? "waypointReportUp" : "waypointReportDown"),
+        result.hostRelease
+          ? t("waypointReportRelease", { release: result.hostRelease })
+          : null,
+        result.certified
+          ? t("waypointReportCertified", { publisher: result.certifiedBy })
+          : t("waypointReportNotCertified", {
+              reason: result.trustNote || t("waypointReportNoList"),
+            }),
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      result.name,
+    );
+    return;
+  }
+  if (result.newerThanHost) {
+    log(
+      t("waypointNewerThanHost", {
+        cli: result.cliRelease,
+        host: result.hostRelease,
+      }),
+      "warn",
+    );
+  }
+  if (action === "site:beam") {
+    p.outro(
+      `${color.green("✓")} ${t("waypointBeamDone", { name: result.waypoint, beam: result.beam || "-" })}`,
+    );
+  } else if (action === "site:preview") {
+    p.outro(
+      `${color.green("✓")} ${t("waypointPreviewDone", { url: result.url, expires: result.expires || "-" })}`,
+    );
+  } else {
+    p.outro(
+      `${color.green("✓")} ${t("siteSitePublished", { url: result.url })}`,
+    );
+  }
+}
+
+export const WAYPOINT_ACTIONS = {
+  "site:beam": "beam",
+  "site:preview": "preview",
+  "site:launch": "broadcast",
+};
+
+// the HAX platform release this CLI builds sites with
+export function platformRelease() {
+  try {
+    return JSON.parse(
+      fs.readFileSync(
+        require.resolve("@haxtheweb/haxcms-nodejs/package.json"),
+        "utf8",
+      ),
+    ).version;
+  } catch {
+    return "";
+  }
+}
+
+// Read a trust list from --trust-list: a file on this computer, or an https
+// address (fetched through the Waypoint transport, so safeFetch).
+async function readTrustList(value, request) {
+  if (/^https?:\/\//i.test(String(value))) {
+    const response = await request(String(value));
+    if (!response.ok) {
+      throw new Error(t("waypointTrustUnreadable"));
+    }
+    return response.json();
+  }
+  return JSON.parse(fs.readFileSync(resolveLocalPath(String(value)), "utf8"));
+}
+
+// What site:waypoint reports, and the basis for the others: the definition
+// read and checked, whether it is up, and whether a trust list certifies it.
+export async function inspectWaypoint(options, deps) {
+  const waypoint = await waypointLib.describe(options.waypoint, deps);
+  const up = await waypointLib.health(waypoint, deps);
+  let trust = null;
+  if (options.trustList) {
+    let list = null;
+    try {
+      list = await readTrustList(options.trustList, deps.request);
+    } catch {
+      list = null;
+    }
+    trust = waypointLib.checkTrust(list, options.trustKey, waypoint);
+  }
+  const release = platformRelease();
+  return {
+    name: waypoint.name,
+    machineName: waypoint.machineName,
+    owner: waypoint.owner,
+    bridge: waypoint.bridge || null,
+    definition: waypoint.source,
+    capabilities: waypoint.capabilities,
+    limits: waypoint.limits,
+    cost: waypoint.cost,
+    dataLocation: waypoint.dataLocation,
+    tracksVisitors: waypoint.tracks,
+    buildIsolated: waypoint.isolated,
+    up: up.up,
+    hostRelease: up.release || null,
+    cliRelease: release || null,
+    newerThanHost: !!(
+      up.release &&
+      release &&
+      waypointLib.compareRelease(release, up.release) > 0
+    ),
+    certified: trust ? trust.certified : false,
+    certifiedBy: trust && trust.certified ? trust.publisher : null,
+    trustNote: trust && !trust.certified ? trust.reason : null,
+    waypoint,
+  };
+}
+
+/**
+ * Run one Waypoint action for the site at siteDirectory. deps: { request,
+ * openBrowser, allowLocal, onStep, sleep, buildStatic }; the CLI passes its
+ * own (safeFetch transport, the system browser, buildStaticSite).
+ * Returns what the command reports.
+ */
+export async function runWaypointAction(action, siteDirectory, options, deps) {
+  const report = await inspectWaypoint(options, deps);
+  const { waypoint } = report;
+  delete report.waypoint;
+  if (action === "site:waypoint") {
+    return report;
+  }
+  const kind = WAYPOINT_ACTIONS[action];
+  if (!report.up) {
+    throw new waypointLib.WaypointError(
+      t("waypointDown", { name: waypoint.name }),
+      "WAYPOINT_DOWN",
+    );
+  }
+  if (options.trustList && !report.certified && !options.y) {
+    // a list was given and doesn't vouch for it: refuse unless told to go on
+    throw new waypointLib.WaypointError(
+      t("waypointNotCertifiedStop", {
+        name: waypoint.name,
+        reason: report.trustNote || "",
+      }),
+      "WAYPOINT_NOT_CERTIFIED",
+    );
+  }
+  const name = options.waypointSite
+    ? waypointLib.cleanSiteName(options.waypointSite)
+    : waypointLib.suggestSiteName(path.basename(path.resolve(siteDirectory)));
+  if (!name) {
+    throw new waypointLib.WaypointError(
+      t("waypointBadSiteName", { name: String(options.waypointSite) }),
+      "WAYPOINT_BAD_NAME",
+    );
+  }
+  // Security (no-secrets-in-logs): the pass is held in memory for this one
+  // command; it is never logged or written anywhere.
+  let token = options.token || process.env.WAYPOINT_TOKEN || "";
+  if (!token) {
+    if (options.noInteraction) {
+      throw new waypointLib.WaypointError(
+        t("waypointNeedsToken", { name: waypoint.name }),
+        "WAYPOINT_NEEDS_TOKEN",
+      );
+    }
+    token = await waypointLib.signIn(waypoint, deps);
+  }
+  let archive = null;
+  let built = null;
+  if (!options.beam) {
+    // Security (private-temp-files): the build goes into a mkdtemp folder
+    built = fs.mkdtempSync(path.join(os.tmpdir(), "hax-waypoint-"));
+    try {
+      await deps.buildStatic(siteDirectory, path.join(built, "site"));
+      archive = waypointLib.packFiles(
+        waypointLib.collectFiles(path.join(built, "site")),
+      );
+    } catch (e) {
+      fs.rmSync(built, { recursive: true, force: true });
+      throw e;
+    }
+  }
+  try {
+    const sent = await waypointLib.sendSite(
+      waypoint,
+      token,
+      {
+        kind,
+        name,
+        archive,
+        beamId: options.beam,
+        onStep: deps.onStep,
+        sleep: deps.sleep,
+      },
+      deps,
+    );
+    const out = {
+      action,
+      waypoint: waypoint.name,
+      site: name,
+      job: sent.job.id,
+      files: archive ? archive.files : null,
+      bytes: archive ? archive.body.length : null,
+      hostRelease: report.hostRelease,
+      cliRelease: report.cliRelease,
+      newerThanHost: report.newerThanHost,
+      certifiedBy: report.certifiedBy,
+    };
+    if (kind === "beam") {
+      out.beam = sent.result.beam ? String(sent.result.beam) : null;
+    } else if (kind === "preview") {
+      out.url = typeof sent.result.url === "string" ? sent.result.url : "";
+      out.expires = sent.result.expires || null;
+    } else {
+      out.url = await waypointLib.siteAddress(
+        waypoint,
+        token,
+        name,
+        sent.result,
+        deps,
+      );
+    }
+    return out;
+  } finally {
+    if (built) {
+      fs.rmSync(built, { recursive: true, force: true });
+    }
+  }
+}
+
 export async function buildStaticSite(
   siteDirectory,
   outDirectory,
@@ -2119,6 +2373,10 @@ export function siteActions() {
     { value: "site:surge", label: t("siteActionSiteSurge") },
     { value: "site:netlify", label: t("siteActionSiteNetlify") },
     { value: "site:vercel", label: t("siteActionSiteVercel") },
+    { value: "site:waypoint", label: t("siteActionSiteWaypoint") },
+    { value: "site:beam", label: t("siteActionSiteBeam") },
+    { value: "site:preview", label: t("siteActionSitePreview") },
+    { value: "site:launch", label: t("siteActionSiteLaunch") },
     { value: "site:login-link", label: t("siteActionSiteLoginLink") },
     { value: "setup:github-actions", label: t("siteActionSetupGithubActions") },
     { value: "setup:gitlab-ci", label: t("siteActionSetupGitlabCi") },
@@ -4176,6 +4434,68 @@ export async function siteCommandDetected(commandRun) {
           log(formatErrorForLogging(e), "error");
         }
         break;
+      case "site:waypoint":
+      case "site:beam":
+      case "site:preview":
+      case "site:launch": {
+        try {
+          if (!commandRun.options.waypoint) {
+            throw new Error(t("waypointNeedsAddress"));
+          }
+          const allowLocal = !!commandRun.options.allowHttpLocalhost;
+          const request = waypointLib.transportFor({ safeFetch, allowLocal });
+          const quiet =
+            commandRun.options.quiet || structuredOutputEnabled(commandRun);
+          const result = await runWaypointAction(
+            operation.action,
+            activeHaxsite.directory,
+            {
+              waypoint: commandRun.options.waypoint,
+              token: commandRun.options.token,
+              trustList: commandRun.options.trustList,
+              trustKey: commandRun.options.trustKey,
+              waypointSite: commandRun.options.waypointSite,
+              beam: commandRun.options.beam,
+              y: !!commandRun.options.y,
+              noInteraction:
+                commandRun.options.i === false || !process.stdin.isTTY,
+            },
+            {
+              request,
+              allowLocal,
+              openBrowser: (url) => open(url),
+              onWaiting: (url) => {
+                // Security (no-secrets-in-logs): the sign-in address carries
+                // a one-time state; it goes to the terminal (stderr, so
+                // --format json stays clean), never the log file
+                process.stderr.write(`${t("waypointOpenToAllow", { url })}\n`);
+              },
+              onStep: (line) => {
+                if (!quiet) {
+                  log(line);
+                }
+              },
+              buildStatic: (site, out) =>
+                buildStaticSite(
+                  site,
+                  out,
+                  staticPublishDomain(site, commandRun.options.domain),
+                  commandRun.options.cdn,
+                  { installTheme: true },
+                ),
+            },
+          );
+          if (commandRun.options.format) {
+            logStructuredOutput(commandRun, result);
+          } else if (!commandRun.options.quiet) {
+            reportWaypointResult(operation.action, result);
+          }
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      }
       case "site:login-link":
         // haxtheweb/issues#2854: recover access to a deployed HAXcms by
         // minting a one-time sign-in link straight into the _config this
