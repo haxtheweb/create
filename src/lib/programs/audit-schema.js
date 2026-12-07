@@ -13,27 +13,59 @@ import color from "picocolors";
 import { auditI18nCommand } from "./audit-i18n.js";
 import { auditSsrCommand } from "./audit-ssr.js";
 import { auditThemeCommand } from "./audit-theme.js";
+import { auditFuzzCommand } from "./audit-fuzz.js";
 import { t } from "../i18n.js";
 
 /**
  * Schema audits: "is this built correctly for HAX?" checks backed by the
  * validators published from the HAX schema repositories. Each validator is
  * resolved from a local install (the audited project, then the CLI itself)
- * and otherwise run through `npx -p <package>`. Nothing is run through a
- * shell; file paths are passed as arguments.
+ * and otherwise run through `npx -p <package>@<version>`. Nothing is run
+ * through a shell; file paths are passed as arguments.
+ *
+ * Security (confirmed-pinned-installs): the npx path downloads and executes
+ * code from the registry, so every package is pinned to an exact version and
+ * the download is confirmed first unless --y was passed or there is no TTY to
+ * ask. The pin is this CLI's own version: the ecosystem release (ubiquity)
+ * publishes every schema package at the release version before it publishes
+ * the CLI at that same version, so a released CLI always has matching
+ * validators on the registry and nothing needs a manual bump.
  */
+// __dirname is dist/lib/programs/ in the built CLI (same idiom as skills.js),
+// so the package manifest is three levels up.
+// @haxtheweb/haxcms-plugin-spec commit; keep in step with the pin in
+// haxcms-nodejs and haxcms-php package.json
+export const PLUGIN_SPEC_COMMIT = "13b48d2de30f4f120ad82730a5fb3b1a65b68a18";
+
+export const SCHEMA_VALIDATOR_VERSION = JSON.parse(
+  readFileSync(path.join(__dirname, "../../../package.json"), "utf8"),
+).version;
+
 export const SCHEMA_VALIDATORS = {
   site: {
     label: "HAXcms site.json (JSON Outline Schema)",
     labelKey: "auditSchemaLabelSite",
     pkg: "@haxtheweb/json-outline-schema-spec",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "jos-validate",
     args: ["--type", "site"],
+  },
+  // the site folder contract (haxtheweb/issues#3351): which files make a
+  // HAXcms site. Checked at the "content" level, which every site should
+  // reach; the folder, not a file, is the target.
+  siteFolder: {
+    label: "HAXcms site folder (site folder contract)",
+    labelKey: "auditSchemaLabelSiteFolder",
+    pkg: "@haxtheweb/json-outline-schema-spec",
+    version: SCHEMA_VALIDATOR_VERSION,
+    bin: "jos-validate",
+    args: ["--site"],
   },
   skeleton: {
     label: "HAXcms site skeletons",
     labelKey: "auditSchemaLabelSkeleton",
     pkg: "@haxtheweb/json-outline-schema-spec",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "jos-validate",
     args: ["--type", "skeleton"],
   },
@@ -41,6 +73,7 @@ export const SCHEMA_VALIDATORS = {
     label: "haxProperties (element HAX integration)",
     labelKey: "auditSchemaLabelHaxProperties",
     pkg: "@haxtheweb/hax-schema",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "haxproperties-validate",
     args: [],
   },
@@ -48,6 +81,7 @@ export const SCHEMA_VALIDATORS = {
     label: "demoSchema entries (HAXElementSchema)",
     labelKey: "auditSchemaLabelDemoSchema",
     pkg: "@haxtheweb/hax-element-schema",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "hax-element-validate",
     args: [],
   },
@@ -55,6 +89,7 @@ export const SCHEMA_VALIDATORS = {
     label: "appstore payloads",
     labelKey: "auditSchemaLabelAppstore",
     pkg: "@haxtheweb/appstore-spec",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "appstore-validate",
     args: [],
   },
@@ -62,6 +97,7 @@ export const SCHEMA_VALIDATORS = {
     label: "Merlin commands in JS source",
     labelKey: "auditSchemaLabelMerlin",
     pkg: "@haxtheweb/merlin-schema",
+    version: SCHEMA_VALIDATOR_VERSION,
     bin: "merlin-validate",
     args: ["--scan"],
   },
@@ -69,10 +105,58 @@ export const SCHEMA_VALIDATORS = {
     label: "HAXcms plugins (plugin.yaml and registries)",
     labelKey: "auditSchemaLabelPlugin",
     pkg: "@haxtheweb/haxcms-plugin-spec",
+    // not on npm yet: pinned to the same full commit haxcms-nodejs and
+    // haxcms-php install, so the npx fallback still runs one immutable build
+    npxSpec: `github:haxtheweb/haxcms-plugins#${PLUGIN_SPEC_COMMIT}`,
     bin: "hax-plugin-validate",
     args: [],
   },
 };
+
+/**
+ * @description Exact `name@version` spec npx is given for a validator.
+ */
+export function validatorNpxSpec(kind) {
+  const v = SCHEMA_VALIDATORS[kind];
+  // a git source must name a full commit, never a branch or tag that can move
+  if (v && v.npxSpec) {
+    if (!/^github:haxtheweb\/[a-z0-9-]+#[0-9a-f]{40}$/.test(v.npxSpec)) {
+      throw new Error(`schema validator "${kind}" has no exact pinned commit`);
+    }
+    return v.npxSpec;
+  }
+  if (!v || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(v.version)) {
+    throw new Error(`schema validator "${kind}" has no exact pinned version`);
+  }
+  return `${v.pkg}@${v.version}`;
+}
+
+/**
+ * @description Ask before the npx fallback downloads a validator. Mirrors
+ * execNpxHaxcmsNodejsFallback in site.js: skipped with --y or when there is
+ * no TTY to answer (npx's own gating applies there). One answer per package
+ * is remembered for the run so site + skeleton don't ask twice.
+ * @returns {Promise<boolean>} whether the download may proceed
+ */
+export async function confirmNpxValidator(
+  kind,
+  { assumeYes = false, isTTY = process.stdin.isTTY, memo = new Map() } = {},
+) {
+  const spec = validatorNpxSpec(kind);
+  if (memo.has(spec)) {
+    return memo.get(spec);
+  }
+  let approved = true;
+  if (!assumeYes && isTTY) {
+    const answer = await p.confirm({
+      message: t("auditSchemaNpxConfirm", { command: `npx -p ${spec}` }),
+      initialValue: true,
+    });
+    approved = !p.isCancel(answer) && answer === true;
+  }
+  memo.set(spec, approved);
+  return approved;
+}
 
 /**
  * @description Write all of `text` to stdout synchronously. writeSync on a
@@ -111,11 +195,12 @@ const SKIP_DIRS = new Set([
 /**
  * @description Walk a project and group the files each validator should check.
  * @param root directory to audit
- * @returns {{site: string[], skeleton: string[], haxProperties: string[], demoSchema: string[], appstore: string[], merlin: string[], plugin: string[]}}
+ * @returns {{site: string[], siteFolder: string[], skeleton: string[], haxProperties: string[], demoSchema: string[], appstore: string[], merlin: string[], plugin: string[]}}
  */
 export function discoverSchemaTargets(root) {
   const targets = {
     site: [],
+    siteFolder: [],
     skeleton: [],
     haxProperties: [],
     demoSchema: [],
@@ -126,6 +211,8 @@ export function discoverSchemaTargets(root) {
   const rootSite = path.join(root, "site.json");
   if (existsSync(rootSite)) {
     targets.site.push(rootSite);
+    // a site.json at the root makes the root a HAXcms site folder
+    targets.siteFolder.push(root);
   }
   const walk = (dir) => {
     let entries = [];
@@ -215,10 +302,16 @@ export function resolveLocalValidator(pkg, bin, searchFrom = []) {
  * @description Run one validator over a list of files and return its JSON report.
  * @returns {{ok: boolean, reports?: object[], error?: string, via?: string}}
  */
-export function runValidator(
+export async function runValidator(
   kind,
   files,
-  { root = process.cwd(), spawn = spawnSync } = {},
+  {
+    root = process.cwd(),
+    spawn = spawnSync,
+    assumeYes = false,
+    isTTY = process.stdin.isTTY,
+    npxMemo = new Map(),
+  } = {},
 ) {
   const v = SCHEMA_VALIDATORS[kind];
   const searchFrom = [
@@ -227,6 +320,26 @@ export function runValidator(
   ];
   const local = resolveLocalValidator(v.pkg, v.bin, searchFrom);
   const args = ["--json", ...v.args, ...files];
+  const via = local ? "local" : "npx";
+  let spec = null;
+  if (!local) {
+    spec = validatorNpxSpec(kind);
+    const approved = await confirmNpxValidator(kind, {
+      assumeYes,
+      isTTY,
+      memo: npxMemo,
+    });
+    if (!approved) {
+      return {
+        ok: false,
+        via,
+        error: t("auditSchemaNpxDeclined", {
+          pkg: v.pkg,
+          install: `npm i -D ${spec}`,
+        }),
+      };
+    }
+  }
   const result = local
     ? spawn(process.execPath, [local, ...args], {
         encoding: "utf8",
@@ -234,10 +347,9 @@ export function runValidator(
       })
     : spawn(
         process.platform === "win32" ? "npx.cmd" : "npx",
-        ["--yes", "-p", v.pkg, v.bin, ...args],
+        ["--yes", "-p", spec, v.bin, ...args],
         { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
       );
-  const via = local ? "local" : "npx";
   if (result.error) {
     return { ok: false, via, error: result.error.message };
   }
@@ -253,7 +365,7 @@ export function runValidator(
       return {
         ok: false,
         via,
-        error: `could not run ${v.pkg} through npx (offline or not published?). Install it with: npm i -D ${v.pkg}`,
+        error: `could not run ${spec} through npx (offline or not published?). Install it with: npm i -D ${spec}`,
       };
     }
     const detail = (result.stderr || result.stdout || "")
@@ -274,12 +386,14 @@ export function runValidator(
  * @param commandRun CLI state; options.strict treats warnings as failures, options.format === 'json' prints a JSON summary
  * @param root directory to audit (defaults to cwd)
  * @param deps injectable runner for tests
- * @returns {{passed: boolean, results: object}} (does not exit the process)
+ * @returns {Promise<{passed: boolean, results: object}>} (does not exit the process)
  */
-export function auditSchemaCommand(commandRun, root = null, deps = {}) {
+export async function auditSchemaCommand(commandRun, root = null, deps = {}) {
   const options = (commandRun && commandRun.options) || {};
   const projectRoot = root || process.cwd();
   const run = deps.runValidator || runValidator;
+  // one confirm per npx package for the whole run
+  const npxMemo = new Map();
   const asJson = options.format === "json";
   const strict = !!options.strict;
   const targets = discoverSchemaTargets(projectRoot);
@@ -309,7 +423,11 @@ export function auditSchemaCommand(commandRun, root = null, deps = {}) {
     }
   }
   for (const kind of kinds) {
-    const outcome = run(kind, targets[kind], { root: projectRoot });
+    const outcome = await run(kind, targets[kind], {
+      root: projectRoot,
+      assumeYes: !!options.y,
+      npxMemo,
+    });
     let errors = 0;
     let warnings = 0;
     if (outcome.ok) {
@@ -337,19 +455,36 @@ export function auditSchemaCommand(commandRun, root = null, deps = {}) {
         );
         continue;
       }
-      const head = t("auditSchemaSummary", {
-        label,
-        files: targets[kind].length,
-        errors,
-        warnings,
-      });
+      const head = t(
+        kind === "siteFolder"
+          ? "auditSchemaSummaryFolders"
+          : "auditSchemaSummary",
+        {
+          label,
+          files: targets[kind].length,
+          errors,
+          warnings,
+        },
+      );
       if (kindPassed) {
         p.log.success(head);
       } else {
         p.log.error(head);
       }
       for (const r of outcome.reports) {
-        const rel = path.relative(projectRoot, r.file || "") || r.file;
+        // file reports carry `file`; site folder reports carry `folder`
+        const target = r.file || r.folder || "";
+        // the audited root itself (a site folder) shows as "."
+        const rel = target ? path.relative(projectRoot, target) || "." : "";
+        if (r.type === "site-folder") {
+          p.log.message(
+            t("auditSchemaSiteFolderLevel", {
+              folder: rel,
+              level: r.level || "content",
+              reached: r.reached || t("auditSchemaSiteFolderNone"),
+            }),
+          );
+        }
         for (const e of r.errors || []) {
           p.log.message(
             `${color.red(errorTag)}${tagPad(errorTag)}${rel} ${e.path}: ${e.message}`,
@@ -420,13 +555,16 @@ export function runAuditCommand(commandRun, dddPath, schemaRoot, deps = {}) {
   const auditI18n = deps.auditI18n || auditI18nCommand;
   const auditSsr = deps.auditSsr || auditSsrCommand;
   const auditTheme = deps.auditTheme || auditThemeCommand;
+  const auditFuzz = deps.auditFuzz || auditFuzzCommand;
   if (type === "ddd") {
     // DDD audit keeps its existing behavior, including exiting itself
     return auditDDD(commandRun, dddPath);
   }
   if (type === "schema") {
-    const r = auditSchema(commandRun, schemaRoot);
-    return exit(r.passed ? 0 : 1);
+    // async: the npx fallback may ask before downloading a validator
+    return Promise.resolve(auditSchema(commandRun, schemaRoot)).then((r) =>
+      exit(r.passed ? 0 : 1),
+    );
   }
   if (type === "i18n") {
     const r = auditI18n(commandRun, schemaRoot);
@@ -435,6 +573,12 @@ export function runAuditCommand(commandRun, dddPath, schemaRoot, deps = {}) {
   if (type === "theme") {
     // HAXcms theme contract; not part of "all" yet
     const r = auditTheme(commandRun, schemaRoot);
+    return exit(r.passed ? 0 : 1);
+  }
+  if (type === "fuzz") {
+    // a report of sanitizer / parser code with no property test, not a
+    // check: it always exits 0 (and is not part of "all")
+    const r = auditFuzz(commandRun, schemaRoot);
     return exit(r.passed ? 0 : 1);
   }
   if (type === "ssr") {
@@ -446,9 +590,10 @@ export function runAuditCommand(commandRun, dddPath, schemaRoot, deps = {}) {
   }
   if (type === "all") {
     const dddPassed = auditDDD(commandRun, dddPath, false);
-    const r = auditSchema(commandRun, schemaRoot);
-    const i18n = auditI18n(commandRun, schemaRoot);
-    return exit(dddPassed && r.passed && i18n.passed ? 0 : 1);
+    return Promise.resolve(auditSchema(commandRun, schemaRoot)).then((r) => {
+      const i18n = auditI18n(commandRun, schemaRoot);
+      return exit(dddPassed && r.passed && i18n.passed ? 0 : 1);
+    });
   }
   console.error(color.red(t("auditUnknownType", { type })));
   return exit(1);

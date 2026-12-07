@@ -53,10 +53,22 @@ const allRoutesModule = require("@haxtheweb/haxcms-nodejs/dist/lib/allRoutes.js"
 const allRoutes = allRoutesModule.allRoutes;
 const sitesHandlerCalls = [];
 let sitesHandlerResponse = { status: 200, data: { name: "created" } };
+let sitesHandlerStatus = 200;
 allRoutes.system.map.post["sites"] = (req, res) => {
   sitesHandlerCalls.push(JSON.parse(JSON.stringify(req.body)));
-  res.status(200);
+  res.status(sitesHandlerStatus);
   res.json(sitesHandlerResponse);
+};
+// an installed Kit with questions (haxtheweb/issues#3434)
+let installedSkeleton = null;
+allRoutes.system.map.get["skeletons/:skeletonName"] = (req, res) => {
+  if (!installedSkeleton) {
+    res.status(404);
+    res.json({ status: 404, data: { message: "skeleton not found" } });
+    return;
+  }
+  res.status(200);
+  res.json({ status: 200, data: installedSkeleton });
 };
 const importHandlerCalls = [];
 allRoutes.system.map.post["site/import/:platform"] = (req, res) => {
@@ -80,7 +92,11 @@ allRoutes.system.map.post["site/import/:platform"] = (req, res) => {
   });
 };
 allRoutes.system.map.post["actions/import-docx"] = (req, res) => {
-  importHandlerCalls.push({ body: req.body, params: req.params });
+  importHandlerCalls.push({
+    body: req.body,
+    params: req.params,
+    files: req.files,
+  });
   res.status(200);
   res.json({
     status: 200,
@@ -143,7 +159,8 @@ const {
   skipReason,
   module: siteModule,
 } = require("../_helpers/site-canary.cjs");
-const { siteProcess } = available ? siteModule : {};
+const { siteProcess, newSiteRequest, collectChoice, coerceChoiceAnswers } =
+  available ? siteModule : {};
 
 execCalls.length = 0;
 
@@ -166,6 +183,8 @@ function resetMocks() {
   notes.length = 0;
   outros.length = 0;
   sitesHandlerResponse = { status: 200, data: { name: "created" } };
+  sitesHandlerStatus = 200;
+  installedSkeleton = null;
 }
 
 test(
@@ -193,10 +212,12 @@ test(
       assert.equal(sitesHandlerCalls.length, 1);
       const siteRequest = sitesHandlerCalls[0];
       assert.equal(siteRequest.site.name, "plain-site");
-      assert.equal(siteRequest.site.theme, "clean-one");
-      assert.equal(siteRequest.site.description, "own course");
-      assert.equal(siteRequest.build.structure, "course");
-      assert.equal(siteRequest.build.type, "own");
+      assert.equal(siteRequest.site.theme, "clean-one", "chosen theme wins");
+      // haxtheweb/issues#3292: the createSite request the dashboard sends,
+      // so the API's own defaults apply (no "own course", no build block)
+      assert.equal(siteRequest.site.description, undefined);
+      assert.equal(siteRequest.build, undefined);
+      assert.equal(siteRequest.theme, undefined);
       // dotfiles are ensured for the new site
       for (const dotfile of [
         ".gitignore",
@@ -220,6 +241,45 @@ test(
   },
 );
 
+// haxtheweb/issues#3292: a CLI site is created with the API's createSite
+// defaults; only flags the user gave are sent
+test("newSiteRequest sends only what the user chose", opts, () => {
+  assert.deepEqual(newSiteRequest({}, { name: "plain" }), {
+    site: { name: "plain" },
+  });
+  assert.deepEqual(
+    newSiteRequest(
+      { theme: "polaris-flex-theme", description: "My course" },
+      { name: "flagged", theme: "clean-one" },
+    ),
+    {
+      site: {
+        name: "flagged",
+        theme: "polaris-flex-theme",
+        description: "My course",
+      },
+    },
+    "--theme wins over the prompt's theme",
+  );
+  assert.equal(
+    newSiteRequest({}, { name: "p", theme: "clean-one" }).site.theme,
+    "clean-one",
+  );
+  // --title names the site; blank is left to createSite (machine name)
+  assert.equal(
+    newSiteRequest({ title: "Night Draft" }, { name: "night-draft" }).site
+      .title,
+    "Night Draft",
+  );
+  assert.equal(
+    Object.prototype.hasOwnProperty.call(
+      newSiteRequest({ title: "  " }, { name: "n" }).site,
+      "title",
+    ),
+    false,
+  );
+});
+
 test("launch extra summons the local haxcms-nodejs server", opts, async () => {
   resetMocks();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-launch-"));
@@ -241,8 +301,9 @@ test("launch extra summons the local haxcms-nodejs server", opts, async () => {
     );
     assert.equal(spawnCalls.length, 1);
     assert.equal(spawnCalls[0].opts.cwd, path.join(root, "launch-site"));
-    // R2-H-1: haxcms-nodejs binds loopback itself in no-login mode
+    // R2-H-1: no-login mode is always pinned to loopback by the CLI
     assert.equal(spawnCalls[0].opts.env.HAXCMS_DISABLE_JWT_CHECKS, "true");
+    assert.equal(spawnCalls[0].opts.env.HAXCMS_HOST, "127.0.0.1");
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -522,7 +583,7 @@ test(
             },
             { name: "conflict-site", type: "site", path: root, extras: [] },
           ),
-        /only pass one skeleton source/,
+        /only pass one Kit source/,
       );
       await assert.rejects(
         () =>
@@ -604,6 +665,10 @@ test(
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-docx-"));
     try {
       makeSiteDir(root, "docx-site");
+      // file importers take a local file and hand it to the route as its
+      // upload (req.files), as the backends' upload routes expect
+      const docPath = path.join(root, "Course doc.docx");
+      fs.writeFileSync(docPath, "x");
       await siteProcess(
         {
           command: "site",
@@ -611,7 +676,7 @@ test(
           options: {
             quiet: true,
             npmClient: "npm",
-            importSite: "https://source.example/doc.docx",
+            importSite: docPath,
             importStructure: "docxToSite",
           },
         },
@@ -624,11 +689,50 @@ test(
         },
       );
       assert.equal(importHandlerCalls.length, 1);
-      assert.equal(
-        importHandlerCalls[0].body.repoUrl,
-        "https://source.example/doc.docx",
-      );
+      assert.deepEqual(importHandlerCalls[0].files, [
+        { originalname: "Course doc.docx", path: docPath },
+      ]);
+      assert.equal(importHandlerCalls[0].body.method, "site");
       assert.equal(sitesHandlerCalls[0].build.items[0].title, "Docx Page");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a file importer refuses a URL without calling its route",
+  opts,
+  async () => {
+    resetMocks();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-url-"));
+    try {
+      makeSiteDir(root, "url-site");
+      await siteProcess(
+        {
+          command: "site",
+          arguments: {},
+          options: {
+            quiet: true,
+            npmClient: "npm",
+            importSite: "https://source.example/doc.docx",
+            importStructure: "docxToSite",
+          },
+        },
+        {
+          name: "url-site",
+          type: "site",
+          path: root,
+          theme: "clean-one",
+          extras: [],
+        },
+      );
+      assert.equal(importHandlerCalls.length, 0);
+      // nothing imported: the site is made without import items
+      assert.ok(
+        !sitesHandlerCalls[0].build ||
+          sitesHandlerCalls[0].build.structure !== "import",
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -670,7 +774,194 @@ test(
         1,
         "plain sites request still issued",
       );
-      assert.equal(sitesHandlerCalls[0].build.structure, "course");
+      assert.equal(sitesHandlerCalls[0].build, undefined);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+// Kit answers (haxtheweb/issues#3434)
+const KIT = {
+  meta: { name: "kit", machineName: "kit" },
+  site: { theme: "clean-one", description: "For {{choices.team}}" },
+  build: {
+    structure: "from-skeleton",
+    type: "skeleton",
+    items: [
+      {
+        id: "home",
+        title: "{{choices.team}} home",
+        order: 0,
+        indent: 0,
+        parent: null,
+        slug: "home",
+        content: "<p>{{choices.team}}</p>",
+      },
+      {
+        id: "news",
+        title: "News",
+        order: 1,
+        indent: 0,
+        parent: null,
+        slug: "news",
+        content: "<p>News</p>",
+      },
+    ],
+    files: [],
+  },
+  choices: [
+    { id: "team", label: "Team", type: "text", required: true },
+    { id: "labs", label: "Labs", type: "boolean", default: false },
+    {
+      id: "pages",
+      label: "Pages",
+      type: "pages",
+      options: [{ value: "news", label: "News" }],
+      default: ["news"],
+    },
+  ],
+};
+
+function siteCommand(options) {
+  return {
+    command: "site",
+    arguments: {},
+    options: { quiet: true, npmClient: "npm", i: false, ...options },
+  };
+}
+
+test("--choice collects id=value pairs and refuses anything else", opts, () => {
+  let answers = collectChoice("team=R&D = Lab", {});
+  answers = collectChoice("labs=yes", answers);
+  assert.deepEqual(answers, { team: "R&D = Lab", labs: "yes" });
+  assert.throws(() => collectChoice("team", {}), /--choice takes id=value/);
+  assert.throws(() => collectChoice("=x", {}), /--choice takes id=value/);
+});
+
+test("answers are read by each question's type", opts, () => {
+  assert.deepEqual(
+    coerceChoiceAnswers(KIT.choices, {
+      team: "Bio",
+      labs: "No",
+      pages: " news, ",
+      other: "kept",
+    }),
+    { team: "Bio", labs: false, pages: ["news"], other: "kept" },
+  );
+});
+
+test(
+  "a Kit by machine name sends its answers with the build",
+  opts,
+  async () => {
+    resetMocks();
+    installedSkeleton = KIT;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-kit-"));
+    try {
+      makeSiteDir(root, "kit-site");
+      await siteProcess(
+        siteCommand({
+          skeletonMachineName: "kit",
+          choice: { team: "Bio", labs: "yes", pages: "" },
+        }),
+        { name: "kit-site", type: "site", path: root, extras: [] },
+      );
+      assert.deepEqual(sitesHandlerCalls[0].build.choices, {
+        team: "Bio",
+        labs: true,
+        pages: [],
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "a Kit with questions sends choices even with no --choice",
+  opts,
+  async () => {
+    resetMocks();
+    installedSkeleton = KIT;
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-kit-"));
+    try {
+      makeSiteDir(root, "kit-none");
+      sitesHandlerStatus = 400;
+      sitesHandlerResponse = {
+        status: 400,
+        data: { message: 'Choice "team" is required', choice: "team" },
+      };
+      await assert.rejects(
+        siteProcess(siteCommand({ skeletonMachineName: "kit" }), {
+          name: "kit-none",
+          type: "site",
+          path: root,
+          extras: [],
+        }),
+        /team/,
+      );
+      assert.deepEqual(sitesHandlerCalls[0].build.choices, {});
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test("--choice without a Kit is refused", opts, async () => {
+  resetMocks();
+  await assert.rejects(
+    siteProcess(siteCommand({ choice: { team: "Bio" } }), {
+      name: "no-kit",
+      type: "site",
+      path: os.tmpdir(),
+      extras: [],
+    }),
+    /--skeleton-machine-name/,
+  );
+  assert.equal(sitesHandlerCalls.length, 0);
+});
+
+test(
+  "a Kit file is answered locally before the build is sent",
+  opts,
+  async () => {
+    resetMocks();
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-site-proc-kitfile-"),
+    );
+    const kitPath = path.join(root, "kit.json");
+    fs.writeFileSync(kitPath, JSON.stringify(KIT));
+    let hasResolver = true;
+    try {
+      require.resolve("@haxtheweb/haxcms-nodejs/dist/lib/skeletonChoices.js");
+    } catch (e) {
+      hasResolver = false;
+    }
+    try {
+      makeSiteDir(root, "kitfile-site");
+      const run = siteProcess(
+        siteCommand({
+          skeletonFile: kitPath,
+          choice: { team: "R&D", pages: "" },
+        }),
+        { name: "kitfile-site", type: "site", path: root, extras: [] },
+      );
+      if (!hasResolver) {
+        // a haxcms-nodejs from before Kits cannot answer them
+        await assert.rejects(run, /too old to answer them/);
+        assert.equal(sitesHandlerCalls.length, 0);
+        return;
+      }
+      await run;
+      const siteRequest = sitesHandlerCalls[0];
+      assert.equal(siteRequest.build.choices, undefined);
+      assert.deepEqual(
+        siteRequest.build.items.map((i) => i.title),
+        ["R&D home"],
+      );
+      assert.equal(siteRequest.build.items[0].content, "<p>R&amp;D</p>");
+      assert.equal(siteRequest.site.description, "For R&D");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

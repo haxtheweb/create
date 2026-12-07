@@ -13,7 +13,7 @@ Read this before writing tests or touching source so vocabulary and seams match.
 src/
 ├── create.js                      — CLI entrypoint; commander wiring, option validation, command dispatch
 ├── lib/
-│   ├── utils.js                   — pure helpers + security validators (validateNpmClient, rejectShellMetacharacters, validateDomain, validateWebcomponentName, dashToCamel, camelToDash, generateUUID, getTimeDifference, findAvailablePort, readAllFiles, writeConfigFile, readConfigFile, interactiveExec)
+│   ├── utils.js                   — pure helpers + security validators (validateNpmClient, rejectShellMetacharacters, validateDomain, validateSiteUrl, validateWebcomponentName, dashToCamel, camelToDash, generateUUID, getTimeDifference, findAvailablePort, readAllFiles, writeConfigFile, readConfigFile, interactiveExec)
 │   ├── site-security.js           — extracted security helpers (isSSRFError, sanitizeIfString, resolveLocalPath); importable without loading full site.js
 │   ├── logging.js                 — winston-based logger (log, commandString)
 │   ├── statements.js              — @clack visual statements (haxIntro, communityStatement, merlinSays)
@@ -66,7 +66,6 @@ Tests verify behavior through public interfaces, not internals. Seams are pre-ag
 - **Canary gating:** Tests whose module transitively imports `@haxtheweb/haxcms-nodejs/dist/lib/*` gate each `test()` on `{ skip: skipReason }` from `test/_helpers/module-canary.cjs`. This makes the suite CI-safe: when the published haxcms-nodejs lacks dist files the local dev checkout has, affected tests SKIP with a clear reason and auto-activate once the dep is aligned/linked.
 - **Isolated HOME:** Tests that trigger HAXCMS init or config writes set `process.env.HOME` to a temp dir before requiring the module, so the real `~/.haxtheweb` is never touched.
 - **Expected values:** from known-good literals, worked examples, or the DDD token spec — never recomputed the way the code does (avoids tautological tests).
-- **No optional chaining (`?.`):** the toolchain has issues with it; use explicit guards instead.
 
 ## Dependency note
 

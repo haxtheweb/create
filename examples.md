@@ -163,7 +163,21 @@ hax site node:edit
 Edit several fields of a node at once, scripted (no `--node-op` needed). `--item-id` accepts an id or a slug, and `--content` accepts a file path, a URL, or inline HTML. Fields: `--title`, `--slug`, `--content`, `--description`, `--tags`, `--parent`, `--order`, `--published`, `--hide-in-menu`, `--theme`
 
 ```bash
-hax site node:edit --item-id lesson-1 --title "Lesson 1: Basics" --content ./lesson-1.html --order 0 --y --no-i
+hax site node:edit --item-id=lesson-1 --title="Lesson 1: Basics" --content=./lesson-1.html --order=0 --y --no-i
+```
+
+`node:edit` runs the same HAXcms operations as the site API, so the page ends up as an edit through the API or the HAX editor would leave it. A content edit regenerates the description and reading time. A reserved slug such as `x` becomes `x-x`. Pass values that start with `-` as `--flag=value`.
+
+Move a page under another page. Whenever `--parent` is given without `--order` (even the current parent, or `null` for a top-level page), the page goes after the last of its siblings (highest sibling order + 1), the same as the API's setParent. Its depth follows the parent, and its slug is rebuilt from the path (unless the slug was set by hand).
+
+```bash
+hax site node:edit --item-id=lesson-3 --parent=unit-1 --y --no-i
+```
+
+Move a page back to the top level
+
+```bash
+hax site node:edit --item-id=lesson-3 --parent=null --y --no-i
 ```
 
 Edit the title of a specific node, scripted.
@@ -486,3 +500,37 @@ source <(hax completion bash)
 # zsh: add to ~/.zshrc after compinit
 source <(hax completion zsh)
 ```
+
+## site aliases
+
+Name your sites once and use them from any folder. Aliases are only ever created on request (nothing is discovered automatically), so `@name` always means exactly the folder someone chose.
+
+```bash
+cd sites/course && hax alias add course          # this site, saved to ~/.haxtheweb/aliases.yml
+hax alias add course --root sites/course --project   # saved to ./hax.aliases.yml (relative path, check it in)
+hax alias add prod --root ~/deploy/course --rsync user@example.org:/var/www/course/
+hax alias add course --root sites/course-v2 --y      # replace an existing alias
+hax alias remove course --project
+```
+
+An interactive `hax site <name>` also offers to add an alias for the new site; scripted runs (`--y`, `--no-i`) never do.
+
+The files are plain YAML you can also edit by hand. The nearest `hax.aliases.yml` (from the current folder upward) wins over `~/.haxtheweb/aliases.yml` for a name. Paths are relative to the file they're in, and `~` works.
+
+```yaml
+course:
+  root: ./sites/course
+prod:
+  root: ~/deploy/course
+  rsync: user@example.org:/var/www/course/
+```
+
+```bash
+hax alias                      # list aliases and where they come from
+hax @course                    # same as `hax site` inside sites/course
+hax @course site:validate --y  # any site action
+hax @course serve              # any command, run in that site
+hax @course site:rsync --destination @prod --y
+```
+
+Aliases with only a `url` (a remote HAXcms) are reserved for remote sessions and report "not supported yet" for now.

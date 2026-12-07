@@ -5,6 +5,12 @@ on:
   # No branch filter: stacked PRs (base is another feature branch, not main)
   # must run the tests too, otherwise they merge with no CI signal.
   pull_request:
+  # haxtheweb/issues#3262: nightly regression run of the same tests on the
+  # default branch, so breakage from a dependency release (for example a new
+  # @haxtheweb/haxcms-nodejs) shows up even on days with no commits.
+  schedule:
+    - cron: "53 8 * * *" # nightly, 08:53 UTC
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -14,11 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         platform: [ubuntu-latest]
-        node-version: [24]
+        # Supported Node.js lines (package.json engines).
+        node-version: [22, 24, 26]
     runs-on: ${{ matrix.platform }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
@@ -34,10 +43,14 @@ jobs:
         run: npm run build
       - name: Test
         run: npm test
+      - name: Security lint (blocking)
+        # The security selectors from eslint.config.mjs (no shell-string
+        # exec() interpolation, no optional chaining) fail the build.
+        run: npm run lint:security
       - name: Lint
-        # Advisory only: lint runs after the real tests and never fails the
-        # build (findings still show as annotations / in the log).
-        continue-on-error: true
+        # Blocking (haxtheweb/issues#3262): the full lint runs after the real
+        # tests so test results are still reported first, then any ESLint
+        # error fails the build. Warnings do not fail it.
         run: npm run lint
   # haxtheweb/issues#3116: the agent / CI path. Runs as root in a fresh
   # container with no TTY and no git identity, the context AI agents and
@@ -50,6 +63,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install
         run: npm ci
       - name: Format check
@@ -62,8 +77,10 @@ jobs:
           GIT_CONFIG_NOSYSTEM: "1"
           GIT_CONFIG_GLOBAL: /dev/null
         run: npm run test:smoke
+      - name: Security lint (blocking)
+        run: npm run lint:security
       - name: Lint
-        # Advisory only: lint runs after the real tests and never fails the
-        # build (findings still show as annotations / in the log).
-        continue-on-error: true
+        # Blocking (haxtheweb/issues#3262): the full lint runs after the real
+        # tests so test results are still reported first, then any ESLint
+        # error fails the build. Warnings do not fail it.
         run: npm run lint

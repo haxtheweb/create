@@ -36,8 +36,7 @@ Read these in the element before changing anything:
 - `lib/rpg-character-overlays.js`: expressions and poses (cell data, not files).
 - `lib/rpg-character.haxProperties.json`: the English labels for every option.
 - `README.md`, sections "Character codes" and "Adding art".
-- The monorepo's `AGENTS.md`, for repo-wide rules such as no optional chaining
-  and running precheck.
+- The monorepo's `AGENTS.md`, for repo-wide rules such as running precheck.
 
 Two helper scripts ship with the element:
 

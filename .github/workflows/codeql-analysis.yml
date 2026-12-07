@@ -5,7 +5,9 @@ on:
   # No branch filter: stacked PRs (base is another feature branch) must run too.
   pull_request:
   schedule:
-    - cron: "30 3 * * 1" # weekly, Monday 03:30 UTC
+    # Nightly (haxtheweb/issues#3262), so new queries and advisories surface
+    # without waiting for a code change.
+    - cron: "34 6 * * *" # nightly, 06:34 UTC
 permissions:
   contents: read
 jobs:
@@ -23,6 +25,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Initialize CodeQL
         uses: github/codeql-action/init@f443b600d91635bebf5b0d9ebc620189c0d6fba5 # v4.30.8

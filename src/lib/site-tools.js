@@ -127,6 +127,42 @@ export function validateSiteItems(items) {
       }
     }
   }
+  // indent is a page's depth (0 at the top level); an import that left it
+  // null or wrong is repaired by the next page change, so this only warns
+  for (const item of byId.values()) {
+    if (reported.has(item.id)) {
+      continue;
+    }
+    let depth = 0;
+    let current = item;
+    const seen = new Set();
+    while (current && current.parent && !seen.has(current.id)) {
+      seen.add(current.id);
+      depth++;
+      current = byId.get(current.parent);
+    }
+    // an item with no indent key is left alone (hand-written site.json)
+    if (!Object.prototype.hasOwnProperty.call(item, "indent")) {
+      continue;
+    }
+    if (
+      item.indent === null ||
+      item.indent === "" ||
+      Number(item.indent) !== depth
+    ) {
+      warnings.push(
+        issue(
+          "indentMismatch",
+          item,
+          t("siteValidateIndentMismatch", {
+            id: item.id,
+            indent: String(item.indent),
+            depth: String(depth),
+          }),
+        ),
+      );
+    }
+  }
   return { errors, warnings };
 }
 
@@ -345,6 +381,8 @@ export function validateSite(siteDirectory, manifest, registry = {}) {
 
 // ---------- site:rebuild ----------
 
+// images: the ddd-hero framing cuts and simple-img variants each page's
+// content asks for (haxtheweb/issues#3439)
 export const REBUILD_TARGETS = [
   "rss",
   "sitemap",
@@ -352,6 +390,7 @@ export const REBUILD_TARGETS = [
   "llms",
   "managed",
   "skills",
+  "images",
 ];
 
 // --only "rss,search" -> ["rss","search"]; empty -> every target.
@@ -410,6 +449,26 @@ export function defaultArchivePath(siteName, homeDir = os.homedir(), date) {
   );
 }
 
+// site:export with no --to-file: outside the site, like site:archive, so
+// the export (which holds unpublished and hidden pages) is never inside the
+// folder a static build or deploy publishes
+export function defaultExportPath(
+  siteName,
+  format,
+  homeDir = os.homedir(),
+  date,
+) {
+  const name = safeArchiveName(siteName);
+  const ext = String(format || "").replace(/[^a-z0-9]/gi, "") || "export";
+  return path.join(
+    homeDir,
+    ".haxtheweb",
+    "exports",
+    name,
+    `${name}-${archiveTimestamp(date)}.${ext}`,
+  );
+}
+
 export async function createSiteArchive(siteDirectory, target) {
   const root = path.resolve(siteDirectory);
   const file = path.resolve(target);
@@ -432,18 +491,36 @@ export async function createSiteArchive(siteDirectory, target) {
  * Why an archive is unsafe to restore, given the member names (tar -tzf) and
  * the type character of each member (first column of tar -tvzf). Pure.
  *
- * HAXcms sites carry managed symlinks (dist, build, wc-registry.json,
- * assets/babel-*.js) that point outside the site. Restore never extracts a
+ * HAXcms sites carry managed symlinks (dist, build, wc-registry.json, and on
+ * older sites the retired assets/babel-*.js) that point outside the site. Restore never extracts a
  * link and keeps the site's own links, so a symlink member is skipped rather
  * than refused, unless another member would be written through it.
  * Returns { problems: [{ code, entry, message }], skippedLinks: [names] }.
+ *
+ * options.caseInsensitive: compare link names the way the filesystem being
+ * restored onto does; defaults to true on macOS and Windows.
  */
-export function archiveEntryProblems(names, types = []) {
+export function archiveEntryProblems(names, types = [], options = {}) {
   const problems = [];
   const skippedLinks = [];
   let hasSiteJson = false;
-  const clean = (name) =>
-    trimSlashes(stripDotSlash(String(name).replace(/\\/g, "/")));
+  const caseInsensitive =
+    typeof options.caseInsensitive === "boolean"
+      ? options.caseInsensitive
+      : process.platform === "darwin" || process.platform === "win32";
+  // Security (safe-archive-restore): one spelling per member. tar writes
+  // "././a", "a/./b" and "a//b" to the same place as "a", "a/b" and "a/b",
+  // so they are compared in that form.
+  const clean = (name) => {
+    const normalized = trimSlashes(
+      path.posix.normalize(String(name).replace(/\\/g, "/")),
+    );
+    return normalized === "." ? "" : normalized;
+  };
+  // the form two names are compared in: on a case-insensitive filesystem
+  // "Evil" and "evil" (or two Unicode spellings) are the same entry
+  const linkKey = (name) =>
+    caseInsensitive ? name.normalize("NFC").toLowerCase() : name;
   names.forEach((rawName, index) => {
     const name = String(rawName);
     const type = types[index] || "-";
@@ -485,11 +562,11 @@ export function archiveEntryProblems(names, types = []) {
     }
   });
   // a member inside a symlinked folder would be written through the link
-  const links = new Set(skippedLinks);
+  const links = new Set(skippedLinks.map(linkKey));
   names.forEach((rawName) => {
     const parts = clean(rawName).split("/");
     for (let i = 1; i < parts.length; i++) {
-      const prefix = parts.slice(0, i).join("/");
+      const prefix = linkKey(parts.slice(0, i).join("/"));
       if (links.has(prefix)) {
         problems.push({
           code: "throughLink",
@@ -630,6 +707,36 @@ export async function restoreSiteArchive(archive, siteDirectory) {
     fs.rmSync(staging, { recursive: true, force: true });
   }
   return { root: root, skippedLinks: inspection.skippedLinks };
+}
+
+// ---------- site:files-upload ----------
+
+/**
+ * Copy a file into a new folder under the system temp directory and return
+ * { file, remove }. Security (private-temp-files): mkdtemp makes the folder
+ * with a random name and 0700, so another account on the machine can neither
+ * read the copy nor plant a link at a name it guessed in the shared temp
+ * directory. remove() deletes the folder and never throws.
+ */
+export function copyToPrivateTemp(sourcePath, name) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-cli-upload-"));
+  const file = path.join(dir, path.basename(String(name)) || "upload");
+  try {
+    fs.copyFileSync(sourcePath, file, fs.constants.COPYFILE_EXCL);
+  } catch (e) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    throw e;
+  }
+  return {
+    file: file,
+    remove: () => {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {
+        // best-effort cleanup
+      }
+    },
+  };
 }
 
 // ---------- site:logs ----------

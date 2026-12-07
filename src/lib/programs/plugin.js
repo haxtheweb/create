@@ -8,7 +8,7 @@ import { writeData } from "../logging.js";
 import { t } from "../i18n.js";
 import { discoverSchemaTargets, runValidator } from "./audit-schema.js";
 
-// `hax plugin`: scaffold HAXcms plugins (spec: https://github.com/haxtheweb/haxcms-plugin-examples, spec/09) and
+// `hax plugin`: scaffold HAXcms plugins (spec: https://github.com/haxtheweb/haxcms-plugins, spec/09) and
 // list the hooks a plugin can implement. The hook picker preselects the hooks most plugins use (`common: true` in the
 // spec's hook contracts) and lists every other hook with what it is for, so people discover what is possible and
 // agents can script the same choices (`--hooks`, `hax plugin hooks --format json`).
@@ -180,7 +180,7 @@ export function scaffoldPlugin(o, contracts = hookContracts()) {
       : ["nodejs", "php"];
   const title = o.title || o.id;
   const yaml = [
-    `# ${title}. Scaffolded by \`hax plugin create\`; see https://github.com/haxtheweb/haxcms-plugin-examples for the spec.`,
+    `# ${title}. Scaffolded by \`hax plugin create\`; see https://github.com/haxtheweb/haxcms-plugins for the spec.`,
     `specVersion: "0.1.0"`,
     `id: ${o.id}`,
     `uuid: ${randomUUID()}`,

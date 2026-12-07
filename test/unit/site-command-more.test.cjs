@@ -148,6 +148,7 @@ fs.mkdirSync(path.join(SITE_DIR, "custom", "src"), { recursive: true });
 const updateNodeCalls = [];
 const writeLocationCalls = [];
 const addPageCalls = [];
+const manifestSaves = [];
 const fakeItems = [
   {
     id: "item-1",
@@ -216,6 +217,7 @@ const fakeHaxsite = {
       parent: args[0],
       title: args[1],
       slug: args[3],
+      id: args[4],
       indent: args[5],
       content: args[6],
       order: args[7],
@@ -291,6 +293,9 @@ function resetMocks() {
   updateNodeCalls.length = 0;
   writeLocationCalls.length = 0;
   addPageCalls.length = 0;
+  manifestSaves.length = 0;
+  fakeItems[0].order = 1;
+  fakeItems[1].order = 2;
   groupResponse = { action: "quit" };
   skeletonExportPayload = {
     status: 200,
@@ -397,7 +402,7 @@ test(
     const written = JSON.parse(fs.readFileSync(target, "utf8"));
     assert.equal(written.meta.name, "exported");
     assert.ok(
-      outros.some((m) => m.includes("Skeleton exported to")),
+      outros.some((m) => m.includes("Kit exported to")),
       "success outro recorded",
     );
     fs.rmSync(target, { force: true });
@@ -417,7 +422,7 @@ test(
     });
     assert.equal(exitCode, 0);
     assert.ok(
-      outros.some((m) => m.includes("Failed to export skeleton")),
+      outros.some((m) => m.includes("Failed to export this site as a Kit")),
       "failure outro recorded",
     );
   },
@@ -492,7 +497,7 @@ test(
       "save-as-template route invoked",
     );
     assert.ok(
-      outros.some((m) => m.includes("Template installed as saved-template")),
+      outros.some((m) => m.includes("Kit installed as saved-template")),
       "install outro recorded",
     );
   },
@@ -575,10 +580,11 @@ test(
 // --- theme / element ---
 
 test(
-  "site:theme switches to a known core theme and saves the manifest",
+  "site:theme switches a core theme through the appearance operation",
   opts,
   async () => {
     resetMocks();
+    fakeHaxsite.manifest.__saved = false;
     fakeHaxsite.manifest.save = () => {
       fakeHaxsite.manifest.__saved = true;
     };
@@ -587,8 +593,17 @@ test(
       arguments: { action: "site:theme" },
       options: { quiet: true, i: true, theme: "clean-one" },
     });
-    assert.equal(fakeHaxsite.manifest.metadata.theme.element, "clean-one");
-    assert.ok(fakeHaxsite.manifest.__saved, "manifest saved");
+    // haxtheweb/issues#3292: PATCH /v1/site/appearance, as the API does
+    assert.equal(cliBridgeCalls.length, 1);
+    assert.equal(cliBridgeCalls[0].route, "v1/site/appearance");
+    assert.equal(cliBridgeCalls[0].method, "patch");
+    assert.deepEqual(cliBridgeCalls[0].body, {
+      site: { name: "fakesite" },
+      manifest: {
+        theme: { "manifest-metadata-theme-element": "clean-one" },
+      },
+    });
+    assert.equal(fakeHaxsite.manifest.__saved, false, "CLI does not write");
   },
 );
 
@@ -613,27 +628,25 @@ test(
 );
 
 test(
-  "site:theme keeps the site theme variables when switching to a core theme",
+  "site:theme sends no theme variables of its own for a core theme",
   opts,
   async () => {
     resetMocks();
-    const variables = {
-      icon: "icons:record-voice-over",
-      hexCode: "#3f51b5",
-      cssVariable: "--simple-colors-default-theme-light-blue-7",
-    };
     fakeHaxsite.manifest.metadata.theme = {
       name: "clean-one",
       element: "clean-one",
-      variables,
+      variables: { icon: "icons:record-voice-over", hexCode: "#3f51b5" },
     };
     await runSite({
       command: "site",
       arguments: { action: "site:theme" },
-      options: { quiet: true, i: true, theme: "clean-two" },
+      options: { quiet: true, i: true, theme: "clean-one" },
     });
-    assert.equal(fakeHaxsite.manifest.metadata.theme.element, "clean-two");
-    assert.deepEqual(fakeHaxsite.manifest.metadata.theme.variables, variables);
+    assert.deepEqual(
+      Object.keys(cliBridgeCalls[0].body.manifest.theme),
+      ["manifest-metadata-theme-element"],
+      "only the theme element, like the API's appearance form",
+    );
   },
 );
 
@@ -663,7 +676,7 @@ test(
 );
 
 test(
-  "site:theme always writes a variables object even when the site had none",
+  "site:theme always writes a variables object for an unregistered theme",
   opts,
   async () => {
     resetMocks();
@@ -674,7 +687,7 @@ test(
     await runSite({
       command: "site",
       arguments: { action: "site:theme" },
-      options: { quiet: true, i: true, theme: "clean-two" },
+      options: { quiet: true, i: true, theme: "yet-another-theme" },
     });
     const theme = fakeHaxsite.manifest.metadata.theme;
     assert.equal(typeof theme.variables, "object");
@@ -727,6 +740,20 @@ for (const publisher of ["surge", "netlify", "vercel"]) {
       assert.equal(exitCode, 0);
       const publish = execCalls.find((c) => c.cmd.includes(publisher));
       assert.ok(publish, `${publisher} publish executed`);
+      // Security (R2-M-1): netlify/vercel get the domain in --opt=<value>
+      // form so it can never be parsed as a separate option
+      if (publisher === "netlify") {
+        assert.ok(
+          publish.cmd.includes("--site=my-site.example.com"),
+          `netlify --site=<domain>: ${publish.cmd}`,
+        );
+      }
+      if (publisher === "vercel") {
+        assert.ok(
+          publish.cmd.includes("--name=my-site.example.com"),
+          `vercel --name=<domain>: ${publish.cmd}`,
+        );
+      }
       // the publish swapped ghpages.html in; the finally block restored it
       // (restore copies the .bak back over index.html and removes the .bak)
       assert.equal(
@@ -737,10 +764,16 @@ for (const publisher of ["surge", "netlify", "vercel"]) {
         !fs.existsSync(path.join(SITE_DIR, "index.html.bak")),
         "backup cleaned up by restore",
       );
-      // local build artifacts were cleaned for the static publish
+      // local build artifacts were moved aside for the static publish and
+      // moved back afterwards, never deleted from the live site
       assert.ok(
-        !fs.existsSync(path.join(SITE_DIR, "wc-registry.json")),
-        "wc-registry removed",
+        fs.existsSync(path.join(SITE_DIR, "wc-registry.json")),
+        "wc-registry restored",
+      );
+      assert.ok(fs.existsSync(path.join(SITE_DIR, "build")), "build/ restored");
+      assert.ok(
+        !fs.existsSync(siteModule.staticPublishStashDir(SITE_DIR)),
+        "stash dir cleaned up",
       );
     },
   );
@@ -952,56 +985,83 @@ test(
 
 // --- node operations ---
 
-test("node:edit updates a plain field through updateNode", opts, async () => {
-  resetMocks();
-  await runSite({
-    command: "site",
-    arguments: { action: "node:edit" },
-    options: {
-      quiet: true,
-      i: true,
-      itemId: "item-1",
-      nodeOp: "title",
-      title: "Renamed Page",
-    },
-  });
-  assert.equal(updateNodeCalls.length, 1);
-  assert.equal(updateNodeCalls[0].title, "Renamed Page");
-});
+test(
+  "node:edit sets the title through the setTitle item operation",
+  opts,
+  async () => {
+    resetMocks();
+    await runSite({
+      command: "site",
+      arguments: { action: "node:edit" },
+      options: {
+        quiet: true,
+        i: true,
+        itemId: "item-1",
+        nodeOp: "title",
+        title: "Renamed Page",
+      },
+    });
+    // haxtheweb/issues#3292: the API's PATCH /v1/items/:id operation, not a
+    // direct site.json write
+    assert.equal(updateNodeCalls.length, 0);
+    assert.equal(cliBridgeCalls.length, 1);
+    assert.equal(cliBridgeCalls[0].route, "v1/items/item-1");
+    assert.equal(cliBridgeCalls[0].method, "patch");
+    assert.equal(cliBridgeCalls[0].body.operation, "setTitle");
+    assert.equal(cliBridgeCalls[0].body.title, "Renamed Page");
+    assert.deepEqual(cliBridgeCalls[0].body.site, { name: "fakesite" });
+  },
+);
 
-test("node:edit updates metadata tags", opts, async () => {
-  resetMocks();
-  await runSite({
-    command: "site",
-    arguments: { action: "node:edit" },
-    options: {
-      quiet: true,
-      i: true,
-      itemId: "item-1",
-      nodeOp: "tags",
-      tags: "intro,lesson",
-    },
-  });
-  assert.equal(updateNodeCalls.length, 1);
-  assert.equal(updateNodeCalls[0].metadata.tags, "intro,lesson");
-});
+test(
+  "node:edit sets tags through the setTags item operation",
+  opts,
+  async () => {
+    resetMocks();
+    await runSite({
+      command: "site",
+      arguments: { action: "node:edit" },
+      options: {
+        quiet: true,
+        i: true,
+        itemId: "item-1",
+        nodeOp: "tags",
+        tags: "intro,lesson",
+      },
+    });
+    assert.equal(updateNodeCalls.length, 0);
+    assert.equal(cliBridgeCalls.length, 1);
+    assert.equal(cliBridgeCalls[0].body.operation, "setTags");
+    assert.equal(cliBridgeCalls[0].body.tags, "intro,lesson");
+  },
+);
 
-test("node:edit writes page content through writeLocation", opts, async () => {
-  resetMocks();
-  await runSite({
-    command: "site",
-    arguments: { action: "node:edit" },
-    options: {
-      quiet: true,
-      i: true,
-      itemId: "item-1",
-      nodeOp: "content",
-      content: "<p>updated</p>",
-    },
-  });
-  assert.equal(writeLocationCalls.length, 1);
-  assert.equal(writeLocationCalls[0], "<p>updated</p>");
-});
+test(
+  "node:edit saves page content through the content route",
+  opts,
+  async () => {
+    resetMocks();
+    await runSite({
+      command: "site",
+      arguments: { action: "node:edit" },
+      options: {
+        quiet: true,
+        i: true,
+        itemId: "item-1",
+        nodeOp: "content",
+        content: "<p>updated</p>",
+      },
+    });
+    // saveNode writes the page; the CLI no longer writes it itself
+    assert.equal(writeLocationCalls.length, 0);
+    assert.equal(cliBridgeCalls.length, 1);
+    assert.equal(cliBridgeCalls[0].route, "v1/content/item-1");
+    assert.equal(cliBridgeCalls[0].method, "patch");
+    const content = cliBridgeCalls[0].body.content;
+    assert.match(content, /^<page-break [^>]*item-id="item-1"/);
+    assert.ok(content.endsWith("</page-break><p>updated</p>"));
+  },
+);
 
 test("node:add posts a new item through the cliBridge", opts, async () => {
   resetMocks();
@@ -1023,6 +1083,47 @@ test("node:add posts a new item through the cliBridge", opts, async () => {
   assert.equal(call.body.node.location, "a-new-page");
   assert.equal(call.body.order, 3);
 });
+
+test(
+  "node:add applies --published, --hide-in-menu and --locked after the create",
+  opts,
+  async () => {
+    resetMocks();
+    cliBridgeResponse = {
+      res: {
+        statusCode: 200,
+        status: 200,
+        data: { status: 200, data: { id: "item-new" } },
+      },
+    };
+    await runSite({
+      command: "site",
+      arguments: { action: "node:add" },
+      options: {
+        quiet: true,
+        i: false,
+        y: true,
+        title: "Privacy",
+        slug: "privacy",
+        published: "true",
+        hideInMenu: "true",
+        locked: "true",
+      },
+    });
+    assert.deepEqual(
+      cliBridgeCalls.map((call) => [call.route, call.body.operation || null]),
+      [
+        ["v1/items", null],
+        ["v1/items/item-new", "setPublished"],
+        ["v1/items/item-new", "setHideInMenu"],
+        ["v1/items/item-new", "setLocked"],
+      ],
+    );
+    assert.equal(cliBridgeCalls[1].body.published, true);
+    assert.equal(cliBridgeCalls[2].body.hideInMenu, true);
+    assert.equal(cliBridgeCalls[3].body.locked, true);
+  },
+);
 
 // --- haxtheweb/issues#3125 / #3126 / #3127 ---
 
@@ -1047,18 +1148,46 @@ test(
       },
     });
     assert.equal(exitCode, 0);
-    assert.deepEqual(writeLocationCalls, ["<p>edited body</p>"]);
-    assert.equal(
-      updateNodeCalls.length,
-      1,
-      "one site.json update for all fields",
+    assert.equal(writeLocationCalls.length, 0);
+    assert.equal(updateNodeCalls.length, 0);
+    // content first (saveNode), then one item operation per field
+    assert.deepEqual(
+      cliBridgeCalls.map((call) => [call.route, call.body.operation || null]),
+      [
+        ["v1/content/item-1", null],
+        ["v1/items/item-1", "setTitle"],
+        ["v1/items/item-1", "setDescription"],
+        ["v1/items/item-1", "setHideInMenu"],
+        ["v1/items/item-1", "setParent"],
+      ],
     );
-    const saved = updateNodeCalls[0];
-    assert.equal(saved.id, "item-1");
-    assert.equal(saved.title, "Edited Title");
-    assert.equal(saved.description, "Edited description");
-    assert.equal(saved.order, 5);
-    assert.equal(saved.metadata.hideInMenu, false);
+    assert.ok(cliBridgeCalls[0].body.content.endsWith("<p>edited body</p>"));
+    assert.equal(cliBridgeCalls[1].body.title, "Edited Title");
+    assert.equal(cliBridgeCalls[2].body.description, "Edited description");
+    assert.equal(cliBridgeCalls[3].body.hideInMenu, false);
+    // --order alone keeps the current parent
+    assert.equal(cliBridgeCalls[4].body.parent, null);
+    assert.equal(cliBridgeCalls[4].body.order, 5);
+  },
+);
+
+test(
+  "node:edit fails when the backend refuses an operation",
+  opts,
+  async () => {
+    resetMocks();
+    cliBridgeResponse = {
+      res: {
+        statusCode: 403,
+        data: { status: 403, data: { message: "Outline operations off" } },
+      },
+    };
+    const exitCode = await runSite({
+      command: "site",
+      arguments: { action: "node:edit" },
+      options: { quiet: true, i: false, y: true, itemId: "item-1", order: "2" },
+    });
+    assert.equal(exitCode, 1);
   },
 );
 
@@ -1073,7 +1202,7 @@ test(
       options: { quiet: true, i: false, y: true, title: "Anything" },
     });
     assert.equal(exitCode, 1);
-    assert.equal(updateNodeCalls.length, 0);
+    assert.equal(cliBridgeCalls.length, 0);
   },
 );
 
@@ -1088,8 +1217,7 @@ test(
       options: { quiet: true, i: false, y: true, itemId: "item-1" },
     });
     assert.equal(exitCode, 1);
-    assert.equal(updateNodeCalls.length, 0);
-    assert.equal(writeLocationCalls.length, 0);
+    assert.equal(cliBridgeCalls.length, 0);
   },
 );
 
@@ -1101,7 +1229,7 @@ test("node:edit reports an unknown item id or slug", opts, async () => {
     options: { quiet: true, i: false, y: true, itemId: "nope", slug: "x" },
   });
   assert.equal(exitCode, 1);
-  assert.equal(updateNodeCalls.length, 0);
+  assert.equal(cliBridgeCalls.length, 0);
 });
 
 test(
@@ -1210,6 +1338,66 @@ test(
     assert.equal(call.route, "v1/items/item-2");
     assert.equal(call.method, "delete");
     assert.equal(call.body.node.id, "item-2");
+  },
+);
+
+test(
+  "node:delete says why the backend refused: a locked page, not a missing one",
+  opts,
+  async () => {
+    resetMocks();
+    cliBridgeResponse = {
+      res: {
+        statusCode: 423,
+        status: 423,
+        data: { status: 423, data: { message: "Page is locked" } },
+      },
+    };
+    const errors = [];
+    const realError = console.error;
+    console.error = (msg) => errors.push(String(msg));
+    try {
+      await runSite({
+        command: "site",
+        arguments: { action: "node:delete" },
+        options: { quiet: true, i: true, y: true, itemId: "item-2" },
+      });
+    } finally {
+      console.error = realError;
+    }
+    // runSite resets process.exitCode, so the refusal shows in the message
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /locked/i);
+    assert.doesNotMatch(errors[0], /not found/i);
+  },
+);
+
+test(
+  "node:delete still says not found when the backend answers 404",
+  opts,
+  async () => {
+    resetMocks();
+    cliBridgeResponse = {
+      res: {
+        statusCode: 404,
+        status: 404,
+        data: { status: 404, data: { message: "Not found" } },
+      },
+    };
+    const errors = [];
+    const realError = console.error;
+    console.error = (msg) => errors.push(String(msg));
+    try {
+      await runSite({
+        command: "site",
+        arguments: { action: "node:delete" },
+        options: { quiet: true, i: true, y: true, itemId: "item-2" },
+      });
+    } finally {
+      console.error = realError;
+    }
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /node:delete failed "item-2" not found/);
   },
 );
 
@@ -1535,6 +1723,198 @@ test(
 );
 
 test(
+  "site:items-import numbers siblings 0..n-1 and --keep-ids keeps free ids",
+  opts,
+  async () => {
+    resetMocks();
+    const importDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-"),
+    );
+    const importFile = path.join(importDir, "items.json");
+    fs.writeFileSync(
+      importFile,
+      JSON.stringify([
+        { id: "about", title: "About", parent: null, order: 7, content: "" },
+        // item-1 is already in the site, so it gets a new id
+        { id: "item-1", title: "Again", parent: null, order: 8, content: "" },
+      ]),
+    );
+    // an earlier test swaps save out, so set the one this test reads
+    fakeHaxsite.manifest.save = () => {
+      manifestSaves.push(fakeItems.map((item) => [item.id, item.order]));
+    };
+    try {
+      const exitCode = await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: {
+          quiet: true,
+          i: true,
+          itemsImport: importFile,
+          keepIds: true,
+        },
+      });
+      assert.equal(exitCode, 0);
+      assert.equal(addPageCalls[0].id, "about");
+      assert.equal(addPageCalls[1].id, null);
+      // the site's own 1-based orders are renumbered and saved once
+      assert.deepEqual(manifestSaves, [
+        [
+          ["item-1", 0],
+          ["item-2", 0],
+        ],
+      ]);
+    } finally {
+      fs.rmSync(importDir, { recursive: true, force: true });
+    }
+  },
+);
+
+// Security (kept-import-ids): the backend stores an id lower-cased with only
+// [a-z0-9_-], so these would all be written to a page that is already there
+test(
+  "site:items-import --keep-ids gives a new id when the stored form is taken",
+  opts,
+  async () => {
+    resetMocks();
+    const importDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-"),
+    );
+    const importFile = path.join(importDir, "items.json");
+    fs.writeFileSync(
+      importFile,
+      JSON.stringify([
+        // the site's item-1, spelled two other ways
+        { id: "ITEM-1", title: "Upper", parent: null, content: "" },
+        { id: "item.1", title: "Dotted", parent: null, content: "" },
+        // free, and kept in its stored form
+        { id: "About Us", title: "About", parent: null, content: "" },
+        // the same page as the one just kept
+        { id: "about-us", title: "About again", parent: null, content: "" },
+      ]),
+    );
+    try {
+      const exitCode = await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: {
+          quiet: true,
+          i: true,
+          itemsImport: importFile,
+          keepIds: true,
+        },
+      });
+      assert.equal(exitCode, 0);
+      assert.deepEqual(
+        addPageCalls.map((call) => call.id),
+        [null, null, "about-us", null],
+      );
+    } finally {
+      fs.rmSync(importDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "site:items-import keeps each item's description as plain text",
+  opts,
+  async () => {
+    resetMocks();
+    const importDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-"),
+    );
+    const importFile = path.join(importDir, "items.json");
+    fs.writeFileSync(
+      importFile,
+      JSON.stringify([
+        {
+          id: "about",
+          title: "About",
+          parent: null,
+          order: 2,
+          description: "What <b>this</b> site is.",
+        },
+      ]),
+    );
+    // this test's addPage puts the page in the outline, as the real one does
+    const realAddPage = fakeHaxsite.addPage;
+    fakeHaxsite.addPage = async (parent, title) => {
+      fakeItems.push({ id: "imported-desc", title, parent, order: 2 });
+      return { id: "imported-desc" };
+    };
+    fakeHaxsite.manifest.save = () => {
+      manifestSaves.push(fakeItems.map((item) => [item.id, item.order]));
+    };
+    try {
+      await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: { quiet: true, i: true, itemsImport: importFile },
+      });
+      const added = fakeItems.find((item) => item.id === "imported-desc");
+      assert.equal(added.description, "What this site is.");
+      assert.equal(manifestSaves.length, 1);
+    } finally {
+      fakeHaxsite.addPage = realAddPage;
+      const index = fakeItems.findIndex((item) => item.id === "imported-desc");
+      if (index !== -1) {
+        fakeItems.splice(index, 1);
+      }
+      fs.rmSync(importDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test("parentsFirst puts each parent before its children", () => {
+  const { parentsFirst } = siteModule;
+  const order = (items) => parentsFirst(items).map((item) => item.id);
+  assert.deepEqual(
+    order([
+      { id: "c", parent: "b" },
+      { id: "a", parent: null },
+      { id: "b", parent: "a" },
+      { id: "x", parent: "elsewhere" },
+    ]),
+    ["a", "b", "x", "c"],
+  );
+  // a loop can't be ordered; those items keep their place at the end
+  assert.deepEqual(
+    order([
+      { id: "p", parent: "q" },
+      { id: "q", parent: "p" },
+      { id: "r", parent: null },
+    ]),
+    ["r", "p", "q"],
+  );
+});
+
+test(
+  "site:items-import without --keep-ids gives every item a new id",
+  opts,
+  async () => {
+    resetMocks();
+    const importDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-"),
+    );
+    const importFile = path.join(importDir, "items.json");
+    fs.writeFileSync(
+      importFile,
+      JSON.stringify([{ id: "about", title: "About", parent: null }]),
+    );
+    try {
+      await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: { quiet: true, i: true, itemsImport: importFile },
+      });
+      assert.equal(addPageCalls[0].id, null);
+    } finally {
+      fs.rmSync(importDir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
   "site:files-upload uploads every file in a directory source",
   opts,
   async () => {
@@ -1591,5 +1971,59 @@ test(
     assert.ok(rsyncCall.cmd.includes("--dry-run"));
     assert.ok(rsyncCall.cmd.includes("--exclude=placeholder"));
     assert.ok(rsyncCall.cmd.endsWith(" placeholder"));
+  },
+);
+
+// --- site:login-link ---
+
+test(
+  "site:login-link without a terminal prints the link to stdout and never logs it",
+  opts,
+  async () => {
+    resetMocks();
+    // the paired haxcms-nodejs may not ship magicLinks yet; stand in for it
+    const loginLink = require("../../src/lib/login-link.js");
+    const originalLoad = loginLink.loadMagicLinkStore;
+    loginLink.loadMagicLinkStore = async () => ({
+      issueMagicLink: () => ({
+        token: "SECRET-TOKEN-VALUE",
+        user: "admin",
+        expiresAt: 1900000000,
+        ttlSeconds: 600,
+      }),
+    });
+    // log() is what appends to ~/.haxtheweb/create.log
+    const logged = [];
+    const originalLog = logging.log;
+    logging.log = (msg) => {
+      logged.push(String(msg));
+    };
+    const written = [];
+    const originalWrite = process.stdout.write;
+    process.stdout.write = (chunk) => {
+      written.push(String(chunk));
+      return true;
+    };
+    let exitCode;
+    try {
+      exitCode = await runSite({
+        command: "site",
+        arguments: { action: "site:login-link" },
+        options: { quiet: true, i: false, y: true, domain: "example.com" },
+      });
+    } finally {
+      process.stdout.write = originalWrite;
+      logging.log = originalLog;
+      loginLink.loadMagicLinkStore = originalLoad;
+    }
+    assert.equal(exitCode, 0);
+    assert.match(
+      written.join(""),
+      /https:\/\/example\.com\/system\/api\/v1\/session\/magic-link\?token=SECRET-TOKEN-VALUE/,
+    );
+    assert.ok(
+      !logged.join("\n").includes("SECRET-TOKEN-VALUE"),
+      "the sign-in token must not go through log()",
+    );
   },
 );

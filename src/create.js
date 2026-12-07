@@ -38,9 +38,21 @@ import {
   siteProcess,
   siteCommandDetected,
   siteThemeList,
+  isValidSiteTheme,
   siteSkeletonList,
   siteListOutput,
+  collectChoice,
 } from "./lib/programs/site.js";
+import {
+  loadAliases,
+  addAlias,
+  removeAlias,
+  userAliasFile,
+  PROJECT_ALIAS_FILE,
+  resolveAliasArgv,
+  describeAliases,
+  isAliasToken,
+} from "./lib/site-aliases.js";
 import {
   buildCliManifest,
   formatCliManifest,
@@ -49,6 +61,11 @@ import {
 } from "./lib/cli-manifest.js";
 import { skillsCommandDetected, skillsActions } from "./lib/programs/skills.js";
 import { pluginCommandDetected, pluginActions } from "./lib/programs/plugin.js";
+import {
+  platformCommandDetected,
+  platformActions,
+  platformStartNotice,
+} from "./lib/programs/platform.js";
 import {
   camelToDash,
   exec,
@@ -62,10 +79,12 @@ import {
   rejectLeadingDash,
   hasNameSpecialCharacters,
   validateDomain,
+  validateSiteUrl,
+  validateTemplateName,
 } from "./lib/utils.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 const systemStructureContext = haxcmsLib.systemStructureContext;
-// `hax audit [ddd|schema|i18n|ssr|all]`; the DDD audit itself lives in audit.js
+// `hax audit [ddd|schema|i18n|ssr|theme|fuzz|all]`; the DDD audit itself lives in audit.js
 const runAuditCommand = (commandRun, dddPath, schemaRoot) =>
   runAuditCommandWith(commandRun, dddPath, schemaRoot, {
     auditDDD: auditCommandDetected,
@@ -84,6 +103,10 @@ writeConfigFile("hax-cli-last-run", new Date().toISOString());
 
 import { program } from "commander";
 
+// where `hax` was started, before --root (or an @alias) changes folder;
+// alias files are looked up and written relative to this
+const INVOCATION_CWD = process.cwd();
+
 import packageJson from "../package.json" with { type: "json" };
 
 let sysGit = true;
@@ -101,6 +124,7 @@ function cliManifest() {
     i18n: "cliArgAuditI18n",
     ssr: "cliArgAuditSsr",
     theme: "cliArgAuditTheme",
+    fuzz: "cliArgAuditFuzz",
     all: "cliArgAuditAll",
   };
   return buildCliManifest(
@@ -110,6 +134,7 @@ function cliManifest() {
       wc: webcomponentActions(),
       skills: skillsActions(),
       plugin: pluginActions(),
+      platform: platformActions,
       audit: Object.keys(auditTypes).map((type) => ({
         value: type,
         label: t(auditTypes[type]),
@@ -117,6 +142,41 @@ function cliManifest() {
     },
     packageJson.version,
   );
+}
+
+// haxtheweb/issues#3229: `hax alias add|remove <name>`. Aliases are only
+// ever written on request and always point at an explicit folder.
+function runAliasChange(commandRun) {
+  const options = commandRun.options;
+  const project = !!options.project;
+  const file = project
+    ? path.join(INVOCATION_CWD, PROJECT_ALIAS_FILE)
+    : userAliasFile();
+  if (commandRun.arguments.action === "remove") {
+    return removeAlias({ file: file, name: commandRun.arguments.name });
+  }
+  let root = null;
+  if (options.root) {
+    root = path.resolve(INVOCATION_CWD, options.root);
+  } else if (!options.rsync) {
+    // no target given: only the site you're standing in, never a guess
+    if (!fs.existsSync(path.join(INVOCATION_CWD, "site.json"))) {
+      throw new Error(t("aliasAddNeedsTarget"));
+    }
+    root = INVOCATION_CWD;
+  }
+  if (options.rsync) {
+    rejectShellMetacharacters(options.rsync, "rsync");
+    rejectLeadingDash(options.rsync, "rsync");
+  }
+  return addAlias({
+    file: file,
+    name: commandRun.arguments.name,
+    root: root,
+    rsync: options.rsync,
+    project: project,
+    overwrite: !!options.y,
+  });
 }
 
 async function main() {
@@ -161,16 +221,19 @@ async function main() {
     .option("--import-site <char>", t("cliOptImportSite"))
     .option(
       "--import-structure <char>",
-      `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rxlsxToSite`,
+      `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rodtToSite\n\rpdfToSite\n\rpptxToSite\n\rodpToSite\n\rxlsxToSite\n\rodsToSite\n\rmdToSite`,
     )
     .option("--node-op <char>", t("cliOptNodeOp"))
     .option("--item-id <char>", t("cliOptItemId"))
     .option("--domain <char>", t("cliOptDomain"))
+    .option("--cdn <char>", t("cliOptCdn"))
+    .option("--out-dir <char>", t("cliOptOutDir"))
     .option("--title-scrape <char>", t("cliOptTitleScrape"))
     .option("--content-scrape <char>", t("cliOptContentScrape"))
     .option("--content-format <char>", t("cliOptContentFormat"))
     .option("--description <char>", t("cliOptDescription"))
     .option("--items-import <char>", t("cliOptItemsImport"))
+    .option("--keep-ids", t("cliOptKeepIds"))
     .option("--custom-theme-name <char>", t("cliOptCustomThemeName"))
     .option(
       "--custom-theme-template <char>",
@@ -178,6 +241,7 @@ async function main() {
     )
     .option("--skeleton-file <char>", t("cliOptSkeletonFile"))
     .option("--skeleton-machine-name <char>", t("cliOptSkeletonMachineName"))
+    .option("--choice <id=value>", t("cliOptChoice"), collectChoice, {})
     .option("--search <char>", t("cliOptSearchSiteSearch"))
     .option("--search-field <char>", t("cliOptSearchField"))
     .option("--search-case-sensitive", t("cliOptSearchCaseSensitive"))
@@ -205,9 +269,13 @@ async function main() {
     .option("--replace <char>", t("cliOptReplace"))
     .option("--confirm", t("cliOptConfirm"))
     .option("--destroy-confirm", t("cliOptDestroyConfirm"))
+    .option("--ttl <char>", t("cliOptTtl"))
+    .option("--user <char>", t("cliOptUser"))
     // haxtheweb/issues#3228
     .option("--only <char>", t("cliOptOnly"))
     .option("--count <char>", t("cliOptCount"))
+    .option("--rsync <char>", t("cliOptRsync"))
+    .option("--project", t("cliOptProject"))
 
     .version(packageJson.version)
     .helpCommand(true);
@@ -287,20 +355,24 @@ async function main() {
     .option("--import-site <char>", t("cliOptImportSite"))
     .option(
       "--import-structure <char>",
-      `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rxlsxToSite`,
+      `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rodtToSite\n\rpdfToSite\n\rpptxToSite\n\rodpToSite\n\rxlsxToSite\n\rodsToSite\n\rmdToSite`,
     )
     .option("--name <char>", t("cliOptSiteName"))
     .option("--domain <char>", t("cliOptDomain"))
+    .option("--cdn <char>", t("cliOptCdn"))
+    .option("--out-dir <char>", t("cliOptOutDir"))
     .option("--node-op <char>", t("cliOptNodeOp"))
     .option("--title-scrape <char>", t("cliOptTitleScrape"))
     .option("--content-scrape <char>", t("cliOptContentScrape"))
     .option("--content-format <char>", t("cliOptContentFormat"))
     .option("--description <char>", t("cliOptDescription"))
     .option("--items-import <char>", t("cliOptItemsImport"))
+    .option("--keep-ids", t("cliOptKeepIds"))
     .option("--custom-theme-name <char>", t("cliOptCustomThemeName"))
     .option("--custom-theme-template <char>", t("cliOptCustomThemeTemplate"))
     .option("--skeleton-file <char>", t("cliOptSkeletonFile"))
     .option("--skeleton-machine-name <char>", t("cliOptSkeletonMachineName"))
+    .option("--choice <id=value>", t("cliOptChoice"), collectChoice, {})
     .option("--search <char>", t("cliOptSearch"))
     .option("--search-field <char>", t("cliOptSearchField"))
     .option("--search-case-sensitive", t("cliOptSearchCaseSensitive"))
@@ -321,18 +393,41 @@ async function main() {
     .option("--replace <char>", t("cliOptReplace"))
     .option("--confirm", t("cliOptConfirm"))
     .option("--destroy-confirm", t("cliOptDestroyConfirm"))
+    .option("--ttl <char>", t("cliOptTtl"))
+    .option("--user <char>", t("cliOptUser"))
     .option("--only <char>", t("cliOptOnly"))
     .option("--count <char>", t("cliOptCount"))
+    .option("--rsync <char>", t("cliOptRsync"))
+    .option("--project", t("cliOptProject"))
     .version(packageJson.version);
+  // haxtheweb/issues#3440: files/ is managed through these actions, which
+  // keep files.json and the upload checks; copying files in by hand skips both
+  siteProg.addHelpText(
+    "after",
+    [
+      "",
+      t("cliSiteFilesExamples"),
+      "  hax site site:list-files --format json --y --no-i",
+      "  hax site site:files-upload --source ./menu.pdf --y --no-i",
+      "  hax site site:files-upload --source ./photos --y --no-i",
+      "  hax site site:files-upload --source ./menu.pdf --target-path menus --y --no-i",
+      "  hax site site:files-delete --file-uuid <uuid> --y --no-i",
+    ].join("\n"),
+  );
   let siteNodeOps = siteNodeOperations();
   for (let i in siteNodeOps) {
-    program.option(
-      `--${camelToDash(siteNodeOps[i].value)} <char>`,
-      `${siteNodeOps[i].label}`,
-    );
+    // --content help spells out how the value is read (URL, file or HTML)
+    // --title also names a new site (hax site <name> --title "My Site")
+    const optionHelp =
+      siteNodeOps[i].value === "content"
+        ? t("cliOptContent")
+        : siteNodeOps[i].value === "title"
+          ? t("cliOptTitle")
+          : `${siteNodeOps[i].label}`;
+    program.option(`--${camelToDash(siteNodeOps[i].value)} <char>`, optionHelp);
     siteProg.option(
       `--${camelToDash(siteNodeOps[i].value)} <char>`,
-      `${siteNodeOps[i].label}`,
+      optionHelp,
     );
   }
 
@@ -361,6 +456,10 @@ async function main() {
       if (cmdOptions && cmdOptions.search) {
         commandRun.options.search = cmdOptions.search;
       }
+      // `hax wc rename --dry-run`: plan the rename without writing anything
+      if (cmdOptions && cmdOptions.dryRun) {
+        commandRun.options.dryRun = true;
+      }
     })
     .option("--path <char>", t("cliOptWcPath"))
     .option("--org <char>", t("cliOptOrg"))
@@ -375,6 +474,7 @@ async function main() {
     .option("--root <char>", t("cliOptRoot"))
     .option("--force", t("cliOptForce"))
     .option("--search <char>", t("cliOptWcSearch"))
+    .option("--dry-run", t("cliOptWcDryRun"))
     .version(packageJson.version);
 
   // audit program
@@ -399,6 +499,9 @@ async function main() {
         "\n\r" +
         "theme - " +
         t("cliArgAuditTheme") +
+        "\n\r" +
+        "fuzz - " +
+        t("cliArgAuditFuzz") +
         "\n\r" +
         "all - " +
         t("cliArgAuditAll"),
@@ -532,6 +635,52 @@ async function main() {
     .option("--format <char>", t("cliOptFormat"))
     .option("--quiet", t("cliOptQuiet"))
     .version(packageJson.version);
+  // haxtheweb/issues#1768: update awareness for a HAXcms install
+  let strPlatformActions = "";
+  platformActions.forEach((action) => {
+    strPlatformActions += `${action.value} - ${action.label}` + "\n\r";
+  });
+  program
+    .command("platform")
+    .description(t("cliCmdPlatform"))
+    .argument(
+      "[action]",
+      t("cliArgPlatformAction") + "\n\r" + strPlatformActions,
+    )
+    .action((action, cmdOptions = {}) => {
+      commandRun = {
+        command: "platform",
+        arguments: { action: action || "status" },
+        options: {},
+      };
+      // these only exist on the platform subcommand
+      if (cmdOptions.path) {
+        commandRun.options.path = cmdOptions.path;
+      }
+      if (cmdOptions.format) {
+        commandRun.options.format = cmdOptions.format;
+      }
+      for (const key of [
+        "to",
+        "dryRun",
+        "overwriteModified",
+        "allowDowngrade",
+        "y",
+      ]) {
+        if (cmdOptions[key]) {
+          commandRun.options[key] = cmdOptions[key];
+        }
+      }
+    })
+    .option("--path <char>", t("cliOptPlatformPath"))
+    .option("--format <char>", t("cliOptFormat"))
+    .option("--to <char>", t("cliOptPlatformTo"))
+    .option("--dry-run", t("cliOptPlatformDryRun"))
+    .option("--overwrite-modified", t("cliOptPlatformOverwriteModified"))
+    .option("--allow-downgrade", t("cliOptPlatformAllowDowngrade"))
+    .option("--y", t("cliOptYes"))
+    .version(packageJson.version);
+
   // haxtheweb/issues#3228: machine-readable command manifest + shell completion
   program
     .command("list")
@@ -541,6 +690,22 @@ async function main() {
       commandRun = {
         command: "list",
         arguments: {},
+        options: {},
+      };
+    });
+  // haxtheweb/issues#3229: named sites, `hax @name site:stats`
+  program
+    .command("alias")
+    .description(t("cliCmdAlias"))
+    .argument("[action]", t("cliArgAliasAction"))
+    .argument("[name]", t("cliArgAliasName"))
+    .option("--format <char>", t("cliOptFormat"))
+    .option("--rsync <char>", t("cliOptRsync"))
+    .option("--project", t("cliOptProject"))
+    .action((action, name) => {
+      commandRun = {
+        command: "alias",
+        arguments: { action: action || "list", name: name },
         options: {},
       };
     });
@@ -560,6 +725,20 @@ async function main() {
     });
 
   // process program arguments
+  // haxtheweb/issues#3229: `@name` arguments become --root / rsync targets
+  // before commander sees them, so every command works with an alias
+  if (
+    process.argv.slice(2).some((arg) => isAliasToken(arg) || /=@/.test(arg))
+  ) {
+    try {
+      const loaded = loadAliases();
+      loaded.problems.forEach((problem) => console.warn(color.yellow(problem)));
+      process.argv = resolveAliasArgv(process.argv, loaded.aliases).argv;
+    } catch (e) {
+      console.error(color.red(e.message));
+      process.exit(1);
+    }
+  }
   program.parse();
   commandRun.options = { ...commandRun.options, ...program.opts() };
   // --format json|yaml: keep stdout for the data payload only so scripts and
@@ -588,7 +767,7 @@ async function main() {
       );
     }
   }
-  // Security (M-2): validate the CLI-provided --npm-client early, before the
+  // Security (npm-client-allowlist): validate the CLI-provided --npm-client early, before the
   // packageData loop below can overwrite it. The loop unconditionally resets
   // npmClient from the local package.json (or 'npm'), so a malicious CLI
   // value would be clobbered before the post-loop check — validate it here
@@ -602,7 +781,7 @@ async function main() {
       program.error(color.red(e.message));
     }
   }
-  // Security (M-1/L-5): validate --root before chdir so a missing/invalid
+  // Security (validated-cli-options): validate --root before chdir so a missing/invalid
   // root fails with a clear message instead of a process.chdir exception.
   // --root is not shell-interpolated, but the metacharacter check is kept
   // as defense-in-depth.
@@ -724,7 +903,7 @@ async function main() {
           commandRun.options.template = "monorepo";
           // assumed if monorepo
           if (commandRun.command === "audit") {
-            runAuditCommand(commandRun, null, process.cwd());
+            await runAuditCommand(commandRun, null, process.cwd());
           } else {
             commandRun.command = "webcomponent";
             commandRun.options.path = path.join(
@@ -748,9 +927,9 @@ async function main() {
   if (commandRun.options.debug) {
     log(packageData, "debug");
   }
-  // Security (M-2): validate --npm-client against a strict allowlist before it
-  // can be interpolated into any exec() shell string downstream. This runs
-  // after the packageData merge so a monorepo's npmClient is also covered.
+  // Security (npm-client-allowlist): validate --npm-client against a strict allowlist before it
+  // is run as a program anywhere downstream. This runs after the
+  // packageData merge so a monorepo's npmClient is also covered.
   if (commandRun.options.npmClient) {
     try {
       commandRun.options.npmClient = validateNpmClient(
@@ -760,25 +939,42 @@ async function main() {
       program.error(color.red(e.message));
     }
   }
-  // Security (M-1): reject shell metacharacters in options that are
-  // interpolated into exec() shell strings across site.js/webcomponent.js/
-  // party.js (publish targets, git remote, rsync source/dest, excludes).
-  // --domain additionally gets a strict hostname charset. --path must be an
-  // existing directory (--root was validated earlier, before chdir). Validates
-  // at the boundary so the existing exec(...${opt}...) call sites are no longer
-  // exploitable, without a full exec()->spawn() migration.
+  // Security (validated-cli-options): reject shell metacharacters in options that
+  // are passed to programs across site.js/webcomponent.js/party.js (publish
+  // targets, git remote, rsync source/dest, excludes). --domain additionally
+  // gets a strict hostname charset. --path must be an existing directory
+  // (--root was validated earlier, before chdir). Commands run with argument
+  // arrays; this boundary check refuses a bad value before any of them.
   try {
     if (commandRun.options.domain) {
-      commandRun.options.domain = validateDomain(commandRun.options.domain);
+      // site:build-static also takes the full published address (the Pages
+      // deploy workflow passes configure-pages' base_url); it never reaches
+      // a shell string, so it gets the URL-aware validator
+      commandRun.options.domain =
+        commandRun.command === "site" &&
+        commandRun.arguments &&
+        commandRun.arguments.action === "site:build-static"
+          ? validateSiteUrl(commandRun.options.domain)
+          : validateDomain(commandRun.options.domain);
     }
     rejectShellMetacharacters(commandRun.options.author, "author");
     rejectShellMetacharacters(commandRun.options.gitRepo, "git-repo");
     rejectShellMetacharacters(commandRun.options.source, "source");
     rejectShellMetacharacters(commandRun.options.destination, "destination");
-    // Security (R2-M-1): a value starting with "-" would be parsed by rsync
+    // Security (no-leading-dash): a value starting with "-" would be parsed by rsync
     // as an option (e.g. -e <cmd> runs a program).
     rejectLeadingDash(commandRun.options.source, "source");
     rejectLeadingDash(commandRun.options.destination, "destination");
+    // Security (template-allowlist): --template selects a directory under templates/webcomponent,
+    // so it must be one of the shipped names (never a path). The monorepo
+    // detection above sets "monorepo" itself, which is on the list.
+    if (commandRun.options.template && commandRun.command !== "site") {
+      validateTemplateName(
+        commandRun.options.template,
+        path.join(__dirname, "templates"),
+        "webcomponent",
+      );
+    }
     if (commandRun.options.exclude) {
       String(commandRun.options.exclude)
         .split(",")
@@ -807,6 +1003,87 @@ async function main() {
     program.error(color.red(e.message));
   }
   // haxtheweb/issues#3228: these describe or survey the CLI and work anywhere
+  if (
+    commandRun.command === "alias" &&
+    (commandRun.arguments.action === "add" ||
+      commandRun.arguments.action === "remove")
+  ) {
+    try {
+      const result = runAliasChange(commandRun);
+      if (isStructuredFormat(commandRun.options.format)) {
+        writeData(
+          commandRun.options.format === "yaml"
+            ? dump(result)
+            : JSON.stringify(result, null, 2),
+        );
+      } else if (!commandRun.options.quiet) {
+        writeData(
+          commandRun.arguments.action === "add"
+            ? t(result.replaced ? "aliasReplaced" : "aliasAdded", {
+                alias: result.name,
+                root: result.alias.root || result.alias.rsync,
+                file: result.file,
+              })
+            : t("aliasRemoved", { alias: result.name, file: result.file }),
+        );
+      }
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
+    process.exit(0);
+  }
+  if (commandRun.command === "alias") {
+    const loaded = loadAliases(INVOCATION_CWD);
+    let rows = describeAliases(loaded);
+    if (commandRun.arguments.action === "show") {
+      const name = String(commandRun.arguments.name || "").replace(/^@/, "");
+      rows = rows.filter((row) => row.name === `@${name}`);
+      if (rows.length === 0) {
+        program.error(
+          color.red(
+            t("aliasUnknown", {
+              alias: `@${name}`,
+              known:
+                describeAliases(loaded)
+                  .map((row) => row.name)
+                  .join(", ") || t("aliasNoneDefined"),
+            }),
+          ),
+        );
+      }
+    } else if (commandRun.arguments.action !== "list") {
+      program.error(
+        color.red(
+          t("aliasUnknownAction", { action: commandRun.arguments.action }),
+        ),
+      );
+    }
+    if (isStructuredFormat(commandRun.options.format)) {
+      const data = {
+        aliases: rows,
+        files: loaded.files,
+        problems: loaded.problems,
+      };
+      writeData(
+        commandRun.options.format === "yaml"
+          ? dump(data)
+          : JSON.stringify(data, null, 2),
+      );
+    } else if (rows.length === 0) {
+      writeData(t("aliasNoneFound", { files: loaded.files.join(", ") || "-" }));
+    } else {
+      writeData(
+        rows
+          .map(
+            (row) =>
+              `${row.name}\t${row.root || "-"}${row.root && !row.rootExists ? " (" + t("aliasMissingRoot") + ")" : ""}\t${row.rsync || "-"}\t${row.file}`,
+          )
+          .join("\n"),
+      );
+      loaded.problems.forEach((problem) => console.warn(color.yellow(problem)));
+    }
+    process.exit(0);
+  }
   if (commandRun.command === "list" || commandRun.command === "completion") {
     const manifest = cliManifest();
     if (commandRun.command === "completion") {
@@ -841,6 +1118,11 @@ async function main() {
     siteListOutput(commandRun, process.cwd());
     process.exit(0);
   }
+  // a HAXcms install here (or the one `hax serve` uses) that is behind or
+  // missing a security fix gets a notice on start; GitHub is asked weekly
+  if (commandRun.command === "start" && !commandRun.options.quiet) {
+    await platformStartNotice(process.cwd(), timeSince.days > 7);
+  }
   // test for updating to latest or just run the command
   if (commandRun.command === "webcomponent" && commandRun.options.search) {
     await elementsSearchCommand(commandRun);
@@ -854,9 +1136,9 @@ async function main() {
     if (inSite && fs.existsSync(`${process.cwd()}/custom`)) {
       customPath = path.join(process.cwd(), "custom");
     }
-    runAuditCommand(commandRun, customPath, process.cwd());
+    await runAuditCommand(commandRun, customPath, process.cwd());
   } else if (commandRun.command === "party") {
-    // Security (R2-L-2): keep an explicit (validated) --author; only fall back
+    // Security (validated-github-targets): keep an explicit (validated) --author; only fall back
     // to git user.name. party.js validates the final value as a GitHub user.
     if (!commandRun.options.author) {
       commandRun.options.author = author;
@@ -870,6 +1152,9 @@ async function main() {
     } catch (e) {
       program.error(color.red(e.message));
     }
+  } else if (commandRun.command === "platform") {
+    await platformCommandDetected(commandRun);
+    process.exit(process.exitCode || 0);
   }
   // CLI works within context of the site if one is detected, otherwise we can do other things
   else if (await systemStructureContext()) {
@@ -1020,10 +1305,15 @@ async function main() {
       if (["site", "webcomponent"].includes(project.type)) {
         // global spot for core themes list
         let coreThemes = await siteThemeList(true);
-        const cleanOneTheme = coreThemes.find(
-          (themeOption) => themeOption.value === "clean-one",
+        // haxtheweb/issues#3292: same default theme the API's createSite uses
+        const backendDefaultTheme =
+          haxcmsLib.HAXCMS && haxcmsLib.HAXCMS.HAXCMS_DEFAULT_THEME
+            ? haxcmsLib.HAXCMS.HAXCMS_DEFAULT_THEME
+            : "clean-two";
+        const backendTheme = coreThemes.find(
+          (themeOption) => themeOption.value === backendDefaultTheme,
         );
-        const defaultCoreTheme = cleanOneTheme ? cleanOneTheme : coreThemes[0];
+        const defaultCoreTheme = backendTheme ? backendTheme : coreThemes[0];
         let availableSkeletons = await siteSkeletonList(true);
 
         project = await p.group(
@@ -1194,7 +1484,7 @@ async function main() {
                   program.error(color.red(t("cliNameNoSpaces")));
                   process.exit(1);
                 }
-                // Security (R2-H-2): the non-interactive path must enforce the
+                // Security (strict-names): the non-interactive path must enforce the
                 // same special-character rule as the prompt above; the name
                 // reaches file paths and child process calls.
                 if (hasNameSpecialCharacters(value)) {
@@ -1380,7 +1670,7 @@ async function main() {
                   label: t("cliUseSkeletonFile"),
                 });
                 const selectedSkeleton = await p.select({
-                  message: t("cliTemplatePrompt"),
+                  message: t("cliKitPrompt"),
                   required: true,
                   options: skeletonOptions,
                   initialValue: skeletonOptions[0].value,
@@ -1425,8 +1715,12 @@ async function main() {
                 results.siteCreationMode !== "template" &&
                 !commandRun.options.theme
               ) {
-                // support having no theme but autoselecting
-                if (commandRun.options.auto && commandRun.options.skip) {
+                // support having no theme but autoselecting; --no-i never
+                // prompts, so it gets the same default as the API's createSite
+                if (
+                  commandRun.options.auto &&
+                  (commandRun.options.skip || commandRun.options.i === false)
+                ) {
                   commandRun.options.theme = defaultCoreTheme.value;
                 } else {
                   return p.select({
@@ -1441,10 +1735,13 @@ async function main() {
                 results.siteCreationMode !== "template" &&
                 commandRun.options.theme
               ) {
+                // the prompt lists common themes, but an explicitly named
+                // installed theme (hidden ones like training-theme too) is valid
                 if (
                   coreThemes.filter(
                     (item) => item.value === commandRun.options.theme,
-                  ).length === 0
+                  ).length === 0 &&
+                  !(await isValidSiteTheme(commandRun.options.theme))
                 ) {
                   program.error(color.red(t("cliThemeInvalid")));
                   process.exit(1);
@@ -1474,7 +1771,7 @@ async function main() {
                     if (value.indexOf(" ") !== -1) {
                       return t("cliThemeNameNoSpaces");
                     }
-                    // Security (R2-M-2): theme name becomes a file path and a
+                    // Security (strict-names): theme name becomes a file path and a
                     // JS import / class name; no /, ., quotes, etc.
                     if (hasNameSpecialCharacters(value)) {
                       return t("cliNameNoSpecialChars");
@@ -1500,7 +1797,7 @@ async function main() {
                 if (value.indexOf(" ") !== -1) {
                   program.error(color.red(t("cliThemeNameNoSpaces")));
                 }
-                // Security (R2-M-2): same rule as the prompt above
+                // Security (strict-names): same rule as the prompt above
                 if (hasNameSpecialCharacters(value)) {
                   program.error(color.red(t("cliNameNoSpecialChars")));
                 }

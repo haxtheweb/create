@@ -75,6 +75,15 @@ test(
     });
     assert.equal(res.status, 0, `stderr: ${res.stderr}`);
     assert.match(res.stdout, /Usage:/i);
+    // haxtheweb/issues#3440: the files/ actions are listed, with an example
+    assert.match(res.stdout, /site:files-upload - /);
+    assert.match(res.stdout, /site:files-delete - /);
+    assert.match(
+      res.stdout,
+      /hax site site:files-upload --source \.\/menu\.pdf --y --no-i/,
+    );
+    assert.match(res.stdout, /--source <char>\s+file or folder to add/);
+    assert.match(res.stdout, /--target-path menus --y --no-i/);
   },
 );
 
@@ -831,6 +840,157 @@ test(
   },
 );
 
+function saveNodeScansFiles() {
+  try {
+    const saveNode = require.resolve(
+      "@haxtheweb/haxcms-nodejs/dist/siteRoutes/v1/routes/saveNode.js",
+    );
+    return fs.readFileSync(saveNode, "utf8").includes("rebuildPageFilesUuids");
+  } catch {
+    return false;
+  }
+}
+
+// haxtheweb/issues#3292: CLI edits run the same haxcms-nodejs operations as
+// the API, so site.json comes out the way the API would leave it.
+test(
+  "CLI site creation and edits match the API's backend operations",
+  { skip: skipReason, timeout: 180000 },
+  () => {
+    const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-parity-"));
+    const siteName = "parity-site";
+    const siteDir = path.join(parentDir, siteName);
+    const run = (args, cwd) => {
+      const res = spawnSync(process.execPath, [CLI, ...args], {
+        encoding: "utf8",
+        env: ISOLATED_ENV,
+        cwd: cwd,
+        timeout: 30000,
+      });
+      assert.notEqual(res.signal, "SIGTERM", `hung: hax ${args.join(" ")}`);
+      assert.equal(
+        res.status,
+        0,
+        `hax ${args.join(" ")}\nstderr: ${res.stderr}\nstdout: ${res.stdout}`,
+      );
+      return res;
+    };
+    const edit = (...args) =>
+      run(["site", "node:edit", ...args, "--y", "--no-i", "--quiet"], siteDir);
+    const readSite = () =>
+      JSON.parse(fs.readFileSync(path.join(siteDir, "site.json"), "utf8"));
+    const byId = (id) => readSite().items.find((item) => item.id === id);
+    try {
+      run(
+        [
+          "site",
+          "--name",
+          siteName,
+          "--path",
+          parentDir,
+          "--y",
+          "--no-i",
+          "--no-extras",
+        ],
+        parentDir,
+      );
+      // new site: createSite's defaults (clean-two, one starting page, no
+      // build). haxcms-nodejs main starts a site from the default-starter
+      // skeleton ("Home"); earlier releases add a "Welcome" page.
+      let manifest = readSite();
+      assert.equal(manifest.metadata.theme.element, "clean-two");
+      assert.equal(manifest.metadata.build, undefined, "no build block");
+      assert.notEqual(manifest.description, "own course");
+      assert.equal(manifest.items.length, 1, "one starting page");
+      assert.ok(
+        ["Home", "Welcome"].includes(manifest.items[0].title),
+        `starting page is Home or Welcome, got ${manifest.items[0].title}`,
+      );
+      for (const title of ["Alpha", "Beta", "Gamma"]) {
+        run(
+          ["site", "node:add", `--title=${title}`, "--y", "--no-i", "--quiet"],
+          siteDir,
+        );
+      }
+      manifest = readSite();
+      const idOf = (title) =>
+        manifest.items.find((item) => item.title === title).id;
+      const alpha = idOf("Alpha");
+      const beta = idOf("Beta");
+      const gamma = idOf("Gamma");
+
+      // content edit: saveNode fills description, readtime and media lists
+      edit(
+        `--item-id=${alpha}`,
+        "--content=<p>Fresh words for the alpha page</p>",
+      );
+      const edited = byId(alpha);
+      assert.equal(edited.description, "Fresh words for the alpha page");
+      assert.equal(edited.metadata.readtime, 1);
+      assert.deepEqual(edited.metadata.images, []);
+      assert.deepEqual(edited.metadata.videos, []);
+      // metadata.files comes from saveNode's file scan (haxcms-nodejs main;
+      // older releases have no scan, so only check it where saveNode runs one)
+      if (saveNodeScansFiles()) {
+        assert.ok(Array.isArray(edited.metadata.files), "files filled");
+      }
+      assert.equal(edited.metadata.published, true);
+      assert.equal(edited.metadata.hideInMenu, false);
+      assert.equal(edited.metadata.locked, false);
+      assert.equal(edited.metadata.overridePathauto, false);
+
+      // reserved slug: x collides with the /x/api route
+      edit(`--item-id=${beta}`, "--slug=x");
+      assert.equal(byId(beta).slug, "x-x");
+
+      // parent change: indent, slug from the new path, appended order
+      edit(`--item-id=${gamma}`, `--parent=${alpha}`);
+      edit(`--item-id=${beta}`, `--parent=${alpha}`);
+      const movedGamma = byId(gamma);
+      assert.equal(movedGamma.parent, alpha);
+      assert.equal(movedGamma.indent, 1);
+      assert.equal(movedGamma.order, 0);
+      assert.equal(movedGamma.slug, "alpha/gamma");
+      const movedBeta = byId(beta);
+      assert.equal(movedBeta.order, 1, "after the existing child");
+      assert.equal(movedBeta.slug, "x-x", "a set slug is kept");
+      // --parent=null moves to the top level, after the last top page
+      edit(`--item-id=${gamma}`, "--parent=null");
+      const topGamma = byId(gamma);
+      assert.equal(topGamma.parent, null);
+      assert.equal(topGamma.indent, 0);
+      assert.equal(topGamma.order, byId(alpha).order + 1);
+      // the API's setParent appends even when the parent does not change:
+      // --parent=null on a top-level page moves it after its siblings
+      edit(`--item-id=${alpha}`, "--parent=null");
+      // re-read gamma: haxcms-nodejs main renumbers siblings 0..n-1, so
+      // alpha leaving its slot moves gamma up one
+      assert.equal(byId(alpha).order, byId(gamma).order + 1);
+      // same for the current parent id
+      edit(`--item-id=${gamma}`, `--parent=${alpha}`);
+      edit(`--item-id=${beta}`, `--parent=${alpha}`);
+      assert.equal(byId(beta).order, byId(gamma).order + 1);
+
+      // site theme: the appearance operation, no CLI-only variables
+      run(
+        ["site", "site:theme", "--theme=clean-one", "--y", "--no-i"],
+        siteDir,
+      );
+      const theme = readSite().metadata.theme;
+      assert.equal(theme.element, "clean-one");
+      for (const key of ["icon", "hexCode", "cssVariable"]) {
+        assert.equal(
+          theme.variables ? theme.variables[key] : undefined,
+          undefined,
+          `theme.variables.${key} is not written`,
+        );
+      }
+    } finally {
+      fs.rmSync(parentDir, { recursive: true, force: true });
+    }
+  },
+);
+
 // haxtheweb/issues#3119: `hax wc --search` finds existing elements (offline:
 // HAX_ELEMENTS_CATALOG points at a fixture so CI needs no network)
 test("CLI wc --search returns matching elements as JSON", smokeOpts, () => {
@@ -1116,7 +1276,7 @@ test("CLI list --format json describes every command", smokeOpts, () => {
   const audit = manifest.commands.find((c) => c.name === "audit");
   assert.deepEqual(
     audit.actions.map((a) => a.value),
-    ["ddd", "schema", "i18n", "ssr", "theme", "all"],
+    ["ddd", "schema", "i18n", "ssr", "theme", "fuzz", "all"],
   );
 });
 
@@ -1247,6 +1407,101 @@ test(
       );
     } finally {
       fs.rmSync(parentDir, { recursive: true, force: true });
+    }
+  },
+);
+
+// haxtheweb/issues#3229: `hax @name` runs against a named site from anywhere
+test(
+  "CLI resolves a project alias for site commands and alias list",
+  { ...smokeOpts, timeout: 240000 },
+  () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "hax-alias-smoke-"));
+    const flags = ["--y", "--no-i"];
+    try {
+      const created = runCli(
+        [
+          "site",
+          "--name",
+          "aliased",
+          "--path",
+          work,
+          "--theme",
+          "clean-one",
+          ...flags,
+          "--no-extras",
+        ],
+        work,
+      );
+      assert.equal(created.status, 0, `stderr: ${created.stderr}`);
+      const project = path.join(work, "project");
+      fs.mkdirSync(project);
+      fs.writeFileSync(
+        path.join(project, "hax.aliases.yml"),
+        "course:\n  root: ../aliased\n",
+      );
+
+      const listed = runCli(["alias", "list", "--format", "json"], project);
+      assert.equal(listed.status, 0, `stderr: ${listed.stderr}`);
+      const rows = JSON.parse(listed.stdout).aliases;
+      assert.deepEqual(
+        rows.map((r) => [r.name, r.rootExists]),
+        [["@course", true]],
+      );
+
+      const items = runCli(
+        ["@course", "site:items", "--format", "json", ...flags],
+        project,
+      );
+      assert.equal(items.status, 0, `stderr: ${items.stderr}`);
+      assert.equal(JSON.parse(items.stdout).length, 1);
+
+      const unknown = runCli(["@missing", "site:items", ...flags], project);
+      assert.equal(unknown.status, 1);
+      assert.match(unknown.stderr, /@missing/);
+
+      // hax alias add / remove write only where asked, and only explicit targets
+      const added = runCli(
+        [
+          "alias",
+          "add",
+          "second",
+          "--root",
+          "../aliased",
+          "--project",
+          "--format",
+          "json",
+        ],
+        project,
+      );
+      assert.equal(added.status, 0, `stderr: ${added.stderr}`);
+      assert.equal(JSON.parse(added.stdout).name, "@second");
+      const dup = runCli(
+        ["alias", "add", "second", "--root", "../aliased", "--project"],
+        project,
+      );
+      assert.equal(dup.status, 1, "an existing alias needs --y to replace");
+      const noTarget = runCli(
+        ["alias", "add", "nothing", "--project"],
+        project,
+      );
+      assert.equal(noTarget.status, 1, "no --root outside a site is an error");
+      const viaSecond = runCli(
+        ["@second", "site:items", "--format", "json", ...flags],
+        project,
+      );
+      assert.equal(viaSecond.status, 0, `stderr: ${viaSecond.stderr}`);
+      const removed = runCli(
+        ["alias", "remove", "@second", "--project"],
+        project,
+      );
+      assert.equal(removed.status, 0, `stderr: ${removed.stderr}`);
+      assert.equal(
+        fs.readFileSync(path.join(project, "hax.aliases.yml"), "utf8"),
+        "course:\n  root: ../aliased\n",
+      );
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
     }
   },
 );

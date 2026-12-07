@@ -1,12 +1,8 @@
 module.exports = {
   plugins: ["babel-plugin-transform-dynamic-import"],
-  // the SSR audit worker is plain ESM: babel would rewrite its import() calls
-  // to require(), which can't load ESM-only packages (it is still copied)
-  ignore: [
-    "./src/templates/**/*",
-    "./src/lib/programs/audit-ssr-worker.mjs",
-    "./src/lib/programs/audit-ssr-env.mjs",
-  ],
+  // the SSR workers and their shared module are plain ESM: babel would rewrite
+  // import() into require(), which cannot load ESM-only packages (still copied)
+  ignore: ["./src/templates/**/*", "./src/lib/programs/*.mjs"],
   presets: [
     [
       "@babel/env",

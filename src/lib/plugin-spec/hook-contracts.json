@@ -208,7 +208,7 @@
     "veto": true,
     "detachable": false,
     "comment": "inspect or adjust site.json before it is written, or veto",
-    "example": "**regions** moves region data out of `site.json` into its own store before the write"
+    "example": "a plugin checks or fills its own `metadata.plugins.<id>` fields before the write"
   },
   {
     "name": "manifest.after.save",
@@ -248,7 +248,7 @@
     "veto": true,
     "detachable": false,
     "comment": "check the new theme is compatible, or veto",
-    "example": "**institution-skeleton** (HAXiam) refuses themes outside the approved list; **regions** checks the new theme renders its regions"
+    "example": "**institution-skeleton** (HAXiam) refuses themes outside the approved list"
   },
   {
     "name": "theme.after.change",
@@ -477,13 +477,13 @@
     "phase": "after",
     "definedBy": "core",
     "when": "the transaction closed",
-    "subject": "the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok`",
+    "subject": "the transaction: `{ id, origin, bulk, operations: [{ hook, entity?, id? }], marks: {} }` (origin is what started it: outline editor, import, CLI, a single save) plus `ok`; a subscription with `trace: true` also gets `trace`, the ordered trace events of the transaction (Traces, below)",
     "previous": "none",
     "returns": "nothing",
     "veto": false,
     "detachable": true,
     "comment": "react once to the whole unit of work",
-    "example": "**search** re-indexes every page the import touched; **page-cache** clears once instead of per page"
+    "example": "**search** re-indexes every page the import touched; **page-cache** clears once instead of per page; **log** keeps the trace when its trace mode is on"
   },
   {
     "name": "rest.before.request",
@@ -496,7 +496,7 @@
     "veto": true,
     "detachable": false,
     "comment": "check or adjust the request before the handler runs, or refuse it",
-    "example": "**rate-limit-plus** applies a stricter limit per token; **mcp** checks the scoped token's site and read-only flag",
+    "example": "**rate-limit-plus** applies a stricter limit per token; **oauth** checks its tokens and asks the resource they were issued for (mcp) whether the call is allowed",
     "common": true
   },
   {
@@ -1116,6 +1116,32 @@
     "stages": ["transform", "seal", "store"]
   },
   {
+    "name": "describe.before",
+    "phase": "before",
+    "definedBy": "core",
+    "when": "the site's machine-readable description is about to be written: the schema.org JSON-LD graph that goes in each page's head (live request, editor preview or static publish)",
+    "subject": "`{ siteId, page, mode, private, graph: [nodes] }`: `graph` is the schema.org `@graph` core built (the site's Organization or Person, the WebSite with, on a public site, `isAccessibleForFree: true` and a zero-price `Offer`, the BreadcrumbList and the WebPage); `page` is `{ id, slug }` or null for site-wide output; `private` is true for a site behind a login",
+    "previous": "none",
+    "returns": "the subject (may add, change or remove nodes in `graph`)",
+    "veto": false,
+    "detachable": false,
+    "comment": "say what the site offers or how it can be read: add Service or Product nodes with their own Offers, or change the WebSite's free-access flag and its Offer. Core keeps the graph only when it is still a list of objects that each have an `@type`, and writes it as escaped JSON, so a hook cannot break out of the script tag",
+    "example": "**services** adds a Service with an Offer for each service the site sells and leaves the free-to-read Offer in place; **paywall** sets `isAccessibleForFree: false` on the WebSite and replaces the zero-price Offer with its subscription"
+  },
+  {
+    "name": "describe.after",
+    "phase": "after",
+    "definedBy": "core",
+    "when": "the site's machine-readable description was written into the page",
+    "subject": "`{ siteId, page, mode, private, graph: [nodes] }` with the final graph",
+    "previous": "none",
+    "returns": "nothing",
+    "veto": false,
+    "detachable": true,
+    "comment": "read what agents and search engines will be told about this page",
+    "example": "**seo-report** records which published pages say what they cost"
+  },
+  {
     "name": "rebuild.before",
     "phase": "before",
     "definedBy": "core",
@@ -1126,7 +1152,7 @@
     "veto": true,
     "detachable": false,
     "comment": "prepare for a rebuild, mark fragment pages, or veto it",
-    "example": "**regions** adds the pages used in theme regions to `fragments`; **static-publish** clears its output folder"
+    "example": "**static-publish** clears its output folder"
   },
   {
     "name": "rebuild.after",
@@ -1167,5 +1193,57 @@
     "detachable": true,
     "comment": "record the result or alert on failure",
     "example": "**log** records the result; **notifications** alerts on a failed job"
+  },
+  {
+    "name": "notifications.before.read",
+    "phase": "before",
+    "definedBy": "core",
+    "when": "the workbench bell's list is about to be gathered (`GET notifications`)",
+    "subject": "`{ sources: [ids] }`: the core sources that will be asked for items (`core.page-check`, `core.release`, `core.tips`)",
+    "previous": "none",
+    "returns": "the subject (may drop a core source)",
+    "veto": false,
+    "detachable": false,
+    "comment": "leave out a core source this deployment does not want on the bell",
+    "example": "**haxiam-policy** drops `core.page-check` where an institution runs its own checks"
+  },
+  {
+    "name": "notifications.after.read",
+    "phase": "after",
+    "definedBy": "core",
+    "when": "the bell's items are gathered, before they are sent",
+    "subject": "`{ items: [item] }`: every item, worst first (`{ id, kind, severity, title, description, icon, fingerprint, dismiss, counts, toast, action, i18n, job }`)",
+    "previous": "none",
+    "returns": "the subject with items added or removed; core checks every item again and drops what it refuses",
+    "veto": false,
+    "detachable": false,
+    "comment": "add this plugin's own items to the bell (namespace their ids with the plugin id), or remove ones it replaces",
+    "example": "**log** adds \"12 errors in the last 24 hours\" linking to its screen; **waypoint** adds a publishing job with its progress"
+  },
+  {
+    "name": "announcements.before.read",
+    "phase": "before",
+    "definedBy": "core",
+    "when": "What's New and the tip pool are about to be read (`GET notifications/whats-new`, `GET notifications/tips`, the release welcome, Tip of the day)",
+    "subject": "`{ layers: [\"core\", \"platform\", \"install\"] }`: the layers that will be merged, in order",
+    "previous": "none",
+    "returns": "the subject (may drop a layer)",
+    "veto": false,
+    "detachable": false,
+    "comment": "leave out a layer this deployment does not want",
+    "example": "a kiosk deployment drops the `install` layer so sites cannot add their own tips"
+  },
+  {
+    "name": "announcements.after.read",
+    "phase": "after",
+    "definedBy": "core",
+    "when": "What's New and the tip pool are merged from every layer, before an answer is built from them",
+    "subject": "`{ types, releases: [{ uuid, items }], tips }`: entries in the pipeline's format, merged by uuid",
+    "previous": "none",
+    "returns": "the subject with entries added or removed; core checks every entry again and drops what it refuses",
+    "veto": false,
+    "detachable": false,
+    "comment": "hide entries about features this deployment lacks, or add entries about features only it has",
+    "example": "**browser-notifications** (haxcms-browser) hides the Page history tip (no git) and adds a Save to a folder tip"
   }
 ]

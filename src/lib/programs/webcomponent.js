@@ -11,11 +11,13 @@ import { dump } from "js-yaml";
 
 import { merlinSays } from "../statements.js";
 import { t } from "../i18n.js";
+import { webcomponentFuzz } from "./webcomponent-fuzz.js";
 import { log, writeData } from "../logging.js";
 
 import {
   dashToCamel,
   readAllFiles,
+  isRewritableTextFile,
   exec,
   runCommand,
   validateWebcomponentName,
@@ -24,6 +26,7 @@ import {
   githubRepoLink,
   rejectShellMetacharacters,
   rejectLeadingDash,
+  validateTemplateName,
 } from "../utils.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 const HAXCMS = haxcmsLib.HAXCMS;
@@ -168,6 +171,33 @@ function quietAwareSpinner(commandRun) {
 const DOCS_SCRIPT = "scripts/extract-element-docs.mjs";
 
 /**
+ * @description The @haxtheweb/* release line of the running CLI, as the
+ * floor for scaffolded dependencies: create's own major.minor with patch 0.
+ * The CLI and the elements are released together by major.minor, but patch
+ * releases are not shared (create 26.8.1 was a CLI-only hotfix while the
+ * elements stayed at 26.8.0), so the patch is dropped. Templates write it as
+ * "^<%= haxVersion %>": create 26.11.x scaffolds "^26.11.0", which every
+ * element in that release satisfies, and the range moves with each release
+ * (27.x included) without anyone editing the templates.
+ * @param {string} [pkgPath] package.json to read; defaults to the CLI's own
+ * (__dirname is lib/programs in both src/ and dist/, so ../../../package.json
+ * is the package root either way)
+ * @returns {string} x.y.0
+ */
+export function haxVersion(
+  pkgPath = path.join(__dirname, "../../../package.json"),
+) {
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+  const match = /^(\d+)\.(\d+)\.\d+/.exec(String(pkg.version || ""));
+  if (!match) {
+    throw new Error(
+      `@haxtheweb/create has no usable version in ${pkgPath}: ${pkg.version}`,
+    );
+  }
+  return `${match[1]}.${match[2]}.0`;
+}
+
+/**
  * @description Whether a new element's build should write its docs data:
  * only in a monorepo whose root has the docs script, and not with --no-docs.
  */
@@ -184,9 +214,59 @@ export function docsStepFor(commandRun, project) {
   );
 }
 
+// a monorepo with this workflow blocks non-English locale files in PRs and
+// translates new elements nightly (haxtheweb/issues#3262)
+const LOCALE_GUARD = ".github/workflows/locale-guard.yml";
+
+/**
+ * @description Whether a new element should ship English-only: only in a
+ * monorepo whose root has the locale guard, which rejects the template's
+ * translated stubs and fills them in its nightly translation PR instead.
+ */
+export function englishOnlyLocalesFor(commandRun, project) {
+  const options = (commandRun && commandRun.options) || {};
+  if (!options.isMonorepo || !project.path) {
+    return false;
+  }
+  return fs.existsSync(
+    path.join(path.resolve(project.path, ".."), LOCALE_GUARD),
+  );
+}
+
+/**
+ * @description Remove every locale file that isn't English (en, en-*, en_*)
+ * from a new element's locales folder; returns the names removed.
+ */
+export function removeNonEnglishLocales(localesDir) {
+  if (!fs.existsSync(localesDir)) {
+    return [];
+  }
+  const removed = [];
+  fs.readdirSync(localesDir).forEach((file) => {
+    if (!file.endsWith(".json")) {
+      return;
+    }
+    const parts = file.slice(0, -".json".length).split(".");
+    // <namespace>.<lang>.json; a file without a language part is not a translation
+    if (parts.length < 2) {
+      return;
+    }
+    const lang = parts[parts.length - 1];
+    if (lang === "en" || lang.startsWith("en-") || lang.startsWith("en_")) {
+      return;
+    }
+    fs.unlinkSync(path.join(localesDir, file));
+    removed.push(file);
+  });
+  if (fs.readdirSync(localesDir).length === 0) {
+    fs.rmdirSync(localesDir);
+  }
+  return removed;
+}
+
 export async function webcomponentProcess(commandRun, project, port = "8000") {
-  // Security (M-2): defense-in-depth re-check of --npm-client at the point it
-  // is interpolated into exec() shell strings. create.js validates earlier,
+  // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
+  // is run as a program. create.js validates earlier,
   // but the site/webcomponent subcommand option paths can bypass that check.
   if (commandRun.options.npmClient) {
     commandRun.options.npmClient = validateNpmClient(
@@ -212,6 +292,9 @@ export async function webcomponentProcess(commandRun, project, port = "8000") {
   }
   // values not set by user but used in templating
   project.className = dashToCamel(project.name);
+  // @haxtheweb/* dependency version for package.json templates (written as
+  // "^<%= haxVersion %>"), so scaffolds track the release that made them
+  project.haxVersion = haxVersion();
   // monorepos that publish docs data (scripts/extract-element-docs.mjs at the
   // root) get it in the element build by default; --no-docs leaves it out
   project.docsStep = docsStepFor(commandRun, project);
@@ -225,7 +308,7 @@ export async function webcomponentProcess(commandRun, project, port = "8000") {
         message: t("wcGitRepoLocation"),
         placeholder: `https://github.com/${project.author}/${project.name}.git`,
         initialValue: `https://github.com/${project.author}/${project.name}.git`,
-        // Security (R2-L-3): same checks as the --git-repo flag
+        // Security (validated-cli-options): same checks as the --git-repo flag
         validate: (value) => {
           try {
             rejectShellMetacharacters(value, "git-repo");
@@ -249,12 +332,39 @@ export async function webcomponentProcess(commandRun, project, port = "8000") {
   }
   let s = quietAwareSpinner(commandRun);
   s.start(merlinSays(t("wcCopyingProjectFiles")));
-  // leverage this little helper from HAXcms
-  let templateDir = project.template || "compliant";
-  await HAXCMS.recurseCopy(
-    `${process.mainModule.path}/templates/${project.type}/${templateDir}/`,
-    `${project.path}/${project.name}`,
+  // Security: the template name picks a directory under templates/<type>/;
+  // re-validate here (prompt answers and programmatic callers bypass the
+  // CLI boundary check) and confirm the copy produced a project before the
+  // rename/rewrite steps run against a possibly empty directory.
+  // __dirname is lib/programs in both src/ and dist/, so ../../templates is
+  // the shipped templates directory regardless of how the CLI was launched.
+  const templatesRoot = path.join(__dirname, "../../templates");
+  const templateDir = validateTemplateName(
+    project.template || "compliant",
+    templatesRoot,
+    project.type,
   );
+  const templateSource = path.join(templatesRoot, project.type, templateDir);
+  const projectDir = path.join(project.path, project.name);
+  // recurseCopy only copies inside the containment base it is given (its
+  // 4th argument) and returns false without one. The new element folder
+  // lives directly under project.path, so that is the base; make sure it
+  // exists, since the copy does not create it.
+  fs.mkdirSync(project.path, { recursive: true });
+  const copied = await HAXCMS.recurseCopy(
+    `${templateSource}/`,
+    projectDir,
+    [],
+    project.path,
+  );
+  // every shipped template has webcomponent.js (renamed to <name>.js below)
+  if (
+    copied === false ||
+    !fs.existsSync(path.join(projectDir, "webcomponent.js"))
+  ) {
+    s.stop(color.red(t("wcTemplateCopyFailed", { template: templateDir })));
+    throw new Error(t("wcTemplateCopyFailed", { template: templateDir }));
+  }
   // rename gitignore to improve copy cross platform compat
   const renameIfExists = (src, dest) => {
     if (fs.existsSync(src)) {
@@ -302,6 +412,11 @@ export async function webcomponentProcess(commandRun, project, port = "8000") {
     `${project.path}/${project.name}/lib/webcomponent.haxProperties.json`,
     `${project.path}/${project.name}/lib/${project.name}.haxProperties.json`,
   );
+  // monorepos with the locale guard take English only; translations come in
+  // their nightly translation PR
+  if (englishOnlyLocalesFor(commandRun, project)) {
+    removeNonEnglishLocales(`${project.path}/${project.name}/locales`);
+  }
   // loop through and rename all the localization files
   if (fs.existsSync(`${project.path}/${project.name}/locales/`)) {
     fs.readdirSync(`${project.path}/${project.name}/locales/`).forEach(
@@ -381,7 +496,7 @@ export async function webcomponentProcess(commandRun, project, port = "8000") {
     try {
       // haxtheweb/issues#3119: with no git identity (fresh containers / CI) the
       // commit failed silently, leaving staged files and no commit.
-      // Security (R2-L-1): no shell string around the path / remote URL.
+      // Security (no-shell-strings): no shell string around the path / remote URL.
       await initGitRepo(path.join(project.path, project.name), project.gitRepo);
     } catch {
       // non-fatal: scaffold still succeeds without a local git history
@@ -432,7 +547,7 @@ ${color.underline(color.cyan(`http://localhost:${port}`))}
     // at least a second to see the message print at all
     await setTimeout(1000);
     try {
-      // Security (R2-L-1): cwd instead of `cd ${optionPath} && ...`
+      // Security (no-shell-strings): cwd instead of `cd ${optionPath} && ...`
       await runCommand(commandRun.options.npmClient, ["start"], {
         cwd: optionPath,
       });
@@ -456,6 +571,7 @@ export function webcomponentActions() {
     { value: "wc:element", label: t("wcActionAddElement") },
     { value: "wc:haxproperties", label: t("wcActionWriteHaxProperties") },
     { value: "wc:rename", label: t("wcActionRename") },
+    { value: "wc:fuzz", label: t("wcActionAddFuzzTest") },
   ];
 }
 
@@ -771,6 +887,22 @@ export async function webcomponentCommandDetected(
           log(e.stderr);
         }
         break;
+      case "fuzz":
+      case "wc:fuzz":
+      case "webcomponent:fuzz":
+        try {
+          // a starter property test for input-parsing elements
+          // (haxtheweb/issues#3386)
+          if (!webcomponentFuzz(commandRun, packageData)) {
+            // nothing was written: say so to a script too
+            process.exit(1);
+          }
+        } catch (e) {
+          log(e.stderr);
+          console.error(color.red(e));
+          process.exit(1);
+        }
+        break;
       case "quit":
         // quit
         process.exit(0);
@@ -893,6 +1025,51 @@ export function getInputMethodFromType(type) {
   return false;
 }
 
+/**
+ * Work out what `hax wc rename` would touch under `dir` without changing
+ * anything. readAllFiles already skips .git/ (and other VCS dirs),
+ * node_modules/, dist/ and public/; on top of that every file is read once
+ * and classified: text files whose bytes round-trip through UTF-8 go in
+ * `rewrite`, everything else (fonts, images, pdfs, archives, anything with
+ * a NUL byte) goes in `skipped` and is never rewritten. Files whose
+ * basename contains the old name go in `rename` regardless of type, since
+ * renaming does not touch their bytes.
+ */
+export function planWebcomponentRename(dir, { oldName, newName }) {
+  const plan = { rewrite: [], rename: [], skipped: [] };
+  for (const filePath of readAllFiles(dir)) {
+    let buffer;
+    try {
+      if (fs.lstatSync(filePath).isSymbolicLink()) {
+        plan.skipped.push(filePath);
+        continue;
+      }
+      buffer = fs.readFileSync(filePath);
+    } catch {
+      plan.skipped.push(filePath);
+      continue;
+    }
+    if (isRewritableTextFile(filePath, buffer)) {
+      plan.rewrite.push(filePath);
+    } else {
+      plan.skipped.push(filePath);
+    }
+    const basename = path.basename(filePath);
+    if (basename.includes(oldName)) {
+      plan.rename.push({
+        old: filePath,
+        new: path.join(
+          path.dirname(filePath),
+          basename.replaceAll(oldName, newName),
+        ),
+      });
+    }
+  }
+  // rename deeper files first to avoid parent rename blocking children
+  plan.rename.sort((a, b) => b.old.length - a.old.length);
+  return plan;
+}
+
 export async function webcomponentRename(commandRun, packageData) {
   const oldCwd = process.cwd();
   const oldDirName = path.basename(oldCwd);
@@ -972,28 +1149,50 @@ export async function webcomponentRename(commandRun, packageData) {
   const newScopedName = scope + newName;
   const newDir = path.join(parentDir, newName);
 
+  const dryRun = Boolean(commandRun.options.dryRun);
+  const plan = planWebcomponentRename(oldCwd, { oldName, newName });
+
+  if (dryRun) {
+    if (!commandRun.options.quiet) {
+      p.note(
+        [
+          t("wcRenameDryRunHeading", { oldName, newName }),
+          "",
+          `${t("wcRenameDryRunRewrite", { count: plan.rewrite.length })}`,
+          ...plan.rewrite.map((f) => `  ${path.relative(oldCwd, f)}`),
+          "",
+          `${t("wcRenameDryRunRename", { count: plan.rename.length })}`,
+          ...plan.rename.map(
+            (r) =>
+              `  ${path.relative(oldCwd, r.old)} → ${path.relative(oldCwd, r.new)}`,
+          ),
+          "",
+          `${t("wcRenameDryRunSkipped", { count: plan.skipped.length })}`,
+          ...plan.skipped.map((f) => `  ${path.relative(oldCwd, f)}`),
+          "",
+          `  ${oldCwd} → ${newDir}`,
+        ].join("\n"),
+      );
+    }
+    return plan;
+  }
+
   let s = quietAwareSpinner(commandRun);
   s.start(merlinSays(t("wcRenaming", { oldName, newName })));
 
-  // rewrite file contents
-  for (const filePath of readAllFiles(oldCwd)) {
-    // skip binary and generated directories
-    if (
-      filePath.includes("/node_modules/") ||
-      filePath.includes("/dist/") ||
-      filePath.includes("/public/")
-    ) {
-      continue;
-    }
-    if (filePath.endsWith(".jpg") || filePath.endsWith(".png")) {
-      continue;
-    }
+  // rewrite file contents. Security: only files the planner classified as
+  // text are rewritten; binaries (fonts, images, pdfs, archives) and VCS
+  // internals (.git/ objects) are never read as UTF-8 or written back.
+  for (const filePath of plan.rewrite) {
     try {
-      let content = fs.readFileSync(filePath, "utf8");
+      const original = fs.readFileSync(filePath);
+      let content = original.toString("utf8");
       // replace class name first, then tag name
       content = content.replaceAll(oldClassName, newClassName);
       content = content.replaceAll(oldName, newName);
-      fs.writeFileSync(filePath, content);
+      if (content !== original.toString("utf8")) {
+        fs.writeFileSync(filePath, Buffer.from(content, "utf8"));
+      }
     } catch (err) {
       console.warn(
         color.yellow(
@@ -1003,26 +1202,9 @@ export async function webcomponentRename(commandRun, packageData) {
     }
   }
 
-  // rename files that contain the old name in their basename
-  const filesToRename = [];
-  for (const filePath of readAllFiles(oldCwd)) {
-    if (
-      filePath.includes("/node_modules/") ||
-      filePath.includes("/dist/") ||
-      filePath.includes("/public/")
-    ) {
-      continue;
-    }
-    const basename = path.basename(filePath);
-    if (basename.includes(oldName)) {
-      const newBasename = basename.replaceAll(oldName, newName);
-      const newFilePath = path.join(path.dirname(filePath), newBasename);
-      filesToRename.push({ old: filePath, new: newFilePath });
-    }
-  }
-  // rename deeper files first to avoid parent rename blocking children
-  filesToRename.sort((a, b) => b.old.length - a.old.length);
-  for (const { old: oldPath, new: newPath } of filesToRename) {
+  // rename files that contain the old name in their basename (binary files
+  // included: only the name changes, the bytes do not)
+  for (const { old: oldPath, new: newPath } of plan.rename) {
     if (fs.existsSync(oldPath)) {
       fs.renameSync(oldPath, newPath);
     }
@@ -1074,7 +1256,7 @@ export async function webcomponentRename(commandRun, packageData) {
     merlinSays(t("wcRegeneratingCem", { file: "custom-elements.json" })),
   );
   try {
-    // Security (R2-L-1): cwd instead of `cd ${newDir} && ...`
+    // Security (no-shell-strings): cwd instead of `cd ${newDir} && ...`
     await runCommand(
       validateNpmClient(commandRun.options.npmClient || "npm"),
       ["run", "analyze"],
@@ -1152,10 +1334,21 @@ export async function loadElementsCatalog() {
     // global fetch has been available (unflagged) since Node 18, which is
     // this package's actual engines floor; the plugin's data conservatively
     // marks it experimental until Node 21.
-    // eslint-disable-next-line n/no-unsupported-features/node-builtins
+
+    // Security (fixed-outbound-urls): the URL is the constant above or one
+    // the user set in their own environment, never a command option or a
+    // remote payload, so this is not an SSRF-guarded fetch. A redirect that
+    // ends anywhere but https is refused, like an http:// source.
     const resp = await fetch(source, { signal: AbortSignal.timeout(8000) });
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
+    }
+    if (
+      typeof resp.url === "string" &&
+      resp.url &&
+      !resp.url.startsWith("https://")
+    ) {
+      throw new Error("catalog URL redirected away from https://; rejected");
     }
     return { catalog: validateElementsCatalog(await resp.json()), source };
   } catch (e) {

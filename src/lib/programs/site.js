@@ -2,13 +2,11 @@
 import { setTimeout } from "node:timers/promises";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import * as os from "node:os";
 import open from "open";
 import * as p from "@clack/prompts";
 import * as ejs from "ejs";
 import color from "picocolors";
 import { dump, load } from "js-yaml";
-import Twig from "twig";
 
 import { parse } from "node-html-parser";
 import { merlinSays, communityStatement } from "../statements.js";
@@ -27,18 +25,35 @@ import {
   rejectShellMetacharacters,
 } from "../utils.js";
 import { log, structuredOutputEnabled, writeData } from "../logging.js";
+import { startThemeShells } from "./theme-shell.js";
 import {
   isSSRFError,
   resolveLocalPath,
   sanitizeIfString,
 } from "../site-security.js";
-import { t } from "../i18n.js";
+import { t, getLanguage } from "../i18n.js";
 import { normalizeSiteLanguage } from "../language-registry.js";
 import { apiMessage, annotateApiBody } from "../api-messages.js";
+import {
+  addAlias,
+  userAliasFile,
+  PROJECT_ALIAS_FILE,
+  normalizeAliasName,
+} from "../site-aliases.js";
+import {
+  resolveLoginLinkBase,
+  buildLoginLinkUrl,
+  buildLoginLinkPath,
+  loadMagicLinkStore,
+  parseLoginLinkTtl,
+  isPhpInstall,
+  phpInstallError,
+} from "../login-link.js";
 import {
   validateSite,
   parseRebuildTargets,
   defaultArchivePath,
+  defaultExportPath,
   createSiteArchive,
   restoreSiteArchive,
   assertArchiveRestorable,
@@ -46,9 +61,10 @@ import {
   listSites,
   generateCount,
   placeholderPageHtml,
+  copyToPrivateTemp,
 } from "../site-tools.js";
 
-// Security (Stream-A): the deprecated @haxtheweb/open-apis npm dependency was
+// Security (in-process-converters): the deprecated @haxtheweb/open-apis npm dependency was
 // removed; converter calls now route in-process through haxcms-nodejs handlers
 // via invokeRoute() (same pattern as download-skeleton below), so no cloud
 // (open-apis.hax.cloud) URLs are referenced and the xlsx advisory is gone.
@@ -57,10 +73,12 @@ import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 import * as allRoutesLib from "@haxtheweb/haxcms-nodejs/dist/lib/allRoutes.js";
 import * as josfile from "@haxtheweb/haxcms-nodejs/dist/lib/JSONOutlineSchema.js";
 const JSONOutlineSchema = josfile.default;
-// Security (H-1/H-2/H-3): reuse haxcms-nodejs' SSRF-guarded fetch wrapper so
+// Security (ssrf-guarded-fetch): reuse haxcms-nodejs' SSRF-guarded fetch wrapper so
 // import/content/image fetches reject private/loopback/link-local/metadata
 // IPs, cap redirects, and enforce timeouts — matching the server posture.
 import * as safeFetchLib from "@haxtheweb/haxcms-nodejs/dist/lib/safeFetch.js";
+import * as outlineUpkeepLib from "@haxtheweb/haxcms-nodejs/dist/lib/outlineUpkeep.js";
+import * as pageMetadataLib from "@haxtheweb/haxcms-nodejs/dist/lib/sanitizePageMetadata.js";
 const safeFetch = safeFetchLib.safeFetch;
 const assertUrlNotSSRF = safeFetchLib.assertUrlNotSSRF;
 const HAXCMS = haxcmsLib.HAXCMS;
@@ -103,7 +121,7 @@ exec("rsync --version", (error) => {
   }
 });
 
-// Security (R2-L-4): publish CLIs are only installed globally after the user
+// Security (confirmed-pinned-installs): publish CLIs are only installed globally after the user
 // agrees (or passed --y), and pinned to the major version current when this
 // was written so a hijacked or breaking new major is never pulled in silently.
 export const PUBLISH_CLI_PACKAGES = {
@@ -132,7 +150,7 @@ export function installPublishCli(tool) {
   return runCommand("npm", ["install", "--global", PUBLISH_CLI_PACKAGES[tool]]);
 }
 
-// Security (R2-M-1 / R2-L-3): one check for rsync source / destination /
+// Security (no-leading-dash, validated-cli-options): one check for rsync source / destination /
 // exclude values, whether they come from flags or prompts. Returns an error
 // message (for prompt validate callbacks) or undefined when the value is OK.
 export function rsyncArgError(value, optionName) {
@@ -145,51 +163,7 @@ export function rsyncArgError(value, optionName) {
   return undefined;
 }
 
-let twigConstantFunctionRegistered = false;
 let haxcmsNodejsCli = null;
-
-export function ensureTwigConstantFunction() {
-  if (twigConstantFunctionRegistered) {
-    return;
-  }
-  twigConstantFunctionRegistered = true;
-  try {
-    if (Twig && typeof Twig.extendFunction === "function") {
-      // Security (M-3): previously this read process.env[name] and
-      // globalThis[name], which exposed arbitrary secrets/globals to any Twig
-      // template rendered in this process. The only template usage is the
-      // service-worker.js template's constant('JSON_PRETTY_PRINT'), a PHP
-      // constant ported from the PHP HAXcms. Resolve that handful from a
-      // static allowlist and return null for anything else — no env/global
-      // access.
-      Twig.extendFunction("constant", function constantLookup(name) {
-        if (typeof name !== "string") {
-          return null;
-        }
-        if (Object.prototype.hasOwnProperty.call(TWIG_PHP_CONSTANTS, name)) {
-          return TWIG_PHP_CONSTANTS[name];
-        }
-        return null;
-      });
-    }
-  } catch {
-    // non-fatal: Twig constant() helper simply won't be available
-  }
-}
-
-// Static allowlist of PHP constants the Twig templates reference (ported from
-// PHP HAXcms). Values match the standard PHP bitmask values.
-const TWIG_PHP_CONSTANTS = {
-  JSON_PRETTY_PRINT: 128,
-  JSON_HEX_TAG: 1,
-  JSON_HEX_AMP: 2,
-  JSON_HEX_APOS: 4,
-  JSON_HEX_QUOT: 8,
-  JSON_FORCE_OBJECT: 16,
-  JSON_NUMERIC_CHECK: 32,
-  JSON_UNESCAPED_SLASHES: 64,
-  JSON_UNESCAPED_UNICODE: 256,
-};
 
 async function getHaxcmsNodejsCli() {
   if (!haxcmsNodejsCli) {
@@ -232,10 +206,16 @@ class Res {
   }
 }
 
-// Security (Stream-A): params added so the site/import/:platform dispatcher
+// Security (in-process-converters): params added so the site/import/:platform dispatcher
 // (replacing the open-apis broker) can receive the platform name in-process.
 // Backward-compatible: existing callers omit params, defaulting to {}.
-async function invokeRoute(routeHandler, body = {}, query = {}, params = {}) {
+async function invokeRoute(
+  routeHandler,
+  body = {},
+  query = {},
+  params = {},
+  files = undefined,
+) {
   let res = new Res();
   // Site-scoped reads (site:search, site:tags, site:blocks, site:analytics,
   // site:list-files) pass query.siteName; set the auth context so
@@ -262,6 +242,8 @@ async function invokeRoute(routeHandler, body = {}, query = {}, params = {}) {
           "x-hax-actor": cliActor(),
         },
         haxcmsSiteApiAuth: siteAuthContext,
+        // file importer routes read their upload from req.files
+        files: files,
       },
       res,
     );
@@ -283,10 +265,49 @@ async function invokeRoute(routeHandler, body = {}, query = {}, params = {}) {
 let commitContextLib = null;
 try {
   // optional: only in haxcms-nodejs releases with commit op codes
-  // eslint-disable-next-line n/no-missing-require
+
   commitContextLib = require("@haxtheweb/haxcms-nodejs/dist/lib/commitContext.js");
 } catch {
   commitContextLib = null;
+}
+// haxtheweb/issues#3327: haxcms-nodejs renders the pages a static host
+// serves (metadata, structured data and each page's text in the HTML).
+// Older releases have no renderer; then a static publish ships the
+// ghpages.html shell alone, as before.
+let staticPagesLib = null;
+try {
+  // optional: only in haxcms-nodejs releases with the static page renderer
+
+  staticPagesLib = require("@haxtheweb/haxcms-nodejs/dist/lib/staticPages.js");
+} catch {
+  staticPagesLib = null;
+}
+
+/**
+ * The live-server files a static host must not ship as they are (llms.txt
+ * linking x/api routes, .well-known/api-catalog advertising the API), as the
+ * installed haxcms-nodejs names them. Its renderStaticPages returns the
+ * static replacement where there is one. [] with a release that has no list,
+ * so an older renderer's site keeps those files.
+ */
+// a rendered page (index.html, <slug>/index.html), not one of the alternate
+// format files or llms.txt renderStaticPages also returns
+function isRenderedPagePath(relative) {
+  return /(^|\/)index\.html$/.test(String(relative));
+}
+
+export function staticHostLiveOnlyFiles() {
+  const list =
+    staticPagesLib && Array.isArray(staticPagesLib.STATIC_HOST_LIVE_ONLY)
+      ? staticPagesLib.STATIC_HOST_LIVE_ONLY
+      : [];
+  return list.filter(
+    (relative) =>
+      typeof relative === "string" &&
+      relative !== "" &&
+      !path.isAbsolute(relative) &&
+      !relative.split(/[\\/]/).includes(".."),
+  );
 }
 // a person ran the CLI unless --agent / HAX_ACTOR=agent says an agent did
 export function cliActor() {
@@ -357,11 +378,12 @@ export function cliCommitContextFor(handler) {
   });
   return context;
 }
-// Security (Stream-A): map --import-structure names to on-prem haxcms-nodejs
+// Security (in-process-converters): map --import-structure names to on-prem haxcms-nodejs
 // route handlers (replaces the deprecated @haxtheweb/open-apis broker). Platform
-// converters go through the site/import/:platform dispatcher; docx/xlsx use their
-// own actions routes. evolutionToSite (custom zip upload) is intentionally absent
-// and falls through to the hidden-methodologies branch below.
+// converters go through the site/import/:platform dispatcher with the source URL;
+// file importers (routeKey) are the backends' upload routes and are handed the
+// local file named by --import-site. evolutionToSite (custom zip upload) is
+// intentionally absent and falls through to the hidden-methodologies branch below.
 export const IMPORT_STRUCTURE_MAP = {
   haxcmsToSite: { platform: "haxcms" },
   pressbooksToSite: { platform: "pressbooks" },
@@ -376,8 +398,75 @@ export const IMPORT_STRUCTURE_MAP = {
   quartoToSite: { platform: "quarto" },
   htmlToSite: { platform: "html" },
   docxToSite: { routeKey: "actions/import-docx" },
+  odtToSite: { routeKey: "actions/import-odt" },
+  pdfToSite: { routeKey: "actions/import-pdf" },
+  pptxToSite: { routeKey: "actions/import-pptx" },
+  odpToSite: { routeKey: "actions/import-odp" },
   xlsxToSite: { routeKey: "actions/import-xlsx" },
+  // the spreadsheet route reads .ods with the same columns
+  odsToSite: { routeKey: "actions/import-xlsx" },
+  // .txt is read as Markdown
+  mdToSite: { routeKey: "actions/import-md" },
 };
+// A local file given to --import-site with no --import-structure picks its
+// file importer from the extension.
+export const IMPORT_STRUCTURE_FOR_EXTENSION = {
+  docx: "docxToSite",
+  odt: "odtToSite",
+  pdf: "pdfToSite",
+  pptx: "pptxToSite",
+  odp: "odpToSite",
+  xlsx: "xlsxToSite",
+  xls: "xlsxToSite",
+  ods: "odsToSite",
+  md: "mdToSite",
+  markdown: "mdToSite",
+  txt: "mdToSite",
+};
+/**
+ * The upload a file importer route reads (req.files) for the local file named
+ * by --import-site, or null when it is not an existing file (a URL, a
+ * directory, a missing path).
+ * @param {string} source
+ * @param {string} [cwd]
+ * @returns {Array<{originalname: string, path: string}>|null}
+ */
+export function importFileUpload(source, cwd) {
+  if (
+    typeof source !== "string" ||
+    source === "" ||
+    /^[a-z][a-z0-9+.-]*:\/\//i.test(source)
+  ) {
+    return null;
+  }
+  const filePath = path.resolve(cwd || process.cwd(), source);
+  let stat = null;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    return null;
+  }
+  if (!stat.isFile()) {
+    return null;
+  }
+  return [{ originalname: path.basename(filePath), path: filePath }];
+}
+/**
+ * The --import-structure to use for an --import-site source when none was
+ * given: a local file's importer by extension, else HAXcms to HAXcms.
+ * @param {string} source
+ * @param {string} [cwd]
+ * @returns {string}
+ */
+export function defaultImportStructure(source, cwd) {
+  if (importFileUpload(source, cwd)) {
+    const ext = path.extname(source).slice(1).toLowerCase();
+    if (IMPORT_STRUCTURE_FOR_EXTENSION[ext]) {
+      return IMPORT_STRUCTURE_FOR_EXTENSION[ext];
+    }
+  }
+  return "haxcmsToSite";
+}
 // Build the build.files map for a scraped Drupal7 book-print-html page: each
 // <img src="/..."> (absolute-path, not protocol-relative //) is recorded as
 // files[relativeSrc] = absoluteImgUrl so the backend's bulk-import path can
@@ -513,6 +602,25 @@ export async function execNpxHaxcmsNodejsFallback(cwd, env, assumeYes) {
     }
   }
   return runCommand("npx", [HAXCMS_NODEJS_FALLBACK_SPEC], { cwd, env });
+}
+
+// Security (loopback-dev-server): every local launch runs haxcms-nodejs with
+// HAXCMS_DISABLE_JWT_CHECKS, i.e. with no login. Newer haxcms-nodejs binds
+// 127.0.0.1 on its own in that mode, but the published 26.8.x line this CLI
+// still depends on binds every interface, so the CLI pins the bind address
+// itself rather than trusting the server to. An explicit HAXCMS_HOST in the
+// caller's environment is honoured (that is the documented override).
+export const LOCAL_HAXCMS_HOST = "127.0.0.1";
+
+export function localHaxcmsServerEnv(baseEnv = process.env, extra = {}) {
+  const env = { ...baseEnv, ...extra };
+  if (
+    typeof env.HAXCMS_HOST !== "string" ||
+    env.HAXCMS_HOST.trim().length === 0
+  ) {
+    env.HAXCMS_HOST = LOCAL_HAXCMS_HOST;
+  }
+  return env;
 }
 
 // Launches the local HAXcms server for site:start/site:serve/site creation's
@@ -820,6 +928,32 @@ function encodeSlugPathForLlmsFull(slug = "") {
  * Build llms-full.txt for a site directory, or return null when the site is
  * private or has no readable site.json.
  */
+/**
+ * @description The readable text of a page's HTML: no markup, script or
+ * style content, a blank line after each block and a line break for <br>.
+ * The HTML is parsed, so text that only looks like a tag once other tags are
+ * removed stays text.
+ * @param {string} html page HTML
+ * @returns {string}
+ */
+export function htmlToPageText(html) {
+  const root = parse(String(html || ""));
+  root.querySelectorAll("script, style").forEach((el) => {
+    el.replaceWith(" ");
+  });
+  root.querySelectorAll("br").forEach((el) => {
+    el.replaceWith("\n");
+  });
+  root
+    .querySelectorAll(
+      "p, div, h1, h2, h3, h4, h5, h6, li, section, article, blockquote",
+    )
+    .forEach((el) => {
+      el.insertAdjacentHTML("afterend", "\n\n");
+    });
+  return root.rawText.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n");
+}
+
 export function buildStaticLlmsFull(siteDirectory) {
   let manifest;
   try {
@@ -905,14 +1039,7 @@ export function buildStaticLlmsFull(siteDirectory) {
         fs.existsSync(htmlPath)
       ) {
         // no sidecar: fall back to the page text
-        body = fs
-          .readFileSync(htmlPath, "utf8")
-          .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-          .replace(/<\/(p|div|h[1-6]|li|section|article|blockquote)>/gi, "\n\n")
-          .replace(/<br\s*\/?>/gi, "\n")
-          .replace(/<[^>]+>/g, "")
-          .replace(/[ \t]+/g, " ")
-          .replace(/\n{3,}/g, "\n\n");
+        body = htmlToPageText(fs.readFileSync(htmlPath, "utf8"));
       }
     }
     parts.push(String(body).trim());
@@ -963,12 +1090,855 @@ export function removeStaticLlmsFull(siteDirectory) {
   }
 }
 
-export function prepareSiteForStaticPublish(siteDirectory) {
-  let prepared = false;
+// Local build artifacts that must not be shipped to a static host. They are
+// moved aside (never deleted) for the duration of the publish and moved back
+// afterwards: `build/` can be a real directory holding a user's unbundled
+// build, and wc-registry.json is regenerated only by a full rebuild, so
+// deleting them from the live site was data loss when a publish was declined
+// or crashed. Nothing in this flow ever rm's a real directory.
+const STATIC_PUBLISH_ARTIFACTS = ["build", "wc-registry.json"];
+// links to the legacy-browser shims older sites still hold (paths the site
+// folder contract has retired); they point into a multi-site install a static
+// host does not have. Exact names, so a site's own assets are never touched.
+const STATIC_PUBLISH_RETIRED_ASSETS = [
+  path.join("assets", "babel-top.js"),
+  path.join("assets", "babel-bottom.js"),
+];
+// folders the stash holds single files from (the retired assets, and the live-only
+// .well-known/api-catalog); the site keeps the folder itself, so unstash moves
+// their files back one by one
+const STATIC_PUBLISH_NESTED_DIRS = ["assets", ".well-known"];
+
+/**
+ * Sibling directory (outside the site, so it can't be published) where the
+ * artifacts are parked during a static publish. Deterministic so a restore
+ * can find a stash left behind by a crashed run.
+ */
+export function staticPublishStashDir(siteDirectory) {
+  const resolved = path.resolve(siteDirectory);
+  return path.join(
+    path.dirname(resolved),
+    `.${path.basename(resolved)}.hax-publish-stash`,
+  );
+}
+
+function lexists(target) {
   try {
-    if (!fs.existsSync(siteDirectory)) {
+    fs.lstatSync(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// rename src -> dest without ever overwriting an existing dest; returns
+// true on success, false if left in place.
+function moveAside(src, dest) {
+  if (!lexists(src) || lexists(dest)) {
+    return false;
+  }
+  try {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.renameSync(src, dest);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Move the local-only build artifacts out of the site into the stash dir.
+ * Returns { stashDir, moved: [relative paths], skipped: [relative paths] };
+ * skipped entries were left in place untouched (never deleted).
+ */
+export function stashStaticPublishArtifacts(siteDirectory) {
+  const stashDir = staticPublishStashDir(siteDirectory);
+  const result = { stashDir, moved: [], skipped: [] };
+  // live-only files go aside too; the static copies renderStaticPages
+  // returns are written in their place and removed again on restore
+  const candidates = [
+    ...STATIC_PUBLISH_ARTIFACTS,
+    ...STATIC_PUBLISH_RETIRED_ASSETS,
+    ...staticHostLiveOnlyFiles(),
+  ];
+  for (const rel of candidates) {
+    const src = path.join(siteDirectory, rel);
+    if (!lexists(src)) {
+      continue;
+    }
+    if (moveAside(src, path.join(stashDir, rel))) {
+      result.moved.push(rel);
+    } else {
+      result.skipped.push(rel);
+    }
+  }
+  return result;
+}
+
+/**
+ * Move everything in the stash dir back into the site. Existing files in
+ * the site are never overwritten; anything that can't go back stays in the
+ * stash (and the stash dir is kept) so nothing is lost. Returns the number
+ * of entries moved back.
+ */
+export function unstashStaticPublishArtifacts(siteDirectory) {
+  const stashDir = staticPublishStashDir(siteDirectory);
+  let restored = 0;
+  if (!lexists(stashDir)) {
+    return restored;
+  }
+  const entries = [];
+  try {
+    for (const item of fs.readdirSync(stashDir)) {
+      if (STATIC_PUBLISH_NESTED_DIRS.includes(item)) {
+        const stashedAssets = path.join(stashDir, item);
+        try {
+          for (const asset of fs.readdirSync(stashedAssets)) {
+            entries.push(path.join(item, asset));
+          }
+        } catch {
+          // not a directory; treat as a plain entry
+          entries.push(item);
+        }
+      } else {
+        entries.push(item);
+      }
+    }
+  } catch {
+    return restored;
+  }
+  for (const rel of entries) {
+    if (moveAside(path.join(stashDir, rel), path.join(siteDirectory, rel))) {
+      restored++;
+    }
+  }
+  // only an empty stash is removed (rmdirSync refuses non-empty dirs)
+  for (const dir of [
+    ...STATIC_PUBLISH_NESTED_DIRS.map((nested) => path.join(stashDir, nested)),
+    stashDir,
+  ]) {
+    try {
+      fs.rmdirSync(dir);
+    } catch {
+      // non-empty or already gone; leave it
+    }
+  }
+  return restored;
+}
+
+function logStaticPublishPrepared(state, commandRun) {
+  if (!state || commandRun.options.quiet) {
+    return;
+  }
+  const parts = [];
+  if (state.indexSwapped) {
+    parts.push("ghpages.html → index.html");
+  }
+  if (state.stash && state.stash.moved.length > 0) {
+    parts.push(`moved aside: ${state.stash.moved.join(", ")}`);
+  }
+  if (parts.length > 0) {
+    log(`Prepared site for static publish (${parts.join("; ")})`, "info");
+  }
+  if (state.stash && state.stash.skipped.length > 0) {
+    log(
+      `Left in place (could not be moved aside): ${state.stash.skipped.join(", ")}`,
+      "warn",
+    );
+  }
+}
+
+// pages written into a site for a static publish are listed here (in the
+// stash dir, outside the site) so a restore, or the next publish after a
+// crashed one, removes exactly those files and nothing else
+const STATIC_PAGES_RECORD = "static-pages.json";
+
+/**
+ * The address a static publish goes to, as an absolute URL, or "" when it
+ * isn't known yet: --domain, then the CNAME a previous publish left.
+ */
+export function staticPublishDomain(siteDirectory, domainOption) {
+  let domain =
+    typeof domainOption === "string" && domainOption.trim() !== ""
+      ? domainOption.trim()
+      : readSurgeCnameDomain(siteDirectory);
+  if (!domain || /\s/.test(domain)) {
+    return "";
+  }
+  if (!/^https?:\/\//i.test(domain)) {
+    domain = "https://" + domain;
+  }
+  try {
+    const url = new URL(domain);
+    return url.protocol + "//" + url.host + url.pathname;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Remove the pages writeStaticPublishPages put in a site (as listed in the
+ * record): only those files, then each folder it made if it is empty.
+ * Returns the number of files removed.
+ */
+export function removeStaticPublishPages(siteDirectory) {
+  const recordPath = path.join(
+    staticPublishStashDir(siteDirectory),
+    STATIC_PAGES_RECORD,
+  );
+  let removed = 0;
+  let record = null;
+  try {
+    record = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+  } catch {
+    return removed;
+  }
+  const root = path.resolve(siteDirectory);
+  const inside = (relative) => {
+    if (typeof relative !== "string" || relative === "") {
+      return null;
+    }
+    const full = path.resolve(root, relative);
+    return full.startsWith(root + path.sep) ? full : null;
+  };
+  const files = record && Array.isArray(record.files) ? record.files : [];
+  for (const relative of files) {
+    const full = inside(relative);
+    try {
+      if (full && fs.lstatSync(full).isFile()) {
+        fs.unlinkSync(full);
+        removed++;
+      }
+    } catch {
+      // already gone
+    }
+  }
+  const dirs = record && Array.isArray(record.dirs) ? record.dirs : [];
+  // deepest first, so a parent is empty by the time it is checked
+  for (const relative of [...dirs].sort((a, b) => b.length - a.length)) {
+    const full = inside(relative);
+    try {
+      if (full) {
+        // rmdirSync refuses a folder that isn't empty
+        fs.rmdirSync(full);
+      }
+    } catch {
+      // not empty or already gone; leave it
+    }
+  }
+  try {
+    fs.unlinkSync(recordPath);
+  } catch {
+    // best-effort
+  }
+  try {
+    // only an empty stash is removed
+    fs.rmdirSync(staticPublishStashDir(siteDirectory));
+  } catch {
+    // stash still holds artifacts; restore handles it
+  }
+  return removed;
+}
+
+/**
+ * Write the pages a static host serves into a site prepared with
+ * prepareSiteForStaticPublish (haxtheweb/issues#3327): the rendered home
+ * page over the swapped-in index.html, <slug>/index.html for each
+ * published page with its <slug>.<format> alternate files, and the static
+ * llms.txt (prepare moved the live one aside). A file or folder the site
+ * already has is never replaced. Every file and folder written is recorded
+ * so removeStaticPublishPages (run by restoreSiteAfterStaticPublish) takes
+ * them out again.
+ * Returns the number of pages written; 0 with an older haxcms-nodejs.
+ */
+export async function writeStaticPublishPages(siteDirectory, domain = "") {
+  if (
+    !staticPagesLib ||
+    typeof staticPagesLib.renderStaticPages !== "function" ||
+    !fs.existsSync(siteDirectory)
+  ) {
+    return 0;
+  }
+  const root = path.resolve(siteDirectory);
+  const record = { files: [], dirs: [] };
+  const saveRecord = () => {
+    const stashDir = staticPublishStashDir(siteDirectory);
+    fs.mkdirSync(stashDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stashDir, STATIC_PAGES_RECORD),
+      JSON.stringify(record),
+    );
+  };
+  let written = 0;
+  try {
+    const site = new haxcmsLib.HAXCMSSite();
+    await site.loadSingle(root);
+    const drawing = await startThemeShells(root, site.manifest, {
+      roots: [root],
+    });
+    let pages;
+    try {
+      pages = await staticPagesLib.renderStaticPages(site, {
+        domain,
+        renderShell: drawing.renderShell,
+        shellStyles: drawing.shellStyles,
+        siteChrome: drawing.siteChrome,
+      });
+    } finally {
+      if (drawing.close) {
+        drawing.close();
+      }
+    }
+    for (const page of pages) {
+      const target = path.resolve(root, page.path);
+      if (!target.startsWith(root + path.sep)) {
+        continue;
+      }
+      if (page.path === "index.html") {
+        // only over the ghpages.html copy prepare made (the original is
+        // in index.html.bak); never over a site's own index.html
+        if (fs.existsSync(path.join(root, "index.html.bak"))) {
+          fs.writeFileSync(target, page.html);
+          written++;
+        }
+        continue;
+      }
+      if (fs.existsSync(target)) {
+        continue;
+      }
+      // folders are recorded before anything is written into them
+      const made = [];
+      let dir = path.dirname(target);
+      while (dir !== root && !fs.existsSync(dir)) {
+        made.unshift(dir);
+        dir = path.dirname(dir);
+      }
+      for (const folder of made) {
+        record.dirs.push(path.relative(root, folder));
+      }
+      record.files.push(page.path);
+      saveRecord();
+      for (const folder of made) {
+        fs.mkdirSync(folder);
+      }
+      fs.writeFileSync(target, page.html, { flag: "wx" });
+      if (isRenderedPagePath(page.path)) {
+        written++;
+      }
+    }
+  } catch {
+    // best-effort: a publish never fails over its pages; whatever was
+    // written is in the record and is removed on restore
+  }
+  return written;
+}
+
+// site:build-static (haxtheweb/issues#3352, #2765): a folder a static host
+// serves as is, built from a site without changing it. A folder this wrote
+// carries this marker, and only such a folder (or an empty one) is replaced.
+export const STATIC_BUILD_MARKER = ".hax-static-build";
+// haxtheweb/issues#3429: where the front-end build comes from for a static
+// build. The page shell checks at load time with a synchronous request;
+// site:build-static knows the answer (it never copies the build/ symlinks,
+// so the output ships build/ only if the site holds a real copy) and writes
+// it into the pages instead. --cdn names another place (a mirror, a Waypoint).
+export const STATIC_DEFAULT_CDN = "https://cdn.hax.cloud/cdn/";
+const STATIC_OWN_BUILD = [
+  "build",
+  "es6",
+  "node_modules",
+  "@haxtheweb",
+  "wc-autoload",
+  "wc-autoload.js",
+];
+
+// true when the output holds its own build/ (real folders and files, no links)
+export function staticBuildShipsOwnBuild(out) {
+  let at = path.resolve(out);
+  for (const part of STATIC_OWN_BUILD) {
+    at = path.join(at, part);
+    try {
+      if (fs.lstatSync(at).isSymbolicLink()) {
+        return false;
+      }
+    } catch {
       return false;
     }
+  }
+  return true;
+}
+
+// "./" or an https base ending in "/", the same rule the renderer applies
+export function staticBuildCdn(out, requested = "") {
+  if (requested) {
+    const cdn = String(requested).trim();
+    if (
+      cdn === "./" ||
+      /^https:\/\/[a-z0-9.-]+(:[0-9]+)?\/([a-z0-9._~-]+\/)*$/i.test(cdn)
+    ) {
+      return cdn;
+    }
+    throw new Error(
+      `--cdn must be "./" or an https address ending in "/" (got ${cdn})`,
+    );
+  }
+  return staticBuildShipsOwnBuild(out) ? "./" : STATIC_DEFAULT_CDN;
+}
+// never copied: version control, CI, installed packages, earlier builds
+// (dist/, ignored by git and the publish ignore files), logs, publish
+// leftovers. Symbolic links aren't copied either: in a site they point at a
+// HAXcms server's shared front-end build, which a static host doesn't have
+// (the magic script loads it from the CDN instead).
+const STATIC_COPY_SKIP = new Set([
+  ".git",
+  ".github",
+  "node_modules",
+  "dist",
+  "logs",
+  "index.html.bak",
+]);
+// the dot files a static host needs: agent discovery and GitHub Pages' flag
+const STATIC_COPY_DOTFILES = new Set([".well-known", ".nojekyll"]);
+// Invariant: a static build ships nothing that only works on a HAX server.
+// The rebuild writes these back from the boilerplate, so they come out after
+// it: PHP entry points and server config a static host would serve as plain
+// files, the container setup, and the API catalog, which describes the
+// server's /x/api (a static host has none).
+const STATIC_SERVER_ONLY = [
+  "index.php",
+  "config.php",
+  "Dockerfile",
+  "docker",
+  ".htaccess",
+  "files/.htaccess",
+  ".well-known/api-catalog",
+];
+// llms.txt list entries that point into the server's /x/api/ (the whole-site
+// HTML export): on a static host they would 404
+const STATIC_SERVER_LINK = /^- \[[^\]]*\]\([^)]*\/x\/api\/[^)]*\)/;
+
+// One canonical Markdown URL for agents that ask for the site as Markdown:
+// /index.md is the front page's Markdown with front matter (title,
+// description, canonical, updated), and /llms.md is llms.txt under the name
+// agents probe for. A site's own index.md or llms.md is never replaced.
+function writeStaticRootMarkdown(out, site, domain) {
+  try {
+    const manifest = site.manifest || {};
+    const meta = (manifest.metadata && manifest.metadata.site) || {};
+    const llms = path.join(out, "llms.txt");
+    const llmsMd = path.join(out, "llms.md");
+    if (fs.existsSync(llms) && !fs.existsSync(llmsMd)) {
+      fs.copyFileSync(llms, llmsMd);
+    }
+    const indexMd = path.join(out, "index.md");
+    if (fs.existsSync(indexMd)) {
+      return;
+    }
+    const items = Array.isArray(manifest.items) ? manifest.items : [];
+    const front = items.find(
+      (item) =>
+        item &&
+        item.location &&
+        !(
+          item.metadata &&
+          (item.metadata.published === false ||
+            item.metadata.published === "false")
+        ),
+    );
+    if (!front || typeof site.getPageAlternateLocation !== "function") {
+      return;
+    }
+    const source = path.resolve(
+      out,
+      site.getPageAlternateLocation(front.location, "md") || "",
+    );
+    if (
+      !source.startsWith(out + path.sep) ||
+      !fs.existsSync(source) ||
+      !fs.statSync(source).isFile()
+    ) {
+      return;
+    }
+    const updated =
+      (front.metadata && front.metadata.updated) || meta.updated || 0;
+    const lines = ["---"];
+    const field = (key, value) => {
+      if (value) {
+        lines.push(key + ": " + JSON.stringify(String(value)));
+      }
+    };
+    field("title", manifest.title);
+    field("description", manifest.description);
+    field("canonical", meta.domain || domain);
+    if (updated) {
+      field("updated", new Date(Number(updated) * 1000).toISOString());
+    }
+    lines.push("---", "");
+    fs.writeFileSync(
+      indexMd,
+      lines.join("\n") + "\n" + fs.readFileSync(source, "utf8"),
+    );
+  } catch {
+    // best-effort, like the other generated files
+  }
+}
+
+// remove what only a HAX server can answer from a static build in out
+function stripServerOnlyFromStaticBuild(out) {
+  for (const rel of STATIC_SERVER_ONLY) {
+    const target = path.join(out, rel);
+    if (fs.existsSync(target)) {
+      fs.rmSync(target, { recursive: true, force: true });
+    }
+  }
+  const llms = path.join(out, "llms.txt");
+  if (fs.existsSync(llms)) {
+    const lines = fs.readFileSync(llms, "utf8").split("\n");
+    const kept = lines.filter((line) => !STATIC_SERVER_LINK.test(line));
+    if (kept.length !== lines.length) {
+      fs.writeFileSync(llms, kept.join("\n"));
+    }
+  }
+}
+
+// The page folders (pages/<id>/) a static build leaves out, as absolute paths
+// under root: those of unpublished pages, and those no page in site.json uses
+// any more (a deleted page's folder stays in the site, where git history and
+// a restore can use it). Their sources (index.html and its .md, .json, .xml,
+// .yaml copies) are then not downloadable from the static host. site.json
+// itself is copied unchanged (it powers the site); a draft's entry stays in
+// it. A folder a published page uses, or that holds one, is kept.
+export function unpublishedPageFolders(root) {
+  let items = [];
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(root, "site.json"), "utf8"),
+    );
+    items = Array.isArray(manifest.items) ? manifest.items : [];
+  } catch {
+    return new Set();
+  }
+  const pagesRoot = path.resolve(root, "pages") + path.sep;
+  const folderOf = (item) =>
+    item && typeof item.location === "string" && item.location !== ""
+      ? path.resolve(root, path.dirname(item.location))
+      : "";
+  const kept = new Set();
+  const drafts = new Set();
+  for (const item of items) {
+    const folder = folderOf(item);
+    // only a folder under pages/, never pages/ itself or anything else
+    if (
+      folder === "" ||
+      (folder + path.sep).indexOf(pagesRoot) !== 0 ||
+      folder + path.sep === pagesRoot
+    ) {
+      continue;
+    }
+    if (item.metadata && item.metadata.published === false) {
+      drafts.add(folder);
+    } else {
+      kept.add(folder);
+    }
+  }
+  for (const folder of kept) {
+    drafts.delete(folder);
+  }
+  // folders under pages/ that no page in site.json uses
+  const used = new Set(kept);
+  for (const folder of drafts) {
+    used.add(folder);
+  }
+  const holdsUsed = (dir) => {
+    for (const folder of used) {
+      if (folder === dir || folder.indexOf(dir + path.sep) === 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+  let entries = [];
+  try {
+    entries = fs.readdirSync(pagesRoot, { withFileTypes: true });
+  } catch {
+    entries = [];
+  }
+  for (const entry of entries) {
+    const dir = path.join(pagesRoot, entry.name);
+    if (entry.isDirectory() && !holdsUsed(dir)) {
+      drafts.add(dir);
+    }
+  }
+  return drafts;
+}
+
+// haxtheweb/issues#3447: a site's _config/ is public (regions, templates,
+// theme settings) and a static build copies it. Plugin enablement, plugin
+// settings and secrets belong to the HAXcms-level private cascade, never the
+// site; a site that ran an early plugin engine may still hold them under
+// _config/plugins/, so the build leaves that folder and any *.secrets.json out.
+const STATIC_PRIVATE_CONFIG_FILE = /\.secrets\.json$/i;
+export function staticPrivateConfigFolders(root) {
+  const plugins = path.join(root, "_config", "plugins");
+  return fs.existsSync(plugins) ? [plugins] : [];
+}
+
+function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from)) {
+    if (
+      STATIC_COPY_SKIP.has(entry) ||
+      /\.log$/i.test(entry) ||
+      STATIC_PRIVATE_CONFIG_FILE.test(entry)
+    ) {
+      continue;
+    }
+    if (entry.charAt(0) === "." && !STATIC_COPY_DOTFILES.has(entry)) {
+      continue;
+    }
+    const source = path.join(from, entry);
+    if (source === skipDir || skipFolders.has(source)) {
+      continue;
+    }
+    const stat = fs.lstatSync(source);
+    if (stat.isDirectory()) {
+      copySiteForStaticBuild(
+        source,
+        path.join(to, entry),
+        skipDir,
+        skipFolders,
+      );
+    } else if (stat.isFile()) {
+      fs.copyFileSync(source, path.join(to, entry));
+    }
+  }
+}
+
+/**
+ * Build a site for a static host into outDirectory (or in place when it is
+ * the site's own folder, for a build that already is a disposable copy):
+ * the site's files, its managed and generated files rebuilt (robots.txt,
+ * llms.txt, sitemap, feeds, search index, agent skills), ghpages.html as
+ * the entry point, llms-full.txt, and each published page rendered with its
+ * metadata and content (writeStaticPublishPages' renderer), index.md and
+ * llms.md for agents that ask for Markdown, without the files and links
+ * only a HAX server answers. domain is the
+ * published address when site.json has none. Returns
+ * { out, pages, renderer, cdn, shells } where renderer is false with a
+ * haxcms-nodejs that has no page renderer (the shell is then the entry
+ * point, as before) and shells counts the pages drawn with the site's theme
+ * ({ drawn, failed, skipped? }, see theme-shell.js).
+ */
+export async function buildStaticSite(
+  siteDirectory,
+  outDirectory,
+  domain = "",
+  requestedCdn = "",
+  options = {},
+) {
+  const root = path.resolve(siteDirectory);
+  const out = path.resolve(outDirectory);
+  if (!fs.existsSync(path.join(root, "site.json"))) {
+    throw new Error(`${root} is not a HAXsite (no site.json)`);
+  }
+  const inPlace = root === out;
+  if (!inPlace) {
+    if (root.startsWith(out + path.sep)) {
+      throw new Error("The output folder can't contain the site");
+    }
+    let outStat = null;
+    try {
+      outStat = fs.lstatSync(out);
+    } catch {
+      outStat = null;
+    }
+    if (outStat && !outStat.isDirectory()) {
+      throw new Error(`${out} exists and is not a folder; not replacing it`);
+    }
+    if (outStat) {
+      const entries = fs.readdirSync(out);
+      if (entries.length > 0 && !entries.includes(STATIC_BUILD_MARKER)) {
+        throw new Error(
+          `${out} is not empty and was not made by site:build-static; not replacing it`,
+        );
+      }
+      fs.rmSync(out, { recursive: true, force: true });
+    }
+    // unpublished pages' sources stay out of what a static host serves
+    copySiteForStaticBuild(
+      root,
+      out,
+      out,
+      new Set([
+        ...unpublishedPageFolders(root),
+        ...staticPrivateConfigFolders(root),
+      ]),
+    );
+    fs.writeFileSync(path.join(out, STATIC_BUILD_MARKER), "");
+  }
+  const site = new haxcmsLib.HAXCMSSite();
+  await site.loadSingle(out);
+  if (
+    domain &&
+    site.manifest.metadata &&
+    site.manifest.metadata.site &&
+    !site.manifest.metadata.site.domain
+  ) {
+    // in memory only: the address the generated files use
+    site.manifest.metadata.site.domain = domain;
+  }
+  // page sidecars (index.md, .json, ...) are written on save, and a live
+  // server writes a missing one on its first request; a static host can't,
+  // so pages never saved through HAX get theirs now (llms.txt and each
+  // page's alternate links point at them)
+  if (typeof site.writePageAlternateFormats === "function") {
+    for (const item of site.manifest.items || []) {
+      // an unpublished page's sources were left out on purpose
+      if (item && item.metadata && item.metadata.published === false) {
+        continue;
+      }
+      try {
+        const markdown =
+          item && typeof item.location === "string"
+            ? site.getPageAlternateLocation(item.location, "md")
+            : "";
+        if (markdown && !fs.existsSync(path.join(out, markdown))) {
+          await site.writePageAlternateFormats(item);
+        }
+      } catch {
+        // best-effort, as on save
+      }
+    }
+  }
+  try {
+    await site.rebuildManagedFiles();
+  } catch {
+    // a template that can't render keeps the site's own copy
+  }
+  try {
+    await site.updateAlternateFormats();
+  } catch {
+    // feeds and indexes are best-effort, as on save
+  }
+  const ghpages = path.join(out, "ghpages.html");
+  if (fs.existsSync(ghpages)) {
+    fs.copyFileSync(ghpages, path.join(out, "index.html"));
+  }
+  if (!fs.existsSync(path.join(out, "llms-full.txt"))) {
+    const markdown = buildStaticLlmsFull(out);
+    if (markdown !== null) {
+      fs.writeFileSync(path.join(out, "llms-full.txt"), markdown);
+    }
+  }
+  stripServerOnlyFromStaticBuild(out);
+  writeStaticRootMarkdown(out, site, domain);
+  const cdn = staticBuildCdn(out, requestedCdn);
+  const renderer = !!(
+    staticPagesLib && typeof staticPagesLib.renderStaticPages === "function"
+  );
+  let pages = 0;
+  // pages drawn with the site's theme (haxtheweb/issues#3431)
+  let shells = { drawn: 0, failed: 0, skipped: "renderer" };
+  if (renderer) {
+    // the live-only files (llms.txt with x/api links, the API catalog) leave
+    // the output; the renderer returns the static llms.txt written below
+    for (const relative of staticHostLiveOnlyFiles()) {
+      const target = path.resolve(out, relative);
+      try {
+        if (
+          target.startsWith(out + path.sep) &&
+          fs.lstatSync(target).isFile()
+        ) {
+          fs.unlinkSync(target);
+        }
+      } catch {
+        // not there
+      }
+    }
+    // older haxcms-nodejs releases ignore cdn and keep the shell's own check
+    // (and renderShell: the pages are then written without a drawn theme)
+    const drawing = await startThemeShells(out, site.manifest, {
+      cdn,
+      // the site's own folder: a build can install the theme there
+      roots: [root],
+      // with none there, the build may install it (see theme-shell-install.js)
+      install: options && options.installTheme ? options.installTheme : false,
+    });
+    let rendered;
+    try {
+      rendered = await staticPagesLib.renderStaticPages(site, {
+        domain,
+        cdn,
+        renderShell: drawing.renderShell,
+        shellStyles: drawing.shellStyles,
+        siteChrome: drawing.siteChrome,
+      });
+    } finally {
+      if (drawing.close) {
+        drawing.close();
+      }
+    }
+    shells = drawing.stats
+      ? {
+          drawn: drawing.stats.drawn,
+          failed: drawing.stats.failed,
+          installed: drawing.stats.installed || [],
+        }
+      : {
+          drawn: 0,
+          failed: 0,
+          skipped: drawing.skipped,
+          message: drawing.message || "",
+        };
+    for (const page of rendered) {
+      const target = path.resolve(out, page.path);
+      if (!target.startsWith(out + path.sep)) {
+        continue;
+      }
+      // index.html and 404.html are the renderer's own versions of the
+      // shell and the redirect page (404.html says where the site lives,
+      // haxtheweb/issues#3427); anything else the site already has stays
+      if (
+        page.path !== "index.html" &&
+        page.path !== "404.html" &&
+        fs.existsSync(target)
+      ) {
+        continue;
+      }
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, page.html);
+      if (isRenderedPagePath(page.path)) {
+        pages++;
+      }
+    }
+  }
+  return { out, pages, renderer, cdn, shells };
+}
+
+/**
+ * Prepare a live HAXcms site directory for a static host: swap ghpages.html
+ * in as index.html (backing the original up), write llms-full.txt, and move
+ * local-only build artifacts aside. Returns false only when the directory
+ * does not exist; otherwise { indexSwapped, stash } so the caller can log
+ * what happened and MUST call restoreSiteAfterStaticPublish() in a finally.
+ */
+export function prepareSiteForStaticPublish(siteDirectory) {
+  if (!fs.existsSync(siteDirectory)) {
+    return false;
+  }
+  const state = {
+    indexSwapped: false,
+    stash: {
+      stashDir: staticPublishStashDir(siteDirectory),
+      moved: [],
+      skipped: [],
+    },
+  };
+  try {
+    // pages and a stash left behind by a crashed/killed earlier publish
+    // come out / go back first
+    removeStaticPublishPages(siteDirectory);
+    unstashStaticPublishArtifacts(siteDirectory);
     // static hosts have no server to answer llms-full.txt (#3104)
     writeStaticLlmsFull(siteDirectory);
     const indexPath = path.join(siteDirectory, "index.html");
@@ -982,74 +1952,80 @@ export function prepareSiteForStaticPublish(siteDirectory) {
       }
       // Copy ghpages.html to index.html so the host serves it as the entry point
       fs.copyFileSync(ghpagesPath, indexPath);
-      prepared = true;
+      state.indexSwapped = true;
     }
-    // Remove local build artifacts that won't exist on a static host
-    const buildDir = path.join(siteDirectory, "build");
-    const wcRegistryPath = path.join(siteDirectory, "wc-registry.json");
-    if (fs.existsSync(buildDir)) {
-      try {
-        fs.rmSync(buildDir, { recursive: true, force: true });
-      } catch {
-        // best-effort removal
-      }
-    }
-    if (fs.existsSync(wcRegistryPath)) {
-      try {
-        fs.unlinkSync(wcRegistryPath);
-      } catch {
-        // best-effort removal
-      }
-    }
-    // Remove babel* files in assets directory
-    try {
-      const assetsDir = path.join(siteDirectory, "assets");
-      if (fs.existsSync(assetsDir)) {
-        const items = fs.readdirSync(assetsDir);
-        for (const item of items) {
-          if (item.startsWith("babel")) {
-            fs.unlinkSync(path.join(assetsDir, item));
-          }
-        }
-      }
-    } catch {
-      // best-effort removal
-    }
+    // Park local build artifacts that won't exist on a static host; they
+    // come back in restoreSiteAfterStaticPublish (never deleted)
+    state.stash = stashStaticPublishArtifacts(siteDirectory);
   } catch {
     // Silent failure; prep is best-effort
   }
-  return prepared;
+  return state;
 }
 
+/**
+ * Undo prepareSiteForStaticPublish: remove the static llms-full.txt, put the
+ * original index.html back and move the stashed build artifacts home.
+ * Returns true when anything was restored.
+ */
 export function restoreSiteAfterStaticPublish(siteDirectory) {
+  let restored = false;
   try {
     if (!fs.existsSync(siteDirectory)) {
       return false;
     }
     // llms-full.txt was only for the static host; HAXcms serves it live
     removeStaticLlmsFull(siteDirectory);
+    // so were the rendered pages (HAXcms renders them per request)
+    if (removeStaticPublishPages(siteDirectory) > 0) {
+      restored = true;
+    }
     const indexPath = path.join(siteDirectory, "index.html");
     const backupPath = path.join(siteDirectory, "index.html.bak");
     if (fs.existsSync(backupPath)) {
       fs.copyFileSync(backupPath, indexPath);
       fs.unlinkSync(backupPath);
-      return true;
+      restored = true;
     }
   } catch {
     // Silent failure; restore is best-effort
   }
-  return false;
+  try {
+    if (unstashStaticPublishArtifacts(siteDirectory) > 0) {
+      restored = true;
+    }
+  } catch {
+    // best-effort; the stash dir is left on disk if anything went wrong
+  }
+  return restored;
+}
+
+// body for a site:files-upload request: --target-path is the folder under
+// files/ (the API's subfolder field; the backend checks it)
+export function filesUploadBody(siteName, targetPath) {
+  const body = { site: { name: siteName } };
+  if (typeof targetPath === "string" && targetPath.trim() !== "") {
+    body.subfolder = targetPath.trim();
+  }
+  return body;
+}
+
+// the message an upload response gives for a refused file
+export function uploadFailureMessage(data) {
+  if (data && data.data && typeof data.data.message === "string") {
+    return data.data.message;
+  }
+  return t("siteUploadUnknownFailure");
 }
 
 // actions the site dispatcher accepts that are not listed in siteActions()
-// (aliases for common mistypes plus scripted-only operations)
+// (aliases for common mistypes plus scripted-only operations).
+// site:file-list is an alias of site:list-files, which is listed.
 export function siteHiddenActions() {
   return [
     "site:status",
     "node:status",
     "site:file-list",
-    "site:files-upload",
-    "site:files-delete",
     "site:search-replace",
     "site:doctor",
     "quit",
@@ -1113,6 +2089,8 @@ export function siteActions() {
     { value: "site:items", label: t("siteActionSiteItems") },
     { value: "site:items-import", label: t("siteActionSiteItemsImport") },
     { value: "site:list-files", label: t("siteActionSiteListFiles") },
+    { value: "site:files-upload", label: t("siteActionSiteFilesUpload") },
+    { value: "site:files-delete", label: t("siteActionSiteFilesDelete") },
     { value: "site:search", label: t("siteActionSiteSearch") },
     { value: "site:tags", label: t("siteActionSiteTags") },
     { value: "site:blocks", label: t("siteActionSiteBlocks") },
@@ -1137,9 +2115,11 @@ export function siteActions() {
     },
     { value: "site:sync", label: t("siteActionSiteSync") },
     { value: "site:rsync", label: t("siteActionSiteRsync") },
+    { value: "site:build-static", label: t("siteActionSiteBuildStatic") },
     { value: "site:surge", label: t("siteActionSiteSurge") },
     { value: "site:netlify", label: t("siteActionSiteNetlify") },
     { value: "site:vercel", label: t("siteActionSiteVercel") },
+    { value: "site:login-link", label: t("siteActionSiteLoginLink") },
     { value: "setup:github-actions", label: t("siteActionSetupGithubActions") },
     { value: "setup:gitlab-ci", label: t("siteActionSetupGitlabCi") },
     { value: "setup:replit", label: t("siteActionSetupReplit") },
@@ -1181,11 +2161,18 @@ export function siteAgentOrientation(siteDirectory) {
       'hax site node:add --title "Page" --slug page --content ./page.html --y --no-i',
       'hax site node:edit --item-id page --title "New title" --content ./page.html --y --no-i',
       "hax site site:items-import --items-import ./items.json --y --no-i",
+      "hax site site:files-upload --source ./photo.jpg --y --no-i",
+      "hax site site:validate --format json --y --no-i",
+      "hax site site:archive --y --no-i",
+      "hax site site:rebuild --y --no-i",
       "hax site site:export --y --no-i",
       "hax serve",
     ],
     tips: [
       "Always pass --y --no-i in scripts; without a TTY the CLI now implies --no-i",
+      "Before bulk changes run site:archive, and site:validate before and after; it exits 1 on structural errors",
+      "Regenerate llms.txt, feeds, sitemap and the search index with site:rebuild instead of editing them",
+      "`hax list --format json` lists every command, action and option",
       "Use the global `hax` command, not `npx hax` (a different npm package)",
     ],
   };
@@ -1409,7 +2396,7 @@ export async function siteCommandDetected(commandRun) {
             } else if (!location.endsWith("/")) {
               location = location + "/";
             }
-            // Security (H-1): fetch the remote site.json through safeFetch so
+            // Security (ssrf-guarded-fetch): fetch the remote site.json through safeFetch so
             // loopback/private/metadata IPs are rejected before the request.
             let f;
             try {
@@ -1435,7 +2422,7 @@ export async function siteCommandDetected(commandRun) {
           }
           // look on prem
           else if (fs.existsSync(location)) {
-            // Security (L-1): canonicalize + reject null bytes for local paths.
+            // Security (safe-local-paths): canonicalize + reject null bytes for local paths.
             const localPath = resolveLocalPath(location);
             let fileContents = await fs.readFileSync(localPath);
             if (location.endsWith(".json")) {
@@ -1446,7 +2433,7 @@ export async function siteCommandDetected(commandRun) {
           }
           for (let i in josImport.items) {
             if (josImport.items[i].location && !josImport.items[i].content) {
-              // Security (H-1): resolve each remote-controlled item location
+              // Security (ssrf-guarded-fetch): resolve each remote-controlled item location
               // against the import base via new URL() (so an absolute/
               // protocol-relative location can't bypass validation) and fetch
               // through safeFetch to block SSRF targets.
@@ -1471,6 +2458,29 @@ export async function siteCommandDetected(commandRun) {
             }
           }
           let itemIdMap = {};
+          let importChangedManifest = false;
+          // Security (kept-import-ids): addPage stores an id through
+          // generateMachineName (lower case, [a-z0-9_-] only), so "Item-A"
+          // and "item.a" both land on pages/item-a/. Ids are compared in that
+          // stored form, against the site's pages and the ids this import
+          // has already kept, or a kept id would write over another page.
+          const storedIdOf = (id) => HAXCMS.generateMachineName(String(id));
+          const takenIds = new Set(
+            (activeHaxsite.manifest &&
+            Array.isArray(activeHaxsite.manifest.items)
+              ? activeHaxsite.manifest.items
+              : []
+            )
+              .filter(
+                (item) => item && item.id !== undefined && item.id !== null,
+              )
+              .map((item) => storedIdOf(item.id)),
+          );
+          // add each parent before its children: a saved outline lists items
+          // by order across the whole tree, so a child (order 0) can come
+          // before its parent (order 1), and its parent id would then be
+          // remapped too late
+          josImport.items = parentsFirst(josImport.items);
           for (let i in josImport.items) {
             // if we have a parent set by force to append this structure to
             // then see if parent = null (implying top level in full site import)
@@ -1488,21 +2498,99 @@ export async function siteCommandDetected(commandRun) {
               // remaps the parent of this item bc the thing imported has changed ID
               josImport.items[i].parent = itemIdMap[josImport.items[i].parent];
             }
+            // --keep-ids: an item keeps its id when the site doesn't hold it
+            // yet, so importing the same items again gives the same pages
+            // (haxtheweb/issues#3404); a taken id still gets a new one
+            let keepId = null;
+            if (
+              commandRun.options.keepIds &&
+              josImport.items[i].id !== undefined &&
+              josImport.items[i].id !== null &&
+              String(josImport.items[i].id).trim() !== "" &&
+              !takenIds.has(storedIdOf(josImport.items[i].id))
+            ) {
+              keepId = storedIdOf(josImport.items[i].id);
+              takenIds.add(keepId);
+            }
             let tmpAddedItem = await activeHaxsite.addPage(
               josImport.items[i].parent,
               josImport.items[i].title,
               "html",
               josImport.items[i].slug,
-              null,
+              keepId,
               josImport.items[i].indent,
-              // Security (H-5): sanitize remote item content before storing.
+              // Security (sanitize-remote-html): sanitize remote item content before storing.
               sanitizeIfString(josImport.items[i].content),
               josImport.items[i].order,
               josImport.items[i].metadata,
             );
             // set in the map for future translations
             itemIdMap[josImport.items[i].id] = tmpAddedItem.id;
+            // addPage takes no description, so an item's description was
+            // dropped; store it as plain text, the way node:add / node:edit do
+            const importedDescription = pageMetadataLib
+              .toPlainText(josImport.items[i].description)
+              .trim();
+            if (
+              importedDescription !== "" &&
+              activeHaxsite.manifest &&
+              Array.isArray(activeHaxsite.manifest.items)
+            ) {
+              const added = activeHaxsite.manifest.items.find(
+                (item) => item && item.id === tmpAddedItem.id,
+              );
+              if (added) {
+                added.description = importedDescription;
+                importChangedManifest = true;
+              }
+            }
           }
+          // the items keep the orders they came with, which may start at 1 or
+          // count across the whole site; number each parent's children
+          // 0..n-1 the way every later page operation does, so the first
+          // edit after an import doesn't renumber the whole outline
+          // (haxtheweb/issues#3403)
+          if (
+            activeHaxsite.manifest &&
+            Array.isArray(activeHaxsite.manifest.items) &&
+            outlineUpkeepLib.compactSiblingOrders(activeHaxsite.manifest.items)
+          ) {
+            importChangedManifest = true;
+          }
+          // indent is each page's depth; addPage takes it from the item as
+          // given (none, for most imports), so set it from the parents the
+          // way every later page operation does
+          if (
+            activeHaxsite.manifest &&
+            Array.isArray(activeHaxsite.manifest.items) &&
+            typeof outlineUpkeepLib.syncIndentToDepth === "function"
+          ) {
+            const indentsBefore = activeHaxsite.manifest.items
+              .map((item) => (item ? item.indent : null))
+              .join(",");
+            outlineUpkeepLib.syncIndentToDepth(activeHaxsite.manifest.items);
+            if (
+              activeHaxsite.manifest.items
+                .map((item) => (item ? item.indent : null))
+                .join(",") !== indentsBefore
+            ) {
+              importChangedManifest = true;
+            }
+          }
+          if (importChangedManifest) {
+            await activeHaxsite.manifest.save();
+            if (typeof activeHaxsite.updateAlternateFormats === "function") {
+              await activeHaxsite.updateAlternateFormats();
+            }
+          }
+          // the import is its own commit: left uncommitted, it went into the
+          // next change's commit under that change's message
+          await cliSiteCommit(
+            activeHaxsite,
+            // commit messages stay English, like logs
+            `Imported ${josImport.items.length} pages`,
+            "importItems",
+          );
           if (!commandRun.options.quiet) {
             log(`${josImport.items.length} nodes imported`);
           }
@@ -1522,20 +2610,19 @@ export async function siteCommandDetected(commandRun) {
             p.note(`🚀 ${t("siteServerRunningAt", { url: color.underline(color.cyan(`http://localhost:${port}`)) })}
 ⌨️  ${t("siteServerStopPress", { keys: color.bold(color.black(color.bgRed(` ${t("wcCtrlCOrBreak")} `))) })}`);
           }
-          // Security (M-4 / R2-H-1): HAXCMS_DISABLE_JWT_CHECKS is scoped to
-          // local dev only. haxcms-nodejs binds 127.0.0.1 automatically in
-          // this mode (HAXCMS_HOST overrides) and rejects non-loopback Host
-          // headers, so the no-login server isn't reachable from the network.
+          // Security (loopback-dev-server): HAXCMS_DISABLE_JWT_CHECKS is scoped to
+          // local dev only and the server is pinned to loopback via
+          // HAXCMS_HOST (see localHaxcmsServerEnv), so the no-login server
+          // isn't reachable from the network.
           // Issue #2993: spawn the locally-resolved haxcms-nodejs bin
           // directly (no npx/network round-trip); falls back to npx only
           // if local resolution fails.
           await spawnHaxcmsNodejs(
             activeHaxsite.directory,
-            {
-              ...process.env,
+            localHaxcmsServerEnv(process.env, {
               PORT: `${port}`,
               HAXCMS_DISABLE_JWT_CHECKS: "true",
-            },
+            }),
             commandRun.options.y,
           );
         } catch (e) {
@@ -1551,16 +2638,15 @@ export async function siteCommandDetected(commandRun) {
 💻 ${t("siteServerLiveReload", { path: color.bold("custom/src") })}
 ⌨️  ${t("siteServerStopPress", { keys: color.bold(color.black(color.bgRed(` ${t("wcCtrlCOrBreak")} `))) })}`);
           }
-          // Security (M-4 / R2-H-1): same loopback-only, scoped JWT-disable as start.
+          // Security (loopback-dev-server): same loopback-only, scoped JWT-disable as start.
           // Issue #2993: same in-process spawn (with npx fallback) as start.
           await spawnHaxcmsNodejs(
             activeHaxsite.directory,
-            {
-              ...process.env,
+            localHaxcmsServerEnv(process.env, {
               PORT: `${port}`,
               HAXCMS_DISABLE_JWT_CHECKS: "true",
               NODE_ENV: "development",
-            },
+            }),
             commandRun.options.y,
           );
         } catch (e) {
@@ -1653,7 +2739,7 @@ export async function siteCommandDetected(commandRun) {
                   break;
                 }
                 case "md": {
-                  // Security (Stream-A): on-prem haxcms-nodejs handler in-process
+                  // Security (in-process-converters): on-prem haxcms-nodejs handler in-process
                   // (replaces @haxtheweb/open-apis broker); result string now at
                   // .data.data.contents (haxcms-nodejs response envelope).
                   let resp = await invokeRoute(
@@ -1696,20 +2782,23 @@ export async function siteCommandDetected(commandRun) {
               },
             });
           }
+          // the title is stored trimmed, as the API and the editor store it,
+          // and a blank title or the text "null" gets the default page title
+          commandRun.options.title = pageTitleOrDefault(
+            commandRun.options.title,
+          );
           let createNodeBody = {
             site: activeHaxsite,
             node: {
               title: commandRun.options.title,
             },
           };
-          if (commandRun.options.parent && commandRun.options.parent !== "") {
-            const parentNode = findNodeByIdOrSlug(
-              activeHaxsite,
-              commandRun.options.parent,
-            );
-            createNodeBody.parent = parentNode
-              ? parentNode.id
-              : commandRun.options.parent;
+          const addParent = resolveParentOption(
+            activeHaxsite,
+            commandRun.options.parent,
+          );
+          if (addParent) {
+            createNodeBody.parent = addParent;
           }
           if (
             commandRun.options.order &&
@@ -1762,14 +2851,35 @@ export async function siteCommandDetected(commandRun) {
               }),
             );
             process.exitCode = 1;
-          } else if (!commandRun.options.quiet) {
+          } else {
             const createdId =
               created.data && created.data.id ? created.data.id : "";
-            log(
-              `"${createNodeBody.node.title}" added to site${createdId ? ` (id: ${createdId})` : ""}`,
-              "info",
-              createNodeBody.node,
-            );
+            // --published / --hide-in-menu / --locked: the create call takes
+            // the page's fields only, so these go through the path node:edit
+            // uses (they were listed for node:add but silently dropped)
+            const flagEdits = {};
+            ["published", "hideInMenu", "locked"].forEach((field) => {
+              if (typeof commandRun.options[field] !== "undefined") {
+                flagEdits[field] = commandRun.options[field];
+              }
+            });
+            // only the id is needed for these item operations, and the
+            // site loaded before the create doesn't hold the new page yet
+            if (createdId && Object.keys(flagEdits).length > 0) {
+              await applyNodeEdits(
+                activeHaxsite,
+                { id: createdId, title: createNodeBody.node.title },
+                flagEdits,
+                commandRun,
+              );
+            }
+            if (!commandRun.options.quiet) {
+              log(
+                `"${createNodeBody.node.title}" added to site${createdId ? ` (id: ${createdId})` : ""}`,
+                "info",
+                createNodeBody.node,
+              );
+            }
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
@@ -1828,7 +2938,7 @@ export async function siteCommandDetected(commandRun) {
               console.error(
                 t("siteNodeEditNothingToChange", {
                   flags:
-                    "--title, --slug, --content, --description, --tags, --parent, --order, --published, --hide-in-menu, --theme",
+                    "--title, --slug, --content, --description, --tags, --parent, --order, --move, --published, --hide-in-menu, --locked, --theme",
                 }),
               );
               process.exitCode = 1;
@@ -1860,19 +2970,32 @@ export async function siteCommandDetected(commandRun) {
               if (!commandRun.options[nodeProp]) {
                 let val = page[nodeProp];
                 if (
-                  ["tags", "published", "hideInMenu", "theme"].includes(
-                    nodeProp,
-                  )
+                  [
+                    "tags",
+                    "published",
+                    "hideInMenu",
+                    "locked",
+                    "theme",
+                  ].includes(nodeProp)
                 ) {
                   val = page.metadata[nodeProp];
                 } else if (nodeProp === "content") {
                   val = await activeHaxsite.getPageContent(page);
                 }
                 //  boolean is confirm
-                if (["published", "hideInMenu"].includes(nodeProp)) {
+                if (["published", "hideInMenu", "locked"].includes(nodeProp)) {
                   propValue = await p.confirm({
                     message: `${nodeProp}:`,
                     initialValue: Boolean(val),
+                  });
+                }
+                // a direction, picked from the four the backend knows
+                else if (nodeProp === "move") {
+                  propValue = await p.select({
+                    message: `${nodeProp}:`,
+                    options: Object.keys(NODE_MOVE_OPERATIONS).map(
+                      (direction) => ({ value: direction, label: direction }),
+                    ),
                   });
                 }
                 // these have fixed possible values
@@ -1932,6 +3055,22 @@ export async function siteCommandDetected(commandRun) {
             });
           }
           if (commandRun.options.itemId) {
+            // resolve the page locally first (id or slug, like node:edit):
+            // an unknown or path-like id never reaches the backend, and a
+            // missing page is a failure (exit 1), not a warning
+            const page = findNodeByIdOrSlug(
+              activeHaxsite,
+              commandRun.options.itemId,
+            );
+            if (!page) {
+              console.error(
+                t("siteNodeDeleteNotFound", {
+                  id: commandRun.options.itemId,
+                }),
+              );
+              process.exitCode = 1;
+              break;
+            }
             let del = false;
             if (!commandRun.options.y) {
               del = await p.confirm({
@@ -1947,21 +3086,29 @@ export async function siteCommandDetected(commandRun) {
             if (del) {
               const cliBridge = await getHaxcmsNodejsCli();
               let resp = await cliBridge.cliBridge(
-                "v1/items/" + commandRun.options.itemId,
+                "v1/items/" + page.id,
                 {
                   site: activeHaxsite,
-                  node: { id: commandRun.options.itemId },
+                  node: { id: page.id },
                 },
                 "delete",
               );
               // D1 error envelope: failures are {status:4xx/5xx,data:{message}}
-              // objects, never the bare number 500. Match the site:export pattern.
-              if (resp.res.data && resp.res.data.status >= 400) {
-                console.warn(
-                  t("siteNodeDeleteNotFound", {
-                    id: commandRun.options.itemId,
-                  }),
+              // objects, never the bare number 500. No response at all is a
+              // failure too.
+              const respData = resp && resp.res ? resp.res.data : null;
+              if (!respData || respData.status >= 400) {
+                // say why the backend refused (a locked page answers 423);
+                // "not found" only when the backend said so or said nothing
+                const notFound = t("siteNodeDeleteNotFound", {
+                  id: commandRun.options.itemId,
+                });
+                console.error(
+                  respData && respData.status !== 404
+                    ? apiMessage(respData, notFound)
+                    : notFound,
                 );
+                process.exitCode = 1;
               } else {
                 log(`"${commandRun.options.itemId}" deleted`);
               }
@@ -1971,6 +3118,7 @@ export async function siteCommandDetected(commandRun) {
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
         }
         break;
       case "site:skeleton-export":
@@ -2078,7 +3226,7 @@ export async function siteCommandDetected(commandRun) {
       case "site:sync":
         // @todo git sync might need other arguments / be combined with publishing
         try {
-          // Security (R2-L-1): directory travels as cwd, never shell text
+          // Security (no-shell-strings): directory travels as cwd, never shell text
           await runCommand("git", ["pull"], { cwd: activeHaxsite.directory });
           await runCommand("git", ["push"], { cwd: activeHaxsite.directory });
         } catch (e) {
@@ -2134,7 +3282,7 @@ export async function siteCommandDetected(commandRun) {
                 placeholder: "user@example.com:/var/www/html",
                 validate: (value) => {
                   if (!value) return t("siteRsyncSourceRequired");
-                  // Security (R2-L-3): same checks as --source
+                  // Security (validated-cli-options): same checks as --source
                   return rsyncArgError(value, "source");
                 },
               });
@@ -2153,7 +3301,7 @@ export async function siteCommandDetected(commandRun) {
                     : "/backup/location",
                 validate: (value) => {
                   if (!value) return t("siteRsyncDestinationRequired");
-                  // Security (R2-L-3): same checks as --destination
+                  // Security (validated-cli-options): same checks as --destination
                   return rsyncArgError(value, "destination");
                 },
               });
@@ -2164,7 +3312,7 @@ export async function siteCommandDetected(commandRun) {
               placeholder: "node_modules,.git,.DS_Store,dist,build",
               initialValue: "node_modules,.git,.DS_Store,dist,build",
               validate: (value) => {
-                // Security (R2-L-3): same checks as --exclude
+                // Security (validated-cli-options): same checks as --exclude
                 const patterns = value ? value.split(",") : [];
                 for (const pattern of patterns) {
                   const error = rsyncArgError(pattern.trim(), "exclude");
@@ -2223,7 +3371,7 @@ export async function siteCommandDetected(commandRun) {
             source += "/";
           }
 
-          // Security (R2-M-1): "--" ends option parsing so source and
+          // Security (no-leading-dash): "--" ends option parsing so source and
           // destination are always treated as paths, never as rsync options
           // like -e <cmd>.
           rsyncArgs.push("--", source, destination);
@@ -2238,7 +3386,7 @@ export async function siteCommandDetected(commandRun) {
             // Interactive execution for real-time progress
             await interactiveExec("rsync", rsyncArgs);
           } else {
-            // Silent execution. Security (R2-M-1): argument array, no shell, so
+            // Silent execution. Security (no-leading-dash): argument array, no shell, so
             // spaces/quotes in a path can't split into extra rsync options.
             const result = await runCommand("rsync", rsyncArgs);
             if (!commandRun.options.quiet && result.stdout) {
@@ -2300,7 +3448,7 @@ export async function siteCommandDetected(commandRun) {
                   if (value.indexOf(" ") !== -1) {
                     return t("siteThemeNameNoSpaces");
                   }
-                  // Security (R2-M-2): theme name becomes a file path and a
+                  // Security (strict-names): theme name becomes a file path and a
                   // JS import / class name; no /, ., quotes, etc.
                   if (hasNameSpecialCharacters(value)) {
                     return t("utilNameSpecialCharacters");
@@ -2336,11 +3484,13 @@ export async function siteCommandDetected(commandRun) {
 
           if (themes && commandRun.options.theme) {
             if (themes[commandRun.options.theme]) {
-              activeHaxsite.manifest.metadata.theme = withSiteThemeVariables(
-                themes[commandRun.options.theme],
-                activeHaxsite.manifest.metadata.theme,
+              // haxtheweb/issues#3292: same operation as the API's
+              // PATCH /v1/site/appearance so site.json matches
+              await setSiteThemeThroughBackend(
+                activeHaxsite,
+                commandRun.options.theme,
+                commandRun,
               );
-              activeHaxsite.manifest.save(false);
             } else if (commandRun.options.theme === "custom-theme") {
               commandRun.options.name = activeHaxsite.name;
               commandRun.options.directory = activeHaxsite.directory;
@@ -2364,6 +3514,7 @@ export async function siteCommandDetected(commandRun) {
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
         }
         break;
       case "site:element":
@@ -2527,7 +3678,7 @@ export async function siteCommandDetected(commandRun) {
             commandRun.options.npmClient = "npm";
           }
           if (fs.existsSync(`${project.path}/custom/custom-elements.json`)) {
-            // Security (R2-L-1): cwd instead of `cd custom && ...`
+            // Security (no-shell-strings): cwd instead of `cd custom && ...`
             await runCommand(commandRun.options.npmClient, ["run", "analyze"], {
               cwd: path.join(project.path, "custom"),
             });
@@ -2565,11 +3716,21 @@ export async function siteCommandDetected(commandRun) {
           }
           // Prepare for static publish: swap ghpages.html in as index.html and clean local artifacts
           surgePrepared = prepareSiteForStaticPublish(activeHaxsite.directory);
-          if (surgePrepared && !commandRun.options.quiet) {
-            log(
-              `Prepared site for static publish (ghpages.html → index.html, build removed)`,
-              "info",
+          logStaticPublishPrepared(surgePrepared, commandRun);
+          if (surgePrepared) {
+            const pagesWritten = await writeStaticPublishPages(
+              activeHaxsite.directory,
+              staticPublishDomain(
+                activeHaxsite.directory,
+                commandRun.options.domain,
+              ),
             );
+            if (pagesWritten > 0 && !commandRun.options.quiet) {
+              log(
+                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
+                "info",
+              );
+            }
           }
           // attempt to install; implies they asked to publish with surge but
           // system test did not see it globally
@@ -2595,9 +3756,9 @@ export async function siteCommandDetected(commandRun) {
             activeHaxsite.directory,
           );
           if (!surgeDomain && rememberedDomain) {
-            // Security (M-1): the CNAME file is read from disk and interpolated
-            // into an exec() shell string, so it gets the same strict hostname
-            // charset validation --domain receives at the option boundary.
+            // Security (validated-cli-options): the CNAME file is read from disk and passed
+            // to the publish tool, so it gets the same strict hostname charset
+            // validation --domain receives at the option boundary.
             try {
               surgeDomain = validateDomain(rememberedDomain);
               if (!commandRun.options.quiet) {
@@ -2625,7 +3786,7 @@ export async function siteCommandDetected(commandRun) {
             // with no prompts on every surge version
             let s = p.spinner();
             s.start(merlinSays(t("siteSurgeSending")));
-            // Security (R2-L-1): directory as cwd, domain as an argument
+            // Security (no-shell-strings): directory as cwd, domain as an argument
             execOutput = await runCommand("surge", [".", surgeDomain], {
               cwd: activeHaxsite.directory,
             });
@@ -2672,7 +3833,10 @@ export async function siteCommandDetected(commandRun) {
               activeHaxsite.directory,
             );
             if (restored && !commandRun.options.quiet) {
-              log(`Restored original index.html after publish`, "info");
+              log(
+                `Restored original index.html and local build artifacts after publish`,
+                "info",
+              );
             }
           }
         }
@@ -2703,11 +3867,21 @@ export async function siteCommandDetected(commandRun) {
           netlifyPrepared = prepareSiteForStaticPublish(
             activeHaxsite.directory,
           );
-          if (netlifyPrepared && !commandRun.options.quiet) {
-            log(
-              `Prepared site for static publish (ghpages.html → index.html, build removed)`,
-              "info",
+          logStaticPublishPrepared(netlifyPrepared, commandRun);
+          if (netlifyPrepared) {
+            const pagesWritten = await writeStaticPublishPages(
+              activeHaxsite.directory,
+              staticPublishDomain(
+                activeHaxsite.directory,
+                commandRun.options.domain,
+              ),
             );
+            if (pagesWritten > 0 && !commandRun.options.quiet) {
+              log(
+                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
+                "info",
+              );
+            }
           }
           // attempt to install; implies they asked to publish with netlify but
           // system test did not see it globally
@@ -2724,12 +3898,14 @@ export async function siteCommandDetected(commandRun) {
           if (commandRun.options.y) {
             let s = p.spinner();
             s.start(merlinSays(t("siteNetlifyDeploying")));
-            // Security (R2-L-1): directory as cwd, values as arguments.
+            // Security (no-shell-strings): directory as cwd, values as arguments.
             // With --domain, deploy to that existing site; otherwise netlify
             // creates a new site or uses the existing site config.
             const netlifyArgs = ["deploy", "--prod"];
             if (commandRun.options.domain) {
-              netlifyArgs.push("--site", commandRun.options.domain);
+              // Security (no-leading-dash): --site=<v> so the value can never be read as a
+              // separate option by the publish CLI
+              netlifyArgs.push(`--site=${commandRun.options.domain}`);
             }
             execOutput = await runCommand("netlify", netlifyArgs, {
               cwd: activeHaxsite.directory,
@@ -2739,7 +3915,9 @@ export async function siteCommandDetected(commandRun) {
           } else {
             let netlifyArgs = ["deploy", "--prod"];
             if (commandRun.options.domain) {
-              netlifyArgs.push("--site", commandRun.options.domain);
+              // Security (no-leading-dash): --site=<v> so the value can never be read as a
+              // separate option by the publish CLI
+              netlifyArgs.push(`--site=${commandRun.options.domain}`);
             }
             execOutput = await interactiveExec("netlify", netlifyArgs, {
               cwd: activeHaxsite.directory,
@@ -2757,7 +3935,10 @@ export async function siteCommandDetected(commandRun) {
               activeHaxsite.directory,
             );
             if (restored && !commandRun.options.quiet) {
-              log(`Restored original index.html after publish`, "info");
+              log(
+                `Restored original index.html and local build artifacts after publish`,
+                "info",
+              );
             }
           }
         }
@@ -2786,11 +3967,21 @@ export async function siteCommandDetected(commandRun) {
           }
           // Prepare for static publish: swap ghpages.html in as index.html and clean local artifacts
           vercelPrepared = prepareSiteForStaticPublish(activeHaxsite.directory);
-          if (vercelPrepared && !commandRun.options.quiet) {
-            log(
-              `Prepared site for static publish (ghpages.html → index.html, build removed)`,
-              "info",
+          logStaticPublishPrepared(vercelPrepared, commandRun);
+          if (vercelPrepared) {
+            const pagesWritten = await writeStaticPublishPages(
+              activeHaxsite.directory,
+              staticPublishDomain(
+                activeHaxsite.directory,
+                commandRun.options.domain,
+              ),
             );
+            if (pagesWritten > 0 && !commandRun.options.quiet) {
+              log(
+                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
+                "info",
+              );
+            }
           }
           // attempt to install; implies they asked to publish with vercel but
           // system test did not see it globally
@@ -2807,11 +3998,12 @@ export async function siteCommandDetected(commandRun) {
           if (commandRun.options.y) {
             let s = p.spinner();
             s.start(merlinSays(t("siteVercelDeploying")));
-            // Security (R2-L-1): directory as cwd, values as arguments.
+            // Security (no-shell-strings): directory as cwd, values as arguments.
             // --domain sets the project name; otherwise default settings.
             const vercelArgs = ["--prod"];
             if (commandRun.options.domain) {
-              vercelArgs.push("--name", commandRun.options.domain);
+              // Security (no-leading-dash): --name=<v>, see netlify above
+              vercelArgs.push(`--name=${commandRun.options.domain}`);
             }
             execOutput = await runCommand("vercel", vercelArgs, {
               cwd: activeHaxsite.directory,
@@ -2821,7 +4013,8 @@ export async function siteCommandDetected(commandRun) {
           } else {
             let vercelArgs = ["--prod"];
             if (commandRun.options.domain) {
-              vercelArgs.push("--name", commandRun.options.domain);
+              // Security (no-leading-dash): --name=<v>, see netlify above
+              vercelArgs.push(`--name=${commandRun.options.domain}`);
             }
             execOutput = await interactiveExec("vercel", vercelArgs, {
               cwd: activeHaxsite.directory,
@@ -2839,7 +4032,10 @@ export async function siteCommandDetected(commandRun) {
               activeHaxsite.directory,
             );
             if (restored && !commandRun.options.quiet) {
-              log(`Restored original index.html after publish`, "info");
+              log(
+                `Restored original index.html and local build artifacts after publish`,
+                "info",
+              );
             }
           }
         }
@@ -2978,6 +4174,76 @@ export async function siteCommandDetected(commandRun) {
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
+        }
+        break;
+      case "site:login-link":
+        // haxtheweb/issues#2854: recover access to a deployed HAXcms by
+        // minting a one-time sign-in link straight into the _config this
+        // site's server reads. Filesystem access to _config is the trust
+        // boundary (it already allows replacing .user), so no password needed.
+        try {
+          // a link minted into a PHP install's _config could never redeem
+          if (isPhpInstall(HAXCMS.configDirectory)) {
+            throw phpInstallError();
+          }
+          const magicLinkStore = await loadMagicLinkStore();
+          const ttlSeconds = parseLoginLinkTtl(commandRun.options.ttl);
+          const issued = magicLinkStore.issueMagicLink(HAXCMS, {
+            user:
+              typeof commandRun.options.user === "string"
+                ? commandRun.options.user
+                : undefined,
+            channel: "cli",
+            ttlSeconds: ttlSeconds,
+          });
+          const manifestDomain =
+            activeHaxsite.manifest &&
+            activeHaxsite.manifest.metadata &&
+            activeHaxsite.manifest.metadata.site
+              ? activeHaxsite.manifest.metadata.site.domain
+              : "";
+          const base = resolveLoginLinkBase(
+            commandRun.options.domain,
+            manifestDomain,
+          );
+          const expires = new Date(issued.expiresAt * 1000);
+          const result = {
+            url: base ? buildLoginLinkUrl(base, issued.token) : null,
+            path: buildLoginLinkPath(issued.token),
+            user: issued.user,
+            expiresAt: expires.toISOString(),
+            ttlSeconds: issued.ttlSeconds,
+            configDirectory: HAXCMS.configDirectory,
+          };
+          // the link IS the output, so it is printed even with --quiet
+          if (structuredOutputEnabled() || commandRun.options.i === false) {
+            // Security (no-secrets-in-logs): written to stdout only. log()
+            // also appends to ~/.haxtheweb/create.log, which would keep a
+            // working sign-in token on disk.
+            writeData(formatStructuredOutput(commandRun, result));
+          } else {
+            const where = result.url
+              ? color.bold(result.url)
+              : `${color.bold(result.path)}\n${t("loginLinkNoBase")}`;
+            p.note(
+              `${where}\n\n${t("loginLinkDetails", {
+                user: color.bold(issued.user),
+                expires: (() => {
+                  // format in the CLI's language, not just the OS locale
+                  try {
+                    return expires.toLocaleString(getLanguage());
+                  } catch {
+                    return expires.toLocaleString();
+                  }
+                })(),
+                minutes: Math.round(issued.ttlSeconds / 60),
+              })}`,
+              t("loginLinkTitle"),
+            );
+          }
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
         }
         break;
       case "site:file-list":
@@ -3218,11 +4484,12 @@ export async function siteCommandDetected(commandRun) {
             // below so the caller can follow the href.
             const downloadFormats = ["pdf", "docx", "epub", "html"];
             if (downloadFormats.includes(exportFormat) && resp.res.data) {
-              let targetFile = commandRun.options.toFile;
-              if (!targetFile) {
-                targetFile = `${activeHaxsite.name}.${exportFormat}`;
-              }
+              // --to-file, else outside the site (~/.haxtheweb/exports/<site>/)
+              let targetFile = commandRun.options.toFile
+                ? resolveLocalPath(commandRun.options.toFile)
+                : defaultExportPath(activeHaxsite.name, exportFormat);
               targetFile = path.resolve(targetFile);
+              fs.mkdirSync(path.dirname(targetFile), { recursive: true });
               fs.writeFileSync(targetFile, resp.res.data);
               if (!commandRun.options.quiet) {
                 p.outro(
@@ -3276,32 +4543,41 @@ export async function siteCommandDetected(commandRun) {
                 let filePath = path.join(commandRun.options.source, file);
                 let fileStats = fs.statSync(filePath);
                 if (fileStats.isFile()) {
-                  let tmpFile = path.join(
-                    os.tmpdir(),
-                    `hax-cli-upload-${Date.now()}-${Math.floor(Math.random() * 1000000)}-${file}`,
-                  );
-                  fs.copyFileSync(filePath, tmpFile);
+                  // Security (private-temp-files): staged in a private folder
+                  const staged = copyToPrivateTemp(filePath, file);
                   let fileObj = {
-                    path: tmpFile,
+                    path: staged.file,
                     originalname: file,
                     name: file,
                     size: fileStats.size,
                   };
-                  let resp = await cliBridge.cliBridge(
-                    "v1/files",
-                    {
-                      site: { name: activeHaxsite.name },
-                    },
-                    "post",
-                    fileObj,
-                  );
+                  let resp;
                   try {
-                    fs.unlinkSync(tmpFile);
-                  } catch {
-                    /* best-effort cleanup */
+                    resp = await cliBridge.cliBridge(
+                      "v1/files",
+                      filesUploadBody(
+                        activeHaxsite.name,
+                        commandRun.options.targetPath,
+                      ),
+                      "post",
+                      fileObj,
+                    );
+                  } finally {
+                    staged.remove();
                   }
                   if (resp.res.data && resp.res.data.status === 200) {
                     uploaded++;
+                  } else {
+                    // say which file was refused and why (an invalid
+                    // --target-path refuses every one)
+                    process.exitCode = 1;
+                    log(
+                      t("siteUploadFileFailed", {
+                        name: file,
+                        message: uploadFailureMessage(resp.res.data),
+                      }),
+                      "error",
+                    );
                   }
                 }
               }
@@ -3311,29 +4587,34 @@ export async function siteCommandDetected(commandRun) {
                 );
               }
             } else {
-              let tmpFile = path.join(
-                os.tmpdir(),
-                `hax-cli-upload-${Date.now()}-${Math.floor(Math.random() * 1000000)}-${path.basename(commandRun.options.source)}`,
+              const uploadName = path.basename(commandRun.options.source);
+              // Security (private-temp-files): staged in a private folder
+              const staged = copyToPrivateTemp(
+                commandRun.options.source,
+                uploadName,
               );
-              fs.copyFileSync(commandRun.options.source, tmpFile);
               let fileObj = {
-                path: tmpFile,
-                originalname: path.basename(commandRun.options.source),
-                name: path.basename(commandRun.options.source),
+                path: staged.file,
+                originalname: uploadName,
+                name: uploadName,
                 size: stats.size,
               };
-              let resp = await cliBridge.cliBridge(
-                "v1/files",
-                {
-                  site: { name: activeHaxsite.name },
-                },
-                "post",
-                fileObj,
-              );
+              let resp;
               try {
-                fs.unlinkSync(tmpFile);
-              } catch {
-                /* best-effort cleanup */
+                resp = await cliBridge.cliBridge(
+                  "v1/files",
+                  filesUploadBody(
+                    activeHaxsite.name,
+                    commandRun.options.targetPath,
+                  ),
+                  "post",
+                  fileObj,
+                );
+              } finally {
+                staged.remove();
+              }
+              if (!resp.res.data || resp.res.data.status !== 200) {
+                process.exitCode = 1;
               }
               logStructuredOutput(commandRun, resp.res.data);
             }
@@ -3510,7 +4791,7 @@ export async function siteCommandDetected(commandRun) {
             siteContent += `<div data-jos-item-id="${items[i].id}">\n\r${await activeHaxsite.getPageContent(page)}\n\r</div>\n\r`;
           }
           if (operation.action === "site:md") {
-            // Security (Stream-A): on-prem haxcms-nodejs handler in-process
+            // Security (in-process-converters): on-prem haxcms-nodejs handler in-process
             // (replaces @haxtheweb/open-apis broker); result at .data.data.contents.
             let resp = await invokeRoute(
               allRoutesLib.allRoutes.system.map.post["actions/html-to-md"],
@@ -3589,6 +4870,86 @@ export async function siteCommandDetected(commandRun) {
             p.outro(
               `${color.green("✓")} ${t("siteRebuildDone", { targets: rebuilt.join(", ") })}`,
             );
+          }
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      }
+      case "site:build-static": {
+        try {
+          const outDirectory = commandRun.options.outDir
+            ? resolveLocalPath(commandRun.options.outDir)
+            : path.join(
+                path.dirname(path.resolve(activeHaxsite.directory)),
+                `${path.basename(path.resolve(activeHaxsite.directory))}-static`,
+              );
+          const built = await buildStaticSite(
+            activeHaxsite.directory,
+            outDirectory,
+            staticPublishDomain(
+              activeHaxsite.directory,
+              commandRun.options.domain,
+            ),
+            commandRun.options.cdn,
+            {
+              // the theme's code for server-drawn pages, when the build has
+              // none: asked first in a terminal unless --y
+              installTheme:
+                commandRun.options.y || !process.stdin.isTTY
+                  ? true
+                  : async (packages) => {
+                      const approved = await p.confirm({
+                        message: t("siteBuildStaticInstallConfirm", {
+                          packages: packages.join(" "),
+                        }),
+                        initialValue: true,
+                      });
+                      return !p.isCancel(approved) && approved === true;
+                    },
+            },
+          );
+          if (commandRun.options.format) {
+            logStructuredOutput(commandRun, built);
+          } else if (!commandRun.options.quiet) {
+            p.outro(
+              `${color.green("✓")} ${t("siteBuildStaticDone", { out: built.out, pages: built.pages })}`,
+            );
+            if (!built.renderer) {
+              log(t("siteBuildStaticNoRenderer"), "warn");
+            } else if (built.shells && built.shells.drawn > 0) {
+              if (built.shells.installed && built.shells.installed.length) {
+                log(
+                  t("siteBuildStaticShellsInstalled", {
+                    count: built.shells.installed.length,
+                  }),
+                );
+              }
+              log(
+                t("siteBuildStaticShells", {
+                  drawn: built.shells.drawn,
+                  failed: built.shells.failed,
+                }),
+              );
+            } else if (
+              built.shells &&
+              (built.shells.skipped === "missing-elements" ||
+                built.shells.skipped === "missing-theme")
+            ) {
+              log(
+                t("siteBuildStaticShellsMissing", {
+                  reason: built.shells.message || built.shells.skipped,
+                }),
+                "warn",
+              );
+            }
+          }
+          // --cdn ./ with no build/ in the output: the published site has no
+          // front end to load (said with --format json too, on stderr)
+          if (built.cdn === "./" && !staticBuildShipsOwnBuild(built.out)) {
+            process.exitCode = 1;
+            log(t("siteBuildStaticNoBuild", { out: built.out }), "warn");
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
@@ -3723,12 +5084,15 @@ export async function siteCommandDetected(commandRun) {
           ? commandRun.options.title
           : t("siteGenerateDefaultTitle");
         let parent = null;
-        if (commandRun.options.parent && commandRun.options.parent !== "") {
-          const parentNode = findNodeByIdOrSlug(
+        try {
+          parent = resolveParentOption(
             activeHaxsite,
             commandRun.options.parent,
           );
-          parent = parentNode ? parentNode.id : commandRun.options.parent;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+          break;
         }
         let order = nextSiblingOrder(activeHaxsite.manifest.items, parent);
         const created = [];
@@ -3881,6 +5245,13 @@ export async function rebuildSiteTargets(site, targets) {
       if (typeof site.rebuildAgentSkills === "function") {
         await site.rebuildAgentSkills();
       }
+    } else if (target === "images") {
+      // pages written by an import, a Kit or by hand get the framing cuts
+      // and simple-img variants saveNode makes (haxtheweb/issues#3439);
+      // a haxcms-nodejs without it has nothing to do here
+      if (typeof site.rebuildPageImages === "function") {
+        await site.rebuildPageImages();
+      }
     }
     done.push(target);
   }
@@ -3937,6 +5308,24 @@ export function siteListOutput(commandRun, directory) {
 }
 
 // haxtheweb/issues#3127: order for a new node so it lands after its siblings
+// the id of the page a --parent option names, by id or slug. No option, an
+// empty one, or the word null is the top level (null). A parent the site
+// does not have is an error, the same as node:edit --parent.
+export function resolveParentOption(activeHaxsite, value) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const wanted = String(value).trim();
+  if (wanted === "" || wanted === "null") {
+    return null;
+  }
+  const parentNode = findNodeByIdOrSlug(activeHaxsite, wanted);
+  if (!parentNode) {
+    throw new Error(t("siteParentNotFound", { parent: wanted }));
+  }
+  return parentNode.id;
+}
+
 export function nextSiblingOrder(items, parent = null) {
   let max = -1;
   (items || []).forEach((item) => {
@@ -3952,6 +5341,48 @@ export function nextSiblingOrder(items, parent = null) {
 }
 
 // resolve a node by id, falling back to slug
+/**
+ * Items in an order where each item comes after its parent, when the parent
+ * is one of the items. Otherwise the order they came in is kept, and an item
+ * whose parent never appears (or a parent loop) keeps its place at the end.
+ */
+export function parentsFirst(items) {
+  if (!Array.isArray(items)) {
+    return items;
+  }
+  const ids = new Set(
+    items
+      .filter((item) => item && item.id !== undefined && item.id !== null)
+      .map((item) => String(item.id)),
+  );
+  const placed = new Set();
+  const out = [];
+  let pending = items.slice();
+  while (pending.length > 0) {
+    const next = [];
+    for (const item of pending) {
+      const parent =
+        item && item.parent !== undefined && item.parent !== null
+          ? String(item.parent)
+          : null;
+      if (parent === null || !ids.has(parent) || placed.has(parent)) {
+        out.push(item);
+        if (item && item.id !== undefined && item.id !== null) {
+          placed.add(String(item.id));
+        }
+      } else {
+        next.push(item);
+      }
+    }
+    if (next.length === pending.length) {
+      // a parent loop: nothing more can be placed, keep the rest as given
+      return out.concat(next);
+    }
+    pending = next;
+  }
+  return out;
+}
+
 export function findNodeByIdOrSlug(activeHaxsite, idOrSlug) {
   if (!activeHaxsite || !idOrSlug) {
     return null;
@@ -4023,7 +5454,7 @@ export async function resolveNodeContent(commandRun) {
     }
   }
   if (isUrl) {
-    // Security (H-2): route through safeFetch to block SSRF targets
+    // Security (ssrf-guarded-fetch): route through safeFetch to block SSRF targets
     // (private/loopback/link-local/metadata IPs) and cap redirects.
     const resp = await safeFetch(content);
     if (!resp.ok) {
@@ -4033,7 +5464,7 @@ export async function resolveNodeContent(commandRun) {
     }
     contents = await resp.text();
   } else if (isFile) {
-    // Security (L-1): canonicalize + reject null bytes for local paths.
+    // Security (safe-local-paths): canonicalize + reject null bytes for local paths.
     contents = fs.readFileSync(resolveLocalPath(content), "utf8");
     if (!format) {
       format = contentFormatFromPath(content);
@@ -4047,7 +5478,7 @@ export async function resolveNodeContent(commandRun) {
       contents = await load(contents);
       break;
     case "md": {
-      // Security (Stream-A): on-prem haxcms-nodejs handler in-process
+      // Security (in-process-converters): on-prem haxcms-nodejs handler in-process
       // (replaces @haxtheweb/open-apis broker); raw mode dropped —
       // haxcms-nodejs returns HTML at .data.data.contents.
       let resp = await invokeRoute(
@@ -4085,7 +5516,7 @@ export async function resolveNodeContent(commandRun) {
     }
     contents = contentNode.innerHTML;
   }
-  // Security (H-5): sanitize remote/scraped HTML before storing.
+  // Security (sanitize-remote-html): sanitize remote/scraped HTML before storing.
   // Objects (json/yaml format) pass through sanitizeIfString unchanged.
   return { contents: sanitizeIfString(contents), title: title };
 }
@@ -4105,7 +5536,9 @@ export function nodeEditsFromOptions(options, titleWasProvided = true) {
     "order",
     "published",
     "hideInMenu",
+    "locked",
     "theme",
+    "move",
   ].forEach((field) => {
     if (typeof options[field] !== "undefined") {
       edits[field] = options[field];
@@ -4123,128 +5556,339 @@ function toBoolean(value) {
   return Boolean(value);
 }
 
-// apply one or more field edits to a node. Content is written to the page
-// file; everything else is saved to site.json in a single update.
-export async function applyNodeEdits(activeHaxsite, page, edits, commandRun) {
-  let changed = [];
-  let structureChanged = false;
-  for (const field of Object.keys(edits)) {
+// throw when an in-process backend call (cliBridge) did not answer 2xx
+function assertBackendOk(resp, fallback) {
+  const res = resp && resp.res ? resp.res : null;
+  const data = res ? res.data : null;
+  const status =
+    data && typeof data.status === "number"
+      ? data.status
+      : res && typeof res.statusCode === "number"
+        ? res.statusCode
+        : null;
+  if (!res || data === null || (status !== null && status >= 400)) {
+    throw new Error(apiMessage(data, fallback));
+  }
+  return data;
+}
+
+function escapePageBreakAttribute(value) {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+// haxtheweb/issues#3292: the <page-break> the HAX editor sends in front of a
+// page body on save, describing the item's current properties. saveNode
+// re-applies every attribute and resets published, hide-in-menu,
+// override-pathauto, locked, tags, icon, image... when one is absent, so a
+// content save has to echo the item's existing state. description is left out
+// on purpose: saveNode then regenerates it from the new body, as the editor
+// does. `theme` overrides the page theme (null removes it).
+export function pageBreakForItem(item, overrides = {}) {
+  const m = item && item.metadata ? item.metadata : {};
+  const attrs = [
+    ["item-id", item.id],
+    ["title", item.title],
+    ["slug", item.slug],
+  ];
+  if (item.parent) {
+    attrs.push(["parent", item.parent]);
+  }
+  attrs.push(["order", item.order === undefined ? 0 : item.order]);
+  attrs.push(["depth", item.indent === undefined ? 0 : item.indent]);
+  if (m.published !== false) {
+    attrs.push(["published", true]);
+  }
+  if (m.hideInMenu) {
+    attrs.push(["hide-in-menu", true]);
+  }
+  if (m.overridePathauto) {
+    attrs.push(["override-pathauto", true]);
+  }
+  if (m.locked) {
+    attrs.push(["locked", true]);
+  }
+  const optional = [
+    ["tags", m.tags],
+    ["icon", m.icon],
+    ["image", m.image],
+    ["page-type", m.pageType],
+    ["related-items", m.relatedItems],
+    ["accent-color", m.accentColor],
+    ["link-url", m.linkUrl],
+    ["link-target", m.linkTarget],
+  ];
+  let theme = null;
+  if (m.theme && typeof m.theme === "object") {
+    theme = m.theme.key || m.theme.element || null;
+  }
+  if (Object.prototype.hasOwnProperty.call(overrides, "theme")) {
+    theme = overrides.theme;
+  }
+  optional.push(["developer-theme", theme]);
+  for (const [name, value] of optional) {
+    if (value !== undefined && value !== null && value !== "") {
+      attrs.push([name, value]);
+    }
+  }
+  // booleans are written name="name": older haxcms-nodejs releases read a
+  // bare attribute (published) as unset
+  const html = attrs
+    .map(
+      ([name, value]) =>
+        `${name}="${escapePageBreakAttribute(value === true ? name : value)}"`,
+    )
+    .join(" ");
+  return `<page-break ${html}></page-break>`;
+}
+
+// the title a page gets when it has none, and the rule for "none": empty,
+// only white space, or the text "null" in any case. Same rule as the
+// haxcms-nodejs and haxcms-php APIs.
+export const DEFAULT_PAGE_TITLE = "New page";
+
+export function pageTitleOrDefault(value) {
+  const title =
+    value === null || value === undefined ? "" : String(value).trim();
+  return title === "" || title.toLowerCase() === "null"
+    ? DEFAULT_PAGE_TITLE
+    : title;
+}
+
+// --move <direction>: the item operation each direction runs
+export const NODE_MOVE_OPERATIONS = {
+  up: "moveUp",
+  down: "moveDown",
+  indent: "indent",
+  outdent: "outdent",
+};
+
+const NODE_EDIT_ITEM_OPERATIONS = [
+  ["title", "setTitle"],
+  ["slug", "setSlug"],
+  ["description", "setDescription"],
+  ["tags", "setTags"],
+  ["published", "setPublished"],
+  ["hideInMenu", "setHideInMenu"],
+];
+
+// haxtheweb/issues#3292: the backend calls node:edit makes, in order, for a
+// set of already-validated edits. Content and the page theme are one saveNode
+// (PATCH v1/content/:id) like an editor save; every other field is the item
+// PATCH operation the API runs (PATCH v1/items/:id). `body` is the page body
+// to save when content or theme changes. `parent` is an item id or null.
+export function nodeEditRequests(page, edits, items = [], body = "") {
+  const has = (field) => Object.prototype.hasOwnProperty.call(edits, field);
+  const requests = [];
+  // a locked page refuses every change but setLocked, so an unlock goes
+  // before the other edits and a lock after them
+  const lockRequest = has("locked")
+    ? {
+        fields: ["locked"],
+        route: `v1/items/${page.id}`,
+        body: { operation: "setLocked", locked: toBoolean(edits.locked) },
+      }
+    : null;
+  if (lockRequest && !lockRequest.body.locked) {
+    requests.push(lockRequest);
+  }
+  if (has("content") || has("theme")) {
+    const fields = [];
+    if (has("content")) {
+      fields.push("content");
+    }
+    if (has("theme")) {
+      fields.push("theme");
+    }
+    requests.push({
+      fields: fields,
+      route: `v1/content/${page.id}`,
+      body: {
+        content:
+          pageBreakForItem(page, has("theme") ? { theme: edits.theme } : {}) +
+          (body === null || body === undefined ? "" : String(body)),
+      },
+    });
+  }
+  for (const [field, operation] of NODE_EDIT_ITEM_OPERATIONS) {
+    if (!has(field)) {
+      continue;
+    }
     let value = edits[field];
-    if (value === "null") {
-      value = null;
+    if (field === "published" || field === "hideInMenu") {
+      value = toBoolean(value);
+    } else if (value === null || value === undefined) {
+      value = "";
+    } else {
+      value = String(value);
     }
-    switch (field) {
-      case "content": {
-        const resolved = await resolveNodeContent({
-          options: {
-            ...commandRun.options,
-            content: value === null ? "" : value,
-          },
-        });
-        const safeContent = resolved ? resolved.contents : "";
-        if (
-          typeof safeContent === "string" &&
-          (await page.writeLocation(
-            safeContent,
-            activeHaxsite.siteDirectory || "",
-          ))
-        ) {
-          // keep pages/<id>/index.json|md|... in step with index.html
-          if (typeof activeHaxsite.writePageAlternateFormats === "function") {
-            await activeHaxsite.writePageAlternateFormats(page, safeContent);
-          }
-          changed.push("content");
-        } else {
-          throw new Error(t("siteFailedWritePageContent", { id: page.id }));
-        }
-        break;
+    requests.push({
+      fields: [field],
+      route: `v1/items/${page.id}`,
+      body: { operation: operation, [field]: value },
+    });
+  }
+  if (has("parent") || has("order")) {
+    const currentParent = page.parent ? page.parent : null;
+    const newParent = has("parent") && edits.parent ? edits.parent : null;
+    const parent = has("parent") ? newParent : currentParent;
+    let order;
+    if (has("order")) {
+      order = edits.order;
+    } else if (has("parent")) {
+      // haxtheweb/issues#3127: like the API's setParent, a page given a
+      // parent (even its current one) goes after the last of its siblings
+      order = nextSiblingOrder(
+        (items || []).filter((item) => item && item.id !== page.id),
+        parent,
+      );
+    } else {
+      order = parseInt(page.order);
+      if (Number.isNaN(order)) {
+        order = 0;
       }
-      case "slug": {
-        const cleanSlug =
-          typeof HAXCMS.generateSlugName === "function"
-            ? HAXCMS.generateSlugName(value)
-            : value;
-        if (cleanSlug) {
-          page.slug =
-            typeof activeHaxsite.getUniqueSlugName === "function"
-              ? activeHaxsite.getUniqueSlugName(cleanSlug, page, false)
-              : cleanSlug;
-          page.metadata = page.metadata || {};
-          // a hand-set slug should not be regenerated from the title
-          page.metadata.overridePathauto = true;
-          structureChanged = true;
-          changed.push("slug");
-        }
-        break;
+    }
+    const fields = [];
+    if (has("parent")) {
+      fields.push("parent");
+    }
+    if (has("order")) {
+      fields.push("order");
+    }
+    requests.push({
+      fields: fields,
+      route: `v1/items/${page.id}`,
+      body: { operation: "setParent", parent: parent, order: order },
+    });
+  }
+  // last, so a move is made from where --parent / --order just put the page
+  if (has("move")) {
+    requests.push({
+      fields: ["move"],
+      route: `v1/items/${page.id}`,
+      body: { operation: NODE_MOVE_OPERATIONS[edits.move] },
+    });
+  }
+  if (lockRequest && lockRequest.body.locked) {
+    requests.push(lockRequest);
+  }
+  return requests;
+}
+
+// apply one or more field edits to a node through the same haxcms-nodejs
+// operations the API runs (haxtheweb/issues#3292), so a CLI edit leaves
+// site.json exactly as the same edit through the API would.
+export async function applyNodeEdits(activeHaxsite, page, edits, commandRun) {
+  const options = commandRun && commandRun.options ? commandRun.options : {};
+  const clean = {};
+  for (const field of Object.keys(edits)) {
+    clean[field] = edits[field] === "null" ? null : edits[field];
+  }
+  // a title can't be the text "null" or blank: it becomes the default title,
+  // the same rule the API keeps
+  if (Object.prototype.hasOwnProperty.call(edits, "title")) {
+    clean.title = pageTitleOrDefault(edits.title);
+  }
+  const has = (field) => Object.prototype.hasOwnProperty.call(clean, field);
+  // validate everything before the first write
+  if (has("parent")) {
+    if (clean.parent) {
+      const parentNode = findNodeByIdOrSlug(activeHaxsite, clean.parent);
+      if (!parentNode) {
+        throw new Error(t("siteParentNotFound", { parent: clean.parent }));
       }
-      case "tags":
-        page.metadata = page.metadata || {};
-        page.metadata.tags = value;
-        structureChanged = true;
-        changed.push("tags");
-        break;
-      case "published":
-      case "hideInMenu":
-        page.metadata = page.metadata || {};
-        page.metadata[field] = toBoolean(value);
-        structureChanged = true;
-        changed.push(field);
-        break;
-      case "theme":
-        page.metadata = page.metadata || {};
-        if (value) {
-          const themes = await HAXCMS.getThemes();
-          if (!themes[value]) {
-            throw new Error(t("siteUnknownTheme", { theme: value }));
-          }
-          page.metadata.theme = themes[value];
-        } else {
-          delete page.metadata.theme;
-        }
-        structureChanged = true;
-        changed.push("theme");
-        break;
-      case "parent":
-        if (value) {
-          const parentNode = findNodeByIdOrSlug(activeHaxsite, value);
-          if (!parentNode) {
-            throw new Error(t("siteParentNotFound", { parent: value }));
-          }
-          if (parentNode.id === page.id) {
-            throw new Error(t("siteOwnParent"));
-          }
-          page.parent = parentNode.id;
-        } else {
-          page.parent = null;
-        }
-        structureChanged = true;
-        changed.push("parent");
-        break;
-      case "order": {
-        const order = parseInt(value);
-        if (Number.isNaN(order)) {
-          throw new Error(t("siteOrderNotNumber", { flag: "--order", value }));
-        }
-        page.order = order;
-        structureChanged = true;
-        changed.push("order");
-        break;
+      if (parentNode.id === page.id) {
+        throw new Error(t("siteOwnParent"));
       }
-      default:
-        // title, description
-        page[field] = value;
-        structureChanged = true;
-        changed.push(field);
-        break;
+      clean.parent = parentNode.id;
+    } else {
+      clean.parent = null;
     }
   }
-  if (structureChanged) {
-    let resp = await activeHaxsite.updateNode(page);
-    if (commandRun.options.v) {
-      log(resp, "silly");
+  if (has("order")) {
+    const order = parseInt(clean.order);
+    if (Number.isNaN(order)) {
+      throw new Error(
+        t("siteOrderNotNumber", { flag: "--order", value: clean.order }),
+      );
+    }
+    clean.order = order;
+  }
+  if (has("move")) {
+    const direction = String(clean.move === null ? "" : clean.move)
+      .trim()
+      .toLowerCase();
+    if (
+      !Object.prototype.hasOwnProperty.call(NODE_MOVE_OPERATIONS, direction)
+    ) {
+      throw new Error(
+        t("siteMoveInvalid", {
+          flag: "--move",
+          choices: Object.keys(NODE_MOVE_OPERATIONS).join(", "),
+          value: clean.move,
+        }),
+      );
+    }
+    clean.move = direction;
+  }
+  if (has("theme")) {
+    if (clean.theme) {
+      const themes = await HAXCMS.getThemes();
+      if (!themes || !themes[clean.theme]) {
+        throw new Error(t("siteUnknownTheme", { theme: clean.theme }));
+      }
+    } else {
+      clean.theme = null;
     }
   }
-  if (changed.length > 0 && !commandRun.options.quiet) {
+  let body = "";
+  if (has("content")) {
+    const resolved = await resolveNodeContent({
+      options: {
+        ...options,
+        content: clean.content === null ? "" : clean.content,
+      },
+    });
+    body = resolved ? resolved.contents : "";
+    if (typeof body !== "string") {
+      throw new Error(t("siteFailedWritePageContent", { id: page.id }));
+    }
+  } else if (has("theme")) {
+    // a theme change is an editor save of the unchanged body
+    body = await activeHaxsite.getPageContent(page);
+  }
+  const items =
+    activeHaxsite.manifest && Array.isArray(activeHaxsite.manifest.items)
+      ? activeHaxsite.manifest.items
+      : [];
+  const requests = nodeEditRequests(page, clean, items, body);
+  const changed = [];
+  if (requests.length === 0) {
+    return changed;
+  }
+  const cliBridge = await getHaxcmsNodejsCli();
+  const site = { name: activeHaxsite.name };
+  for (const request of requests) {
+    const resp = await cliBridge.cliBridge(
+      request.route,
+      { site: site, ...request.body },
+      "patch",
+    );
+    const data = assertBackendOk(
+      resp,
+      request.fields.includes("content")
+        ? t("siteFailedWritePageContent", { id: page.id })
+        : t("siteNoApiResponse"),
+    );
+    if (options.v) {
+      log(data, "silly");
+    }
+    changed.push(...request.fields);
+  }
+  if (changed.length > 0 && !options.quiet) {
     log(
       `node:edit updated ${changed.join(", ")} on "${page.title}" (${page.id})`,
     );
@@ -4281,6 +5925,8 @@ export function siteNodeOperations(search = null) {
     { value: "order", label: t("siteNodeOpOrder") },
     { value: "theme", label: t("siteNodeOpTheme") },
     { value: "hideInMenu", label: t("siteNodeOpHideInMenu") },
+    { value: "move", label: t("siteNodeOpMove") },
+    { value: "locked", label: t("siteNodeOpLocked") },
   ];
   if (search) {
     for (const op of obj) {
@@ -4293,7 +5939,7 @@ export function siteNodeOperations(search = null) {
   return obj;
 }
 
-// Security (Stream-A): openApiBroker() removed — the deprecated
+// Security (in-process-converters): openApiBroker() removed — the deprecated
 // @haxtheweb/open-apis broker (dynamic-importing handlers from that package's
 // dist/) was replaced by in-process invokeRoute() calls against haxcms-nodejs
 // route handlers (see IMPORT_STRUCTURE_MAP above and the string-converter
@@ -4477,10 +6123,177 @@ export async function applySiteLanguage(commandRun, project) {
   }
 }
 
+// haxtheweb/issues#3292: the createSite request for a new site. Flags the
+// user gave (--theme, --description, --title) are sent; everything else is
+// left to the API's createSite so a CLI-made site matches a dashboard-made one.
+export function newSiteRequest(options = {}, project = {}) {
+  const site = { name: project.name };
+  // --title: the site's title (createSite keeps the machine name without it)
+  if (typeof options.title === "string" && options.title.trim() !== "") {
+    site.title = options.title;
+  }
+  const theme = options.theme ? options.theme : project.theme;
+  if (theme) {
+    site.theme = theme;
+  }
+  const description = options.description
+    ? options.description
+    : project.description;
+  if (typeof description === "string" && description !== "") {
+    site.description = description;
+  }
+  return { site: site };
+}
+
+// haxtheweb/issues#3434: Kit answers. --choice id=value, repeatable; the
+// value is read by the Kit's question type (skeleton `choices`) before it is
+// sent: boolean takes true/false/yes/no, pages takes a comma-separated list
+// of page ids, the rest are text.
+export function collectChoice(value, previous = {}) {
+  const raw = typeof value === "string" ? value : "";
+  const at = raw.indexOf("=");
+  if (at < 1) {
+    throw new Error(t("siteChoiceFormat", { value: raw }));
+  }
+  const answers = isObjectLike(previous) ? { ...previous } : {};
+  answers[raw.slice(0, at).trim()] = raw.slice(at + 1);
+  return answers;
+}
+
+export function skeletonChoiceList(skeleton) {
+  return isObjectLike(skeleton) && Array.isArray(skeleton.choices)
+    ? skeleton.choices.filter(
+        (c) => isObjectLike(c) && typeof c.id === "string" && c.id !== "",
+      )
+    : [];
+}
+
+export function coerceChoiceAnswers(choices, answers = {}) {
+  const byId = {};
+  choices.forEach((c) => {
+    byId[c.id] = c;
+  });
+  const out = {};
+  for (const id of Object.keys(answers)) {
+    const value = answers[id];
+    const choice = byId[id];
+    if (!choice || typeof value !== "string") {
+      // unknown ids are sent as given; createSite says what is wrong
+      out[id] = value;
+      continue;
+    }
+    if (choice.type === "boolean") {
+      const v = value.trim().toLowerCase();
+      if (v === "true" || v === "yes" || v === "y" || v === "1") {
+        out[id] = true;
+      } else if (v === "false" || v === "no" || v === "n" || v === "0") {
+        out[id] = false;
+      } else {
+        out[id] = value;
+      }
+    } else if (choice.type === "pages") {
+      out[id] = value
+        .split(",")
+        .map((v) => v.trim())
+        .filter((v) => v !== "");
+    } else {
+      out[id] = value;
+    }
+  }
+  return out;
+}
+
+// ask the Kit's unanswered questions in an interactive run
+export async function promptChoiceAnswers(choices, answers = {}) {
+  const out = { ...answers };
+  for (const choice of choices) {
+    if (Object.prototype.hasOwnProperty.call(out, choice.id)) {
+      continue;
+    }
+    const message = choice.label || choice.id;
+    const options = Array.isArray(choice.options)
+      ? choice.options
+          .filter((o) => isObjectLike(o) && typeof o.value === "string")
+          .map((o) => ({ value: o.value, label: o.label || o.value }))
+      : [];
+    let value;
+    if (choice.type === "boolean") {
+      value = await p.confirm({
+        message: message,
+        initialValue: choice.default === true,
+      });
+    } else if (choice.type === "pages" && options.length) {
+      value = await p.multiselect({
+        message: message,
+        options: options,
+        initialValues: Array.isArray(choice.default)
+          ? choice.default
+          : options.map((o) => o.value),
+        required: false,
+      });
+    } else if (
+      (choice.type === "select" || choice.type === "theme") &&
+      options.length
+    ) {
+      value = await p.select({
+        message: message,
+        options: options,
+        initialValue:
+          typeof choice.default === "string"
+            ? choice.default
+            : options[0].value,
+      });
+    } else {
+      value = await p.text({
+        message: message,
+        placeholder: choice.description || "",
+        initialValue: typeof choice.default === "string" ? choice.default : "",
+        validate: (v) =>
+          choice.required && (!v || String(v).trim() === "")
+            ? t("siteChoiceRequired", { choice: message })
+            : undefined,
+      });
+    }
+    if (p.isCancel(value)) {
+      throw new Error(t("siteChoicesCancelled"));
+    }
+    out[choice.id] = value;
+  }
+  return out;
+}
+
+// the backend's own resolver (haxcms-nodejs src/lib/skeletonChoices.js),
+// used for a --skeleton-file Kit; null on a haxcms-nodejs that predates Kits
+let skeletonChoicesResolver;
+async function loadSkeletonChoicesResolver() {
+  if (typeof skeletonChoicesResolver === "undefined") {
+    try {
+      // optional: ships in haxcms-nodejs releases after 26.11, and an older
+      // one has no Kits (the caller says so), so it is not a static import
+      const optionalModule =
+        "@haxtheweb/haxcms-nodejs/dist/lib/skeletonChoices.js";
+      const mod = await import(optionalModule);
+      const lib = mod && mod.applySkeletonChoices ? mod : mod && mod.default;
+      skeletonChoicesResolver =
+        lib && typeof lib.applySkeletonChoices === "function"
+          ? lib.applySkeletonChoices
+          : null;
+    } catch {
+      skeletonChoicesResolver = null;
+    }
+  }
+  return skeletonChoicesResolver;
+}
+
+// a createSite refusal (or a local Kit refusal) in the user's language
+function createSiteFailure(body) {
+  return new Error(apiMessage(body, t("siteNoApiResponse")));
+}
+
 export async function siteProcess(commandRun, project, port = "3000") {
   // auto select operations to perform if requested
-  // Security (M-2): defense-in-depth re-check of --npm-client at the point it
-  // is interpolated into exec() shell strings. create.js validates earlier,
+  // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
+  // is run as a program. create.js validates earlier,
   // but the site/webcomponent subcommand option paths can bypass that check.
   if (commandRun.options.npmClient) {
     commandRun.options.npmClient = validateNpmClient(
@@ -4495,27 +6308,11 @@ export async function siteProcess(commandRun, project, port = "3000") {
       project.extras = ["launch"];
     }
   }
-  let siteRequest = {
-    site: {
-      name: project.name,
-      description: "own course",
-      theme: commandRun.options.theme
-        ? commandRun.options.theme
-        : project.theme
-          ? project.theme
-          : "clean-one",
-    },
-    build: {
-      type: "own",
-      structure: "course",
-      items: null,
-      files: null,
-    },
-    theme: {
-      color: "green",
-      icon: "av:library-add",
-    },
-  };
+  // haxtheweb/issues#3292: the same request the API's createSite gets from
+  // the dashboard. Only what the user chose is sent; createSite fills in its
+  // own defaults (clean-two theme, the default-starter "Home" page, no build
+  // block).
+  let siteRequest = newSiteRequest(commandRun.options, project);
   let skeletonFilePath = commandRun.options.skeletonFile
     ? commandRun.options.skeletonFile
     : project.skeletonFile
@@ -4540,11 +6337,32 @@ export async function siteProcess(commandRun, project, port = "3000") {
   ) {
     throw new Error(t("siteSkeletonNoImport", { flag: "--import-site" }));
   }
+  const givenChoices = isObjectLike(commandRun.options.choice)
+    ? commandRun.options.choice
+    : {};
+  if (
+    Object.keys(givenChoices).length > 0 &&
+    !skeletonFilePath &&
+    !skeletonMachineName
+  ) {
+    throw new Error(
+      t("siteChoiceNeedsKit", {
+        nameFlag: "--skeleton-machine-name",
+        fileFlag: "--skeleton-file",
+      }),
+    );
+  }
+  // the Kit's questions are asked only in an interactive run
+  const askChoices = Boolean(
+    commandRun.options.i && !commandRun.options.auto && !commandRun.options.y,
+  );
   if (skeletonFilePath || skeletonMachineName) {
-    siteRequest.build.structure = "from-skeleton";
-    siteRequest.build.type = "skeleton";
-    siteRequest.build.items = [];
-    siteRequest.build.files = [];
+    siteRequest.build = {
+      structure: "from-skeleton",
+      type: "skeleton",
+      items: [],
+      files: [],
+    };
     if (skeletonMachineName) {
       const normalizedMachineName =
         normalizeSkeletonMachineName(skeletonMachineName);
@@ -4552,9 +6370,64 @@ export async function siteProcess(commandRun, project, port = "3000") {
         throw new Error(t("siteInvalidSkeletonName"));
       }
       siteRequest.build.skeletonMachineName = normalizedMachineName;
+      // Kit answers: createSite fills them in (haxtheweb/issues#3434)
+      const skeletonRoute =
+        allRoutesLib.allRoutes.system.map.get["skeletons/:skeletonName"];
+      const skeletonResponse =
+        typeof skeletonRoute === "function"
+          ? await invokeRoute(
+              skeletonRoute,
+              {},
+              { name: normalizedMachineName, user_token: "fakeToken" },
+              { skeletonName: normalizedMachineName },
+            )
+          : null;
+      const installedSkeleton =
+        skeletonResponse &&
+        skeletonResponse.data &&
+        isObjectLike(skeletonResponse.data.data)
+          ? skeletonResponse.data.data
+          : null;
+      const choices = skeletonChoiceList(installedSkeleton);
+      let answers = coerceChoiceAnswers(choices, givenChoices);
+      if (askChoices && choices.length) {
+        answers = await promptChoiceAnswers(choices, answers);
+      }
+      if (choices.length || Object.keys(answers).length > 0) {
+        siteRequest.build.choices = answers;
+      }
     } else if (skeletonFilePath) {
       const skeletonFileData = loadSkeletonFileData(skeletonFilePath);
-      const skeleton = skeletonFileData.skeleton;
+      let skeleton = skeletonFileData.skeleton;
+      const choices = skeletonChoiceList(skeleton);
+      if (choices.length || Object.keys(givenChoices).length) {
+        // a Kit file is not installed, so its answers are filled in here,
+        // with the backend's own resolver, before the build is sent
+        const applySkeletonChoices = await loadSkeletonChoicesResolver();
+        if (!applySkeletonChoices) {
+          throw new Error(t("siteChoicesNeedNewerBackend"));
+        }
+        let answers = coerceChoiceAnswers(choices, givenChoices);
+        if (askChoices && choices.length) {
+          answers = await promptChoiceAnswers(choices, answers);
+        }
+        const themes = HAXCMS.getThemes();
+        const answered = applySkeletonChoices(
+          skeleton,
+          answers,
+          isObjectLike(themes) ? Object.keys(themes) : [],
+        );
+        if (!answered.ok) {
+          const failure = { message: answered.message };
+          if (answered.choice) {
+            failure.choice = answered.choice;
+          }
+          throw createSiteFailure(
+            annotateApiBody({ status: 400, data: failure }, 400),
+          );
+        }
+        skeleton = answered.skeleton;
+      }
       siteRequest.build.structure = skeleton.build.structure;
       siteRequest.build.type = skeleton.build.type;
       siteRequest.build.items = skeleton.build.items;
@@ -4579,14 +6452,17 @@ export async function siteProcess(commandRun, project, port = "3000") {
   // allow for importSite option
   if (commandRun.options.importSite) {
     if (!commandRun.options.importStructure) {
-      // assume hax to hax if it's not defined
-      commandRun.options.importStructure = "haxcmsToSite";
+      // a local file picks its importer by extension; otherwise assume
+      // hax to hax
+      commandRun.options.importStructure = defaultImportStructure(
+        commandRun.options.importSite,
+      );
     }
-    // Security (Stream-A): verify this is a valid import structure and route
+    // Security (in-process-converters): verify this is a valid import structure and route
     // it in-process to the on-prem haxcms-nodejs handler (replaces the
     // @haxtheweb/open-apis broker + MicroFrontendRegistry lookup). Platform
-    // converters go through the site/import/:platform dispatcher; docx/xlsx
-    // use their own actions routes.
+    // converters go through the site/import/:platform dispatcher; file
+    // importers get the local file as their upload.
     const importConfig =
       IMPORT_STRUCTURE_MAP[commandRun.options.importStructure];
     if (commandRun.options.importStructure && importConfig) {
@@ -4599,10 +6475,29 @@ export async function siteProcess(commandRun, project, port = "3000") {
           { platform: importConfig.platform },
         );
       } else {
-        resp = await invokeRoute(
-          allRoutesLib.allRoutes.system.map.post[importConfig.routeKey],
-          { repoUrl: commandRun.options.importSite },
-        );
+        const upload = importFileUpload(commandRun.options.importSite);
+        const importRoute =
+          allRoutesLib.allRoutes.system.map.post[importConfig.routeKey];
+        if (typeof importRoute !== "function") {
+          // the installed haxcms-nodejs predates this importer
+          resp = {
+            statusCode: 501,
+            data: { error: t("siteImportNotInBackend") },
+          };
+        } else if (!upload) {
+          resp = {
+            statusCode: 400,
+            data: { error: t("siteImportNeedsLocalFile") },
+          };
+        } else {
+          resp = await invokeRoute(
+            importRoute,
+            { method: "site" },
+            {},
+            {},
+            upload,
+          );
+        }
       }
       const importedData =
         resp && resp.data && resp.data.data ? resp.data.data : null;
@@ -4622,13 +6517,16 @@ export async function siteProcess(commandRun, project, port = "3000") {
         );
       }
       if (importedData && importedData.items) {
+        siteRequest.build = siteRequest.build || {};
         siteRequest.build.structure = "import";
         siteRequest.build.items = importedData.items;
       }
       if (importedData && importedData.files) {
+        siteRequest.build = siteRequest.build || {};
         siteRequest.build.files = importedData.files;
       }
       if (importedData && importedData.siteFiles) {
+        siteRequest.build = siteRequest.build || {};
         siteRequest.build.siteFiles = importedData.siteFiles;
       }
       if (importedData && importedData.site) {
@@ -4638,7 +6536,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
     // hidden import methodologies
     else if (commandRun.options.importStructure) {
       if (commandRun.options.importStructure === "drupal7-book-print-html") {
-        // Security (H-2): fetch the import source through safeFetch so SSRF
+        // Security (ssrf-guarded-fetch): fetch the import source through safeFetch so SSRF
         // targets (loopback/private/metadata) are rejected before the request.
         let siteContent = "";
         try {
@@ -4672,7 +6570,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
               indent: depth,
               title: branch1.querySelector("h1").innerText,
               slug: itemID.replace("-", "/"),
-              // Security (H-5): sanitize scraped Drupal7 body HTML before storing.
+              // Security (sanitize-remote-html): sanitize scraped Drupal7 body HTML before storing.
               contents: sanitizeIfString(
                 branch1.querySelector(`.field.field-name-body .field-item`)
                   .innerHTML,
@@ -4692,7 +6590,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
                 indent: depth,
                 title: branch2.querySelector("h1").innerText,
                 slug: itemID.replace("-", "/"),
-                // Security (H-5): sanitize scraped Drupal7 body HTML before storing.
+                // Security (sanitize-remote-html): sanitize scraped Drupal7 body HTML before storing.
                 contents: sanitizeIfString(
                   branch2.querySelector(`.field.field-name-body .field-item`)
                     .innerHTML,
@@ -4712,7 +6610,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
                   indent: depth,
                   title: branch3.querySelector("h1").innerText,
                   slug: itemID.replace("-", "/"),
-                  // Security (H-5): sanitize scraped Drupal7 body HTML before storing.
+                  // Security (sanitize-remote-html): sanitize scraped Drupal7 body HTML before storing.
                   contents: sanitizeIfString(
                     branch3.querySelector(`.field.field-name-body .field-item`)
                       .innerHTML,
@@ -4727,7 +6625,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
           // Obtain all images to bring along with the spider request; strip
           // leading slashes from the keys so both backends' bulk-import
           // normalizeBulkImportName() accepts them (it rejects leading '/').
-          // Security (H-3): each image URL is SSRF-validated inside the helper
+          // Security (ssrf-guarded-fetch): each image URL is SSRF-validated inside the helper
           // before being recorded.
           const importOrigin = new URL(commandRun.options.importSite).origin;
           const { files: drupalFiles, skipped: drupalSkipped } =
@@ -4739,15 +6637,16 @@ export async function siteProcess(commandRun, project, port = "3000") {
               log(`Skipping image URL (SSRF-guarded): ${skippedUrl}`, "warn");
             }
           }
-          siteRequest.build.files = drupalFiles;
-          siteRequest.build.structure = "import";
-          siteRequest.build.items = items;
+          siteRequest.build = {
+            structure: "import",
+            items: items,
+            files: drupalFiles,
+          };
         }
       }
     }
   }
   HAXCMS.cliWritePath = `${project.path}`;
-  ensureTwigConstantFunction();
   let res = await invokeRoute(
     allRoutesLib.allRoutes.system.map.post["sites"],
     siteRequest,
@@ -4756,6 +6655,17 @@ export async function siteProcess(commandRun, project, port = "3000") {
       site_token: "fakeToken",
     },
   );
+  // a refused Kit answer creates nothing: say why and stop
+  if (
+    siteRequest.build &&
+    siteRequest.build.choices &&
+    res &&
+    typeof res.statusCode === "number" &&
+    res.statusCode >= 400
+  ) {
+    throw createSiteFailure(res.data);
+  }
+
   // so we run it and then clear the screen
   // this is a bit of a hack but it works to give the user the feedback that the site was
   // created successfully, but only if not in quiet mode (default)
@@ -4811,7 +6721,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
 
   if (project.gitRepo && !commandRun.options.isMonorepo) {
     try {
-      // Security (R2-H-2): no shell string, so the site name / path can't
+      // Security (strict-names): no shell string, so the site name / path can't
       // inject commands
       await initGitRepo(path.join(project.path, project.name), project.gitRepo);
     } catch {
@@ -4851,15 +6761,16 @@ export async function siteProcess(commandRun, project, port = "3000") {
   }
   // options for install, git and other extras
   // can't launch if we didn't install first so launch implies installation
+  await offerSiteAlias(commandRun, project);
   if (
     project.extras &&
     project.extras.includes &&
     project.extras.includes("launch")
   ) {
     let optionPath = `${project.path}/${project.name}`;
-    // Security (M-4 / R2-H-1): scoped JWT-disable for local launch; the server
-    // binds loopback on its own in this mode. 'command' is shown to the user
-    // as the "launch later" instructions (issue #2993).
+    // Security (loopback-dev-server): scoped JWT-disable for local launch; the
+    // server is pinned to loopback via localHaxcmsServerEnv. 'command' is
+    // shown to the user as the "launch later" instructions (issue #2993).
     let command = `hax serve`;
     if (!commandRun.options.quiet) {
       p.note(`${merlinSays(`${t("siteSummonedDaemon")} 👹`)}
@@ -4884,10 +6795,9 @@ ${color.underline(color.cyan(`http://localhost:${port}`))}
       // resolution fails.
       await spawnHaxcmsNodejs(
         optionPath,
-        {
-          ...process.env,
+        localHaxcmsServerEnv(process.env, {
           HAXCMS_DISABLE_JWT_CHECKS: "true",
-        },
+        }),
         commandRun.options.y,
       );
     } catch {
@@ -4898,6 +6808,80 @@ ${color.underline(color.cyan(`http://localhost:${port}`))}
     let nextSteps = `cd ${project.path}/${project.name} && hax serve`;
     p.note(t("siteReadyToGo", { name: project.name }));
     p.outro(nextSteps);
+  }
+}
+
+// haxtheweb/issues#3229: after an interactive `hax site <name>`, offer (never
+// assume) an alias for the new site. Scripted runs (--y / --no-i) skip this;
+// they can call `hax alias add` themselves.
+export async function offerSiteAlias(commandRun, project) {
+  if (
+    commandRun.options.y ||
+    commandRun.options.i === false ||
+    commandRun.options.quiet ||
+    !process.stdin.isTTY
+  ) {
+    return null;
+  }
+  const wanted = await p.confirm({
+    message: t("aliasOfferPrompt", { name: project.name }),
+    initialValue: false,
+  });
+  if (p.isCancel(wanted) || wanted !== true) {
+    return null;
+  }
+  const name = await p.text({
+    message: t("aliasOfferName"),
+    initialValue: project.name,
+    validate: (value) => {
+      try {
+        normalizeAliasName(value);
+      } catch (e) {
+        return e.message;
+      }
+    },
+  });
+  if (p.isCancel(name)) {
+    return null;
+  }
+  const where = await p.select({
+    message: t("aliasOfferWhere"),
+    options: [
+      { value: "user", label: t("aliasOfferUser", { file: userAliasFile() }) },
+      {
+        value: "project",
+        label: t("aliasOfferProject", {
+          file: path.join(project.path, PROJECT_ALIAS_FILE),
+        }),
+      },
+    ],
+  });
+  if (p.isCancel(where)) {
+    return null;
+  }
+  try {
+    const result = addAlias({
+      file:
+        where === "project"
+          ? path.join(project.path, PROJECT_ALIAS_FILE)
+          : userAliasFile(),
+      name: name,
+      root: path.join(project.path, project.name),
+      project: where === "project",
+      overwrite: false,
+    });
+    p.note(
+      t("aliasAdded", {
+        alias: result.name,
+        root: result.alias.root,
+        file: result.file,
+      }),
+    );
+    return result;
+  } catch (e) {
+    // an alias is a convenience; never fail site creation over it
+    log(e.message, "warn");
+    return null;
   }
 }
 
@@ -4966,6 +6950,23 @@ export async function siteSkeletonList(asOptions = false) {
     });
   }
   return options;
+}
+
+/**
+ * Whether an explicitly requested theme can be used to create a site.
+ * The interactive prompt only lists common themes, but a theme named on
+ * purpose (e.g. --theme training-theme) is valid when it is installed at all,
+ * hidden or not, matching `site:theme` and the API's createSite.
+ */
+export async function isValidSiteTheme(themeKey) {
+  if (!themeKey || typeof themeKey !== "string") {
+    return false;
+  }
+  if (themeKey === "custom-theme") {
+    return true;
+  }
+  const themes = (await HAXCMS.getThemes()) || {};
+  return Object.prototype.hasOwnProperty.call(themes, themeKey);
 }
 
 export async function siteThemeList(coreOnly = true, directory = null) {
@@ -5068,6 +7069,31 @@ export async function siteThemeList(coreOnly = true, directory = null) {
  * backends that read `theme.variables.*` never see undefined.
  * Returns a copy so the cached theme registry is never mutated.
  */
+// haxtheweb/issues#3292: switch the site theme through the appearance
+// settings operation the API's PATCH /v1/site/appearance runs.
+export function siteThemeRequest(siteName, themeKey) {
+  return {
+    site: { name: siteName },
+    manifest: {
+      theme: { "manifest-metadata-theme-element": themeKey },
+    },
+  };
+}
+
+async function setSiteThemeThroughBackend(activeHaxsite, themeKey, commandRun) {
+  const cliBridge = await getHaxcmsNodejsCli();
+  const resp = await cliBridge.cliBridge(
+    "v1/site/appearance",
+    siteThemeRequest(activeHaxsite.name, themeKey),
+    "patch",
+  );
+  assertBackendOk(resp, t("siteUnknownTheme", { theme: themeKey }));
+  if (commandRun.options.v) {
+    log(resp.res.data, "silly");
+  }
+  return resp.res.data;
+}
+
 export function withSiteThemeVariables(nextTheme, previousTheme) {
   const next = { ...(nextTheme || {}) };
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -5085,7 +7111,7 @@ async function customSiteTheme(commandRun, project) {
   project.customThemeName = commandRun.options.customThemeName
     ? commandRun.options.customThemeName
     : project.customThemeName;
-  // Security (R2-M-2): the name becomes a file path, a JS import line in
+  // Security (strict-names): the name becomes a file path, a JS import line in
   // custom.js and a class name in generated code. Enforce the rule here too
   // so no caller (CLI flag, prompt, programmatic) can pass ../ or quotes.
   if (
@@ -5222,7 +7248,7 @@ async function customSiteTheme(commandRun, project) {
   activeHaxsite.manifest.save(false);
 
   // install and build theme dependencies
-  // Security (R2-H-2 / R2-L-1): site path travels as cwd, not shell text
+  // Security (strict-names, no-shell-strings): site path travels as cwd, not shell text
   const npmClient = validateNpmClient(commandRun.options.npmClient || "npm");
   const customDir = path.join(sitePath, "custom");
   await runCommand(npmClient, ["install"], { cwd: customDir });

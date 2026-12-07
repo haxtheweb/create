@@ -1,3 +1,7 @@
 node_modules
 dist
 .git
+# Security: the image is built with COPY . ., so keep the security audit's
+# local working reports (git-ignored, see SECURITY-AUDIT.md) out of the build
+# context; nothing in the image reads them
+security_best_practices_report*

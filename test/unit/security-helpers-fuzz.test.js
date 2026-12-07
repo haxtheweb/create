@@ -7,6 +7,10 @@
 // This file is deliberately `.js` (still CommonJS: package.json has no
 // "type": "module"). OpenSSF Scorecard's Fuzzing check only scans *.js/*.jsx
 // files for `require("fast-check")`, so a `.cjs` name hides it from Scorecard.
+//
+// Seed and run count follow the HAX fuzz convention (test/_helpers/fuzz-config.cjs):
+// `npm test` uses a fixed seed; `npm run test:fuzz` hunts with a random seed;
+// HAX_FUZZ_SEED=<seed> HAX_FUZZ_PATH=<path> replays a reported failure.
 "use strict";
 
 require("@babel/register");
@@ -27,8 +31,11 @@ const {
   validateWebcomponentName,
 } = require("../../src/lib/utils.js");
 const { resolveLocalPath } = require("../../src/lib/site-security.js");
+const { archiveEntryProblems } = require("../../src/lib/site-tools.js");
 
-const RUNS = { numRuns: 300 };
+const { fuzzConfig } = require("../_helpers/fuzz-config.cjs");
+
+const RUNS = fuzzConfig({ defaultSeed: 20261109 });
 
 const throws = (fn) => {
   try {
@@ -229,6 +236,51 @@ test("resolveLocalPath rejects NUL and non-strings, else returns an absolute pat
       fc.string().filter((s) => !s.includes("\0")),
       (s) => {
         assert.ok(path.isAbsolute(resolveLocalPath(s)));
+      },
+    ),
+    RUNS,
+  );
+});
+
+test("archiveEntryProblems refuses a member under a symlink however either is spelled", () => {
+  const segment = fc.stringMatching(/^[a-z0-9_-]{1,8}$/);
+  // ways tar accepts the same path: "./" in front, "/./" or "//" between
+  // segments, a trailing "/"
+  const spelling = fc.record({
+    dots: fc.integer({ min: 0, max: 3 }),
+    joins: fc.array(fc.constantFrom("/", "//", "/./", "/././"), {
+      minLength: 8,
+      maxLength: 8,
+    }),
+    trailing: fc.boolean(),
+  });
+  const spell = (segments, how) =>
+    "./".repeat(how.dots) +
+    segments.reduce(
+      (out, part, i) => (i === 0 ? part : out + how.joins[i - 1] + part),
+      "",
+    ) +
+    (how.trailing ? "/" : "");
+  fc.assert(
+    fc.property(
+      fc.array(segment, { minLength: 1, maxLength: 4 }),
+      fc.array(segment, { minLength: 1, maxLength: 3 }),
+      spelling,
+      spelling,
+      (linkPath, below, linkHow, memberHow) => {
+        const link = spell(linkPath, linkHow);
+        const member = spell(linkPath.concat(below), {
+          ...memberHow,
+          trailing: false,
+        });
+        const { problems } = archiveEntryProblems(
+          ["site.json", link, member],
+          ["-", "l", "-"],
+        );
+        assert.ok(
+          problems.some((p) => p.code === "throughLink"),
+          `${link} then ${member}`,
+        );
       },
     ),
     RUNS,

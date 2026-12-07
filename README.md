@@ -1,15 +1,13 @@
 [![Project Status: Active – The project has reached a stable, usable state and is being actively developed.](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
+[![build](https://github.com/haxtheweb/create/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/haxtheweb/create/actions/workflows/build.yml?query=branch%3Amain)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/haxtheweb/create/badge)](https://securityscorecards.dev/viewer/?uri=github.com/haxtheweb/create)
-[![Community Support](https://badgen.net/badge/support/community/cyan?icon=awesome)](/SUPPORT.md)
-[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+[![Published on npm](https://img.shields.io/npm/v/@haxtheweb/create?style=flat)](https://www.npmjs.com/package/@haxtheweb/create)
+[![License](https://img.shields.io/github/license/haxtheweb/create)](https://github.com/haxtheweb/create/blob/main/LICENSE.md)
 [![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-4baaaa.svg)](/CODE_OF_CONDUCT.md)
+[![Community Support](https://badgen.net/badge/support/community/cyan?icon=awesome)](/SUPPORT.md)
 [![Discord](https://badgen.net/badge/icon/discord?icon=discord&label)](https://discord.gg/aCGxmRHEJP)
 [![Lit](https://img.shields.io/badge/-Lit-324fff?style=flat&logo=data:image/svg%2bxml;base64,PHN2ZyBmaWxsPSIjZmZmIiB2aWV3Qm94PSIwIDAgMTYwIDIwMCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJtMTYwIDgwdjgwbC00MC00MHptLTQwIDQwdjgwbDQwLTQwem0wLTgwdjgwbC00MC00MHptLTQwIDQwdjgwbDQwLTQwem0tNDAtNDB2ODBsNDAtNDB6bTQwLTQwdjgwbC00MC00MHptLTQwIDEyMHY4MGwtNDAtNDB6bS00MC00MHY4MGw0MC00MHoiLz48L3N2Zz4%3D)](https://lit.dev/)
 [![#HAXTheWeb](https://img.shields.io/badge/-HAXTheWeb-999999FF?style=flat&logo=data:image/svg%2bxml;base64,PHN2ZyBpZD0iZmVhMTExZTAtMjEwZC00Y2QwLWJhMWQtZGZmOTQyODc0Njg1IiBkYXRhLW5hbWU9IkxheWVyIDEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgdmlld0JveD0iMCAwIDE4NC40IDEzNS45NyI+PGRlZnM+PHN0eWxlPi5lMWJjMjAyNS0xODAwLTRkYzItODc4NS1jNDZlZDEwM2Y0OTJ7ZmlsbDojMjMxZjIwO308L3N0eWxlPjwvZGVmcz48cGF0aCBjbGFzcz0iZTFiYzIwMjUtMTgwMC00ZGMyLTg3ODUtYzQ2ZWQxMDNmNDkyIiBkPSJNNzguMDcsODMuNDVWNTVIODYuMnY4LjEzaDE2LjI2djQuMDdoNC4wN1Y4My40NUg5OC40VjY3LjE5SDg2LjJWODMuNDVaIi8+PHBvbHlnb24gcG9pbnRzPSIxNTMuMTMgNjMuNyAxNTMuMTMgNTEuMzkgMTQwLjU0IDUxLjM5IDE0MC41NCAzOS4wOSAxMjcuOTUgMzkuMDkgMTI3Ljk1IDI2Ljc5IDEwMi43OCAyNi43OSAxMDIuNzggMzkuMDkgMTE1LjM2IDM5LjA5IDExNS4zNiA1MS4zOSAxMjcuOTUgNTEuMzkgMTI3Ljk1IDYzLjcgMTQwLjU0IDYzLjcgMTQwLjU0IDc2IDEyNy4zNiA3NiAxMjcuMzYgODguMyAxMTQuNzggODguMyAxMTQuNzggMTAwLjYxIDEwMi4xOSAxMDAuNjEgMTAyLjE5IDExMi45MSAxMjcuMzYgMTEyLjkxIDEyNy4zNiAxMDAuNjEgMTM5Ljk1IDEwMC42MSAxMzkuOTUgODguMyAxNTIuNTQgODguMyAxNTIuNTQgNzYgMTY1LjcyIDc2IDE2NS43MiA2My43IDE1My4xMyA2My43Ii8+PHBvbHlnb24gcG9pbnRzPSIzMy4xMyA2My43IDMzLjEzIDUxLjM5IDQ1LjcyIDUxLjM5IDQ1LjcyIDM5LjA5IDU4LjMxIDM5LjA5IDU4LjMxIDI2Ljc5IDgzLjQ4IDI2Ljc5IDgzLjQ4IDM5LjA5IDcwLjg5IDM5LjA5IDcwLjg5IDUxLjM5IDU4LjMxIDUxLjM5IDU4LjMxIDYzLjcgNDUuNzIgNjMuNyA0NS43MiA3NiA1OC44OSA3NiA1OC44OSA4OC4zIDcxLjQ4IDg4LjMgNzEuNDggMTAwLjYxIDg0LjA3IDEwMC42MSA4NC4wNyAxMTIuOTEgNTguODkgMTEyLjkxIDU4Ljg5IDEwMC42MSA0Ni4zMSAxMDAuNjEgNDYuMzEgODguMyAzMy43MiA4OC4zIDMzLjcyIDc2IDIwLjU0IDc2IDIwLjU0IDYzLjcgMzMuMTMgNjMuNyIvPjwvc3ZnPg==)](https://haxtheweb.org/)
-[![Published on npm](https://img.shields.io/npm/v/@haxtheweb/create?style=flat)](https://www.npmjs.com/package/@haxtheweb/create)
-[![build](https://github.com/haxtheweb/create/workflows/build/badge.svg)](https://github.com/haxtheweb/create/actions)
-[![X](https://img.shields.io/twitter/follow/haxtheweb.svg?style=social&label=Follow)](https://twitter.com/intent/follow?screen_name=haxtheweb)
-[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/haxtheweb/create)
 
 # HAX The CLI
 
@@ -43,14 +41,19 @@ hax start
 - `hax site mysite --y` - create a new HAXsite (HAXcms, single site)
   - in scripts and agents use `hax site mysite --y --no-i` so nothing prompts or launches a dev server (implied automatically when there is no TTY or `CI` is set)
 - `hax site mysite --skeleton-machine-name clean-one --y` - create a new HAXsite from an installed skeleton template
+  - a Kit (skeleton) that asks questions takes its answers with `--choice id=value`, for example `--choice team=Biology --choice pages=news,people`; interactive runs ask any you leave out, scripted runs use each question's default (https://github.com/haxtheweb/issues/issues/3434)
 - `hax wc --search "tooltip"` - Search existing HAX elements (tag, title, description, tags) before building a new one; `--format json` for scripts
 - `hax audit` - Audits web components for compliance with DDD (HAX design system)
 - `hax audit schema` - Validates `site.json`, skeletons, `haxProperties` (and their `demoSchema` / locales), `appstore.json`, Merlin commands and HAXcms plugins (`plugin.yaml` and its registries) against the HAX schemas
 - `hax audit i18n` - Finds English hardcoded in Lit templates (text and attributes like `aria-label`, `title`, `placeholder`) that should come from `this.t` so it can be translated
 - `hax audit all` - Runs all three
-- `hax audit theme` - Checks HAXcms theme source (a site's `custom/src/`, or theme files under the current directory) against the theme contract: extends `HAXCMSLitElementTheme`, `static get tag()` + `customElements.define`, `#contentcontainer > #slot > <slot>` for the HAX editor, a skip-link rendered first, `super.styles`, dark mode (`light-dark()` needs `color-scheme`), a responsive `@media` fallback, `site-region` names the Appearance dialog can assign, `globalThis` and no optional chaining. Each finding's rule id matches a `@hax-theme-contract` marker in the `starter` template. Errors fail; warnings fail with `--strict`. `--format json` gives rule, severity, file, line, message and fix for agents. Not part of `all`
-- `hax audit ssr` - Report-only: server-renders every element in `wc-registry.json` with `@lit-labs/ssr` and buckets the result (rendered / shell / empty / no shadow root / threw) with output and style sizes. Never fails on render problems and is not part of `all`. Runs with a small inert DOM environment (`window`, event target, observers, element query/child/class/style APIs as no-ops) so elements fail only for their own reasons; `--no-shim` turns that off to show what elements manage unaided. Also reports elements that supply their own `progressiveEnhancement` fallback markup and the size of a primitive-tag stylesheet that covers it, and flags HTML boolean attributes written as `="false"` (a `.checked=${value}` property binding on a native input renders as `checked="false"`, which browsers read as on until hydration; use `?checked=${value}`) or a native element's address bound as a property in the element's own source (`<iframe .src=${url}>`, which Lit SSR does not write; use `src=${url}`). Options: `--only <tags>`, `--timeout <ms>`, `--save-html <dir>`, `--no-shim`, `--format json`
+- `hax audit theme` - Checks HAXcms theme source (a site's `custom/src/`, or theme files under the current directory) against the theme contract: extends `HAXCMSLitElementTheme`, `static get tag()` + `customElements.define`, `#contentcontainer > #slot > <slot>` for the HAX editor, a skip-link rendered first, `super.styles`, dark mode (`light-dark()` needs `color-scheme`), a responsive `@media` fallback, `site-region` names the Appearance dialog can assign, and `globalThis`. Each finding's rule id matches a `@hax-theme-contract` marker in the `starter` template. Errors fail; warnings fail with `--strict`. `--format json` gives rule, severity, file, line, message and fix for agents. Not part of `all`
+- `hax audit ssr` - Report-only: server-renders every element in `wc-registry.json` with `@lit-labs/ssr` and buckets the result (rendered / shell / empty / no shadow root / non-visual / skipped / threw) with output and style sizes, what the styles repeated in every shadow root cost, and the size of the page-level stylesheet (primitives plus the design system) a page would carry once. It renders through the SSR render kit in `@haxtheweb/haxcms-nodejs` (`lib/ssr`); with a haxcms-nodejs from before the kit, set `HAX_SSR_KIT` to a haxcms-nodejs checkout. Never fails on render problems and is not part of `all`. Runs with a small inert DOM environment (`window`, event target, observers, element query/child/class/style APIs as no-ops) so elements fail only for their own reasons; `--no-shim` turns that off to show what elements manage unaided. Also reports elements that supply their own `progressiveEnhancement` fallback markup and the size of a primitive-tag stylesheet that covers it, and flags HTML boolean attributes written as `="false"` (a `.checked=${value}` property binding on a native input renders as `checked="false"`, which browsers read as on until hydration; use `?checked=${value}`) or a native element's address bound as a property in the element's own source (`<iframe .src=${url}>`, which Lit SSR does not write; use `src=${url}`). Options: `--only <tags>`, `--timeout <ms>`, `--save-html <dir>`, `--no-shim`, `--format json`
+- `hax audit fuzz` - Report-only: lists sanitizer / parser functions (named `sanitize*`, `parse*`, `escape*`, `decode*`, `strip*`, `normalize*`, `validate*`, ...) that no fast-check property test in the same package names. Never fails and is not part of `all`; `--debug` also lists the covered ones, `--format json` is for scripts and agents
+- `hax wc wc:fuzz` - Inside an element's folder, writes a starter fuzz test (`test/<name>-fuzz.test.js`): whatever its attributes or slot are set to, the element must not throw and must not turn the text into markup. It follows the HAX fuzz convention (a fixed seed on every normal run; `HAX_FUZZ_SEED=random` hunts; `HAX_FUZZ_SEED` + `HAX_FUZZ_PATH` replay a failure). A standalone element also gets the helper, a web-test-runner config that passes the variables to the browser, `fast-check` as a devDependency and a `test:fuzz` script; in the webcomponents monorepo only the test file is written
 - `hax update` - HAX CLI self update
+- `hax platform status` - Installed vs latest HAXcms release, published security advisories that affect it, and the command that updates this kind of install (`--path <install>`, `--format json`). Outside an install it reports on the haxcms-nodejs that `hax serve` uses. `hax start` mentions a newer release (checked at most weekly) and flags a missing security fix on every run
+- `hax platform upgrade` - Upgrade a haxcms-php install by running its own `scripts/platform-upgrade.php`: checks the release against `SHA256SUMS` and `platform-manifest.json`, backs up the code files it changes, never touches site data (`--to <x.y.z>`, `--dry-run`, `--overwrite-modified`, `--allow-downgrade`, `--y`). `hax platform verify` compares code files with the release manifest; `hax platform rollback` undoes the last upgrade. npm, Docker and git installs are pointed at the tool they came from. Not available on HAXiam (`haxiam-managed`) deployments, where the host manages HAXcms
 - `hax party` - Display options to join the HAX community and get involved!
 - `hax skills list` - List bundled agent skills shipped with the CLI
 - `hax skills install --all` - Install all bundled skills into `~/.agents/skills/` for any agent to use
@@ -63,7 +66,7 @@ hax start
 - `hax plugin hooks [--common] [--format json]` - List the hooks a plugin can implement.
 - `hax plugin validate [folder] [--strict] [--format json]` - Is this a valid HAXcms plugin? Checks `plugin.yaml`, its registries, haxProperties and hook docblocks with the spec's own validator (`hax-plugin-validate`), so you, agents and CI get the same answer. Given a folder of plugins, checks each one. Exit code 1 when one is invalid (`--strict`: also on warnings). For the full set of checks (lint, PHPStan, the plugin's cases, its web components in a browser, a run in a real haxcms-nodejs), use `hax-plugin-check` from the spec package.
 
-Every hook stub comes with a docblock whose first line is `Implements hook <name>.`, the convention the plugin spec's validator and README generator use (https://github.com/haxtheweb/haxcms-plugin-examples, spec/02). The hook list comes from the installed `@haxtheweb/haxcms-plugin-spec` package, or a bundled snapshot when it is not installed.
+Every hook stub comes with a docblock whose first line is `Implements hook <name>.`, the convention the plugin spec's validator and README generator use (https://github.com/haxtheweb/haxcms-plugins, spec/02). The hook list comes from the installed `@haxtheweb/haxcms-plugin-spec` package, or a bundled snapshot when it is not installed.
 
 ## Bundled Agent Skills
 
@@ -92,7 +95,7 @@ Workflow and knowledge skills (media ingestion, OpenStax conversion, DDD design 
 HAX works with any AI coding agent. There are two install paths depending on your tool:
 
 ```bash
-# Warp / Oz / any agent — install the bundled interface skills
+# Any agent (Codex, Copilot, Warp and others) — install the bundled interface skills
 hax skills install --all
 
 # Claude Code — add the PRAW marketplace and install the onboarding plugin
@@ -122,6 +125,7 @@ cd my-hax-site && hax serve
 - With `--format json` or `--format yaml`, stdout carries only the data, so it can be piped straight into `jq` or a parser. Progress messages go to stderr.
 - A mistyped action (for example `hax site node:ad`) exits with status 1 and suggests the closest action.
 - `hax list --format json` describes every command, action and option, so you can discover the CLI without parsing `--help`.
+- `hax @name site:stats` runs against a site named in `~/.haxtheweb/aliases.yml` or a project `hax.aliases.yml`, from any folder. Create them with `hax alias add <name>` (inside the site, or `--root <folder>`), list them with `hax alias`, remove with `hax alias remove <name>`.
 - `hax site site:validate` exits 1 when a site has structural errors; run it before and after bulk changes.
 - Every site ships `AGENTS.md`, `llms.txt` and `.well-known/agent-skills/index.json`. Read those before changing anything.
 
@@ -129,62 +133,121 @@ See the AI integration page on the [HAX documentation site](https://haxtheweb.or
 
 ## --help
 
-Run `hax help` or `hax webcomponent --help` or `hax site --help` for up-to-date listing
+Run `hax help` or `hax webcomponent --help` or `hax site --help` for up-to-date listing. `hax list --format json` gives the same information as JSON.
 
 ```
 Usage: hax [options] [command]
 
 Options:
-  --
   --v                                 Verbose output
   --debug                             Output for developers
   --format <char>                     Output format; json (default), yaml
   --path <char>                       where to perform operation
   --name <char>                       name of the project/web component
-  --npm-client <char>                 npm client to use (must be installed)
-                                      npm, yarn, pnpm (default: "npm")
+  --npm-client <char>                 npm client to use (must be installed) npm,
+                                      yarn, pnpm (default: "npm")
   --y                                 yes to all questions
   --skip                              skip frills like animations
   --quiet                             remove console logging
   --auto                              yes to all questions, alias of y
   --no-i                              prevent interactions / sub-process, good
                                       for scripting
+  --agent                             mark changes as made by an AI agent in the
+                                      site's history (same as HAX_ACTOR=agent)
   --to-file <char>                    redirect command output to a file
   --no-extras                         skip all extra / automatic command
                                       processing
   --root <char>                       root location to execute the command from
+  --lang <char>                       Language for prompts and messages, e.g.
+                                      es, fr, ja (defaults to your system
+                                      language)
+  --site-lang <char>                  Language of a new site, e.g. en, es,
+                                      zh-CN, pt-BR (defaults to English)
   --org <char>                        organization for package.json
   --author <char>                     author for site / package.json
+  --template <char>                   template type to use (compliant, minimal,
+                                      training, monorepo)
   --writeHaxProperties                Write haxProperties for the element
-  --no-docs                           in a monorepo, leave out the docs data step
-  --import-site <char>                URL of site to import
+  --no-docs                           in a monorepo, leave out the step that
+                                      writes the element's docs data
+                                      (lib/<tag>.docs.json) when it builds
+  --force                             force creation even if name exists in
+                                      registry
+  --import-site <char>                URL of a site, or path to a local file, to import
   --import-structure <char>           import method to use:
-                                      pressbooksToSite
-                                      elmslnToSite
-                                      haxcmsToSite
-                                      notionToSite
-                                      gitbookToSite
-                                      evolutionToSite
-                                      ploneToSite
-                                      wordpressPagesToSite
-                                      drupalToSite
-                                      openstaxToSite
-                                      vitepressToSite
-                                      quartoToSite
-                                      htmlToSite
-                                      docxToSite
+
+pressbooksToSite
+
+elmslnToSite
+
+haxcmsToSite
+
+notionToSite
+
+gitbookToSite
+
+evolutionToSite
+
+ploneToSite
+
+wordpressPagesToSite
+
+drupalToSite
+
+openstaxToSite
+
+vitepressToSite
+
+quartoToSite
+
+htmlToSite
+
+docxToSite
+
+odtToSite
+
+pdfToSite
+
+pptxToSite
+
+odpToSite
+
+xlsxToSite
+
+odsToSite
+
+mdToSite
   --node-op <char>                    node operation to perform
   --item-id <char>                    node ID to operate on
   --domain <char>                     published domain name
   --title-scrape <char>               CSS Selector for `title` in resource
   --content-scrape <char>             CSS Selector for `body` in resource
+  --content-format <char>             format of --content for node:add /
+                                      node:edit: html (default), md, json, yaml
+  --description <char>                description of the page (node:add /
+                                      node:edit) or of the new site
   --items-import <char>               import items from a file / site
+  --keep-ids                          with --items-import, keep each item's id when free
   --custom-theme-name <char>          custom theme name
   --custom-theme-template <char>      custom theme template; (options: base,
                                       starter, polaris-flex, polaris-sidebar)
   --skeleton-file <char>              path to skeleton JSON file
   --skeleton-machine-name <char>      skeleton machine name (installed template)
                                       to create a site from
+  --choice <id=value>                 answer one of a Kit's questions as
+                                      id=value (repeat for each; pages take a
+                                      comma-separated list, yes/no questions
+                                      take true or false)
+  --search <char>                     search query text or simple selector (for
+                                      site:search)
+  --search-field <char>               comma-separated fields for text search
+                                      (title,slug,description,tags,content,all)
+  --search-case-sensitive             case-sensitive text search
+  --search-limit <char>               max number of site search matches to
+                                      return
+  --search-selector                   treat --search as a selector query (tag,
+                                      tag[attr], tag[attr="value"], [attr])
+  --search-mode <char>                search mode override (text or selector)
   --source <char>                     rsync source directory or remote path
   --destination <char>                rsync destination directory or remote path
   --exclude <char>                    comma-separated patterns to exclude from
@@ -192,9 +255,36 @@ Options:
   --dry-run                           perform rsync dry run
   --delete                            delete extraneous files from destination
   --repos <char...>                   repositories to clone
+  --export-format <char>              export format for site:export (pdf, docx,
+                                      epub, html, zip, markdown, skeleton)
+  --revision-id <char>                revision ID for site:revisions
+  --restore                           restore a revision (used with
+                                      site:revisions)
+  --target-path <char>                target subdirectory for files-upload
+  --file-uuid <char>                  file UUID for files-delete
+  --file-path <char>                  file path (alternative to UUID) for
+                                      files-delete
+  --replace <char>                    replacement text for search-replace
+  --confirm                           confirm destructive search-replace
+                                      operation
+  --destroy-confirm                   confirm removing matched text in
+                                      search-replace
+  --only <char>                       site:rebuild targets to rebuild, comma
+                                      separated (rss, sitemap, search, llms,
+                                      managed, skills)
+  --count <char>                      number of pages for node:generate (default
+                                      10, max 200)
+  --rsync <char>                      rsync target to store with `hax alias add`
+                                      (user@host:/path)
+  --project                           with `hax alias add|remove`, use
+                                      hax.aliases.yml in this folder instead of
+                                      ~/.haxtheweb/aliases.yml
   -V, --version                       output the version number
   --title <char>                      Title
-  --content <char>                    Page content
+  --content <char>                    page content for node:add / node:edit: a
+                                      URL (http:// or https://) is fetched, an
+                                      existing file path is read, anything else
+                                      is inline HTML
   --slug <char>                       Path (slug)
   --published <char>                  Publishing status
   --tags <char>                       Tags
@@ -215,16 +305,121 @@ Commands:
   audit [options] [type]              Audits for HAX compliance: DDD design
                                       system (default), HAX schemas,
                                       translatable text, or all of them
-  party [options] [action]            Party time! Join the HAX community and
-                                      get involved!
+  party [options] [action]            Party time! Join the HAX community and get
+                                      involved!
   skills [options] [action] [name]    List and install bundled agent skills for
                                       HAX ecosystem agents
   list [options]                      List every command, action and option
                                       (--format json for tools and agents)
+  alias [options] [action] [name]     List, add and remove named sites (aliases)
+                                      for `hax @name ...`
   completion [shell]                  Print a shell completion script
   help [command]                      display help for command
+```
+
+`hax site --help` lists the site actions:
 
 ```
+Usage: hax site [options] [action]
+
+Arguments:
+  action                          Actions to perform on site include:
+
+start - Launch site in browser
+                                  (http://localhost)
+
+serve - Launch site in development mode
+
+node:stats - Node Stats / data
+
+node:add - Add a new page
+
+node:edit - Edit a page
+
+node:delete - Delete a page
+
+node:generate - Generate placeholder pages
+
+site:stats - Site Status / stats
+
+site:items - Site items
+
+site:items-import - Import items (JOS /
+                                  site.json)
+
+site:list-files - List site files
+
+site:search - Search site content
+
+site:tags - List site tags
+
+site:blocks - List site block usage
+
+site:analytics - Site analytics metadata
+
+site:revisions - List or restore item
+                                  revisions
+
+site:validate - Validate site structure and
+                                  content
+
+site:rebuild - Rebuild generated files
+                                  (feeds, sitemap, search, llms.txt)
+
+site:archive - Archive the whole site to a
+                                  .tar.gz
+
+site:restore - Restore the site from an
+                                  archive
+
+site:logs - Show recent CLI log entries
+
+site:list - List sites in this folder
+
+site:export - Export site in a format
+
+site:theme - Change theme
+
+site:element - Add new Lit component to
+                                  custom/src
+
+site:html - Full site as HTML
+
+site:md - Full site as Markdown
+
+site:schema - Full site as HAXElementSchema
+
+site:skeleton-export - Export site as
+                                  skeleton template
+
+site:skeleton-install - Install skeleton
+                                  template
+
+site:sync - Sync git repo
+
+site:rsync - Rsync site to remote/local
+                                  directory
+
+site:surge - Publish site to Surge.sh
+
+site:netlify - Publish site to Netlify
+
+site:vercel - Publish site to Vercel
+
+setup:github-actions - Setup GitHub Actions
+                                  deployment
+
+setup:gitlab-ci - Setup GitLab CI deployment
+
+setup:replit - Setup Replit configuration
+
+issue:general - Issue: Submit an issue or
+                                  suggestion
+
+issue:theme - Issue: Suggest custom theme
+```
+
+Pass values that start with `-` as `--flag=value` (for example `--description="-1 is the answer"`), so they are not read as another flag.
 
 ## Examples
 
@@ -360,4 +555,4 @@ rollup.config.js
 - [HAX doc site](https://haxtheweb.org/)
 - [HAX + 11ty](https://github.com/haxtheweb/hax11ty)
 
-![HAX Traveler: World Changer](https://raw.githubusercontent.com/haxtheweb/art/refs/heads/main/haxtheweb/hax-traveler-world-changer.jpg)
+![HAX Future Traveler](https://raw.githubusercontent.com/haxtheweb/art/refs/heads/main/haxtheweb/hax-future-traveler.jpg)

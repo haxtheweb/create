@@ -6,6 +6,8 @@
 > - Always pass `--y --no-i` when scripting. With no TTY (sandboxes, CI) the CLI implies `--no-i` automatically.
 > - As an agent, also pass `--agent` to `hax site` commands (or set `HAX_ACTOR=agent`) so your changes are recorded as agent changes in the site's git history and revision panel.
 > - Use the global `hax` command, never `npx hax` (a different npm package).
+> - Before bulk changes to a site, run `hax site site:archive` and `hax site site:validate`, then validate again after. Regenerate `llms.txt`, feeds, sitemap and the search index with `hax site site:rebuild`, never by hand.
+> - `hax list --format json` describes every command, action and option.
 
 This file provides comprehensive instructions for AI coding agents working within the HAX ecosystem. HAX (Headless Authoring eXperience) is a comprehensive web development ecosystem that enables rapid creation of accessible, performant web components and static sites. Follow these guidelines to set up, develop, test, and contribute effectively to HAX projects.
 
@@ -212,7 +214,7 @@ The HAX ecosystem uses a sophisticated build pipeline optimized for unbundled Ja
   - Checks CSS and structure against DDD design system standards
   - Ignores files listed in `.dddignore`
   - Run from component root for accurate results
-- **Audit HAX schema documents** (site.json, skeletons, haxProperties + demoSchema + locales, appstore.json, Merlin commands, plugin.yaml + registries):
+- **Audit HAX schema documents** (site.json and the site folder contract, skeletons, haxProperties + demoSchema + locales, appstore.json, Merlin commands, plugin.yaml + registries):
   ```bash
   hax audit schema            # add --strict to fail on warnings, --format json for a report
   hax plugin validate         # is this folder a valid HAXcms plugin? --format json for agents, --strict fails on warnings
@@ -270,7 +272,7 @@ LICENSE
 - **Pre-commit checks**:
   - Run `npm run precheck` before every push or PR. It runs the same Prettier and ESLint checks CI runs, on the files you changed. Fix everything it reports and re-run until it passes (`npm run precheck:fix` auto-fixes formatting and fixable lint). A Claude Code hook in `.claude/` blocks `git push` and `gh pr create` until it passes.
   - Run `npm test` to ensure all tests pass.
-  - Run `npm run lint` to verify code style.
+  - Run `npm run lint` to verify code style. CI fails on any ESLint error (warnings do not fail it).
   - Run `hax audit` for web components to confirm DDD compliance, `hax audit schema` when you change haxProperties, site.json, skeletons or appstore files, `hax audit i18n` when you add or change UI text, and `hax audit theme` when you create or change a HAXcms theme (start new custom themes from `--custom-theme-template starter`).
 - **Commit Guidelines**:
   - Use clear, descriptive commit messages (e.g., "Add i18n support to my-element").

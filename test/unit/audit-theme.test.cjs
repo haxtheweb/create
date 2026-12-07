@@ -108,6 +108,7 @@ test("every contract rule id in the starter template is one the audit reports", 
     "global-styles-super",
     "dark-mode",
     "responsive",
+    "in-place-values",
   ]);
   assert.ok(ids.length >= known.size);
   for (const id of ids) {
@@ -271,7 +272,7 @@ test("region-names: only names the Appearance dialog can assign", () => {
   assert.match(found[0].fix, /footerSecondary/);
 });
 
-test("discovery-category, globalthis and optional-chaining", () => {
+test("discovery-category and globalthis; optional chaining is allowed", () => {
   const cat = MINIMAL.replace(
     "@element mini-theme",
     "@haxcms-theme-category Website, Blank\n * @element mini-theme",
@@ -286,7 +287,75 @@ test("discovery-category, globalthis and optional-chaining", () => {
   );
   assert.ok(rules(win).includes("warning:globalthis"));
   const chain = MINIMAL.replace("${this.t.skip}", "${this.t?.skip}");
-  assert.ok(rules(chain).includes("warning:optional-chaining"));
+  assert.ok(!rules(chain).some((r) => /optional-chaining/.test(r)));
+});
+
+test("in-place-values: a value the theme draws itself is wrapped", () => {
+  const theme = (body) =>
+    MINIMAL.replace(
+      /render\(\) \{[\s\S]*?\n  \}\n/,
+      `render() {\n    return html\`${body}<div id="contentcontainer"><div id="slot"><slot></slot></div></div>\`;\n  }\n`,
+    );
+  const has = (src) => rules(src).includes("warning:in-place-values");
+  // drawn as text, as an image, as an icon
+  assert.ok(has(theme("<h1>${this.manifest.title}</h1>")));
+  assert.ok(
+    has(theme('<img src="${this.manifest.metadata.author.image}" alt="">')),
+  );
+  assert.ok(
+    has(
+      theme(
+        '<simple-icon-lite icon="${this.manifest.metadata.theme.variables.icon}"></simple-icon-lite>',
+      ),
+    ),
+  );
+  // the logo, the license, and the author's email or social links as links
+  assert.ok(
+    has(theme('<img src="${this.manifest.metadata.site.logo}" alt="">')),
+  );
+  assert.ok(has(theme("<p>${this.manifest.license}</p>")));
+  assert.ok(
+    has(theme('<a href="mailto:${this.manifest.metadata.author.email}">x</a>')),
+  );
+  assert.ok(
+    has(theme('<a href="${this.manifest.metadata.author.socialLink2}">x</a>')),
+  );
+  assert.ok(
+    !has(
+      theme(
+        '<haxcms-in-place address="site:authorEmail"><a href="mailto:${this.manifest.metadata.author.email}">x</a></haxcms-in-place>',
+      ),
+    ),
+  );
+  // wrapped, also from an enclosing template
+  assert.ok(
+    !has(
+      theme(
+        '<haxcms-in-place address="site:title"><span data-in-place-text>${this.manifest.title}</span></haxcms-in-place>',
+      ),
+    ),
+  );
+  assert.ok(
+    !has(
+      theme(
+        '<haxcms-in-place address="site:description">${this.x ? html`<p>${this.manifest.description}</p>` : ""}</haxcms-in-place>',
+      ),
+    ),
+  );
+  // an attribute that is not the drawn value (alt, aria-label) is fine
+  assert.ok(
+    !has(
+      theme('<img src="x.png" alt="${this.manifest.metadata.author.name}">'),
+    ),
+  );
+  // a closed wrapper does not cover what follows it
+  assert.ok(
+    has(
+      theme(
+        '<haxcms-in-place address="site:title">x</haxcms-in-place><p>${this.manifest.description}</p>',
+      ),
+    ),
+  );
 });
 
 test("findings carry line numbers and a fix", () => {
