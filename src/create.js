@@ -985,7 +985,7 @@ async function main() {
     // a key, but stay plain tokens so nothing odd reaches a host
     if (
       commandRun.options.beam &&
-      !/^[A-Za-z0-9._:-]{1,200}$/.test(String(commandRun.options.beam))
+      !/^[A-Za-z0-9_.-]{1,128}$/.test(String(commandRun.options.beam))
     ) {
       throw new Error(t("waypointBadBeamId"));
     }

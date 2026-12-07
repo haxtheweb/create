@@ -550,6 +550,50 @@ test("site:beam stores a copy and site:launch --beam launches it without sending
   }
 });
 
+test("storing a copy sets the name aside first where the host asks for that", async () => {
+  const host = await standIn();
+  try {
+    const waypoint = await wp.describe(host.origin(), deps());
+    const order = [];
+    const request = async (url, options = {}) => {
+      const where = new URL(url).pathname;
+      order.push(`${options.method || "GET"} ${where}`);
+      if (where === "/api/account") {
+        return Response.json({ account: { sites: [] } });
+      }
+      if (where === "/api/sites" && options.method === "POST") {
+        return Response.json(
+          { job: { id: "r1", kind: "reserve", state: "done", result: {} } },
+          { status: 202 },
+        );
+      }
+      return deps().request(url, options);
+    };
+    waypoint.endpoints["connect.sites"] = `${host.origin()}/api/sites`;
+    waypoint.endpoints["connect.account"] = `${host.origin()}/api/account`;
+    const archive = wp.packFiles([
+      { path: "site.json", bytes: Buffer.from("{}") },
+    ]);
+    const sent = await wp.sendSite(
+      waypoint,
+      TOKEN,
+      {
+        kind: "beam",
+        name: "my-course",
+        archive,
+        sleep: () => Promise.resolve(),
+      },
+      { request },
+    );
+    assert.equal(sent.result.beam, "b-1");
+    const reserved = order.indexOf("POST /api/sites");
+    const stored = order.indexOf("POST /api/sites/my-course/beams");
+    assert.ok(reserved !== -1 && stored > reserved, order.join("\n"));
+  } finally {
+    await host.close();
+  }
+});
+
 test("site:preview refuses a job that went live or isn't a preview", async () => {
   for (const overrides of [
     { previewLive: true },

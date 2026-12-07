@@ -942,7 +942,7 @@
   "waypointNeedsToken": "{name} needs a pass: give one with --token (or WAYPOINT_TOKEN), or run without --no-i to sign in in the browser.",
   "waypointOpenToAllow": "To allow it, open this address in your browser: {url}",
   "waypointBadSiteName": "\"{name}\" can't be a site name there: use lower case letters, digits and dashes, or a whole domain.",
-  "waypointBadBeamId": "--beam takes a stored copy's id (letters, digits, . _ : -).",
+  "waypointBadBeamId": "--beam takes a stored copy's id (up to 128 letters, digits, . _ -).",
   "waypointBadTrustKey": "--trust-key takes an Ed25519 public key, base64url encoded (43 characters).",
   "waypointNotCertifiedStop": "{name} is not certified by the trust list given: {reason} Pass --y to send it anyway.",
   "waypointCanBeam": "store copies",
