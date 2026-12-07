@@ -1030,6 +1030,59 @@ test(
   },
 );
 
+// haxtheweb/issues#3447: the site _config/ is public and ships with the
+// build; private leftovers (an early plugin engine's _config/plugins/,
+// *.secrets.json) never do
+test(
+  "buildStaticSite copies the public site _config/ and leaves private leftovers out",
+  { ...opts, timeout: 60000 },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-config-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const write = (rel, body) => {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), body);
+      };
+      write(
+        "_config/entities/regions.json",
+        JSON.stringify({
+          items: [{ id: "footer", location: "regions/footer.html" }],
+        }),
+      );
+      write("_config/regions/footer.html", "<p>footer</p>");
+      write("_config/plugins/plugins.yaml", "plugins: []\n");
+      write("_config/settings/stripe.secrets.json", "{}");
+      const out = path.join(parent, "out");
+      await buildStaticSite(root, out, "https://static.example/");
+      assert.ok(
+        fs.existsSync(path.join(out, "_config", "entities", "regions.json")),
+      );
+      assert.equal(
+        fs.readFileSync(
+          path.join(out, "_config", "regions", "footer.html"),
+          "utf8",
+        ),
+        "<p>footer</p>",
+      );
+      assert.ok(!fs.existsSync(path.join(out, "_config", "plugins")));
+      assert.ok(
+        !fs.existsSync(
+          path.join(out, "_config", "settings", "stripe.secrets.json"),
+        ),
+      );
+      // the site itself is left as it was
+      assert.ok(
+        fs.existsSync(path.join(root, "_config", "plugins", "plugins.yaml")),
+      );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
 // an unpublished page's sources (index.html and its .md/.json/... copies)
 // are not downloadable from the static host; site.json is copied unchanged
 test(
