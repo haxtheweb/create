@@ -1672,10 +1672,25 @@ export function unpublishedPageFolders(root) {
   return drafts;
 }
 
+// haxtheweb/issues#3447: a site's _config/ is public (regions, templates,
+// theme settings) and a static build copies it. Plugin enablement, plugin
+// settings and secrets belong to the HAXcms-level private cascade, never the
+// site; a site that ran an early plugin engine may still hold them under
+// _config/plugins/, so the build leaves that folder and any *.secrets.json out.
+const STATIC_PRIVATE_CONFIG_FILE = /\.secrets\.json$/i;
+export function staticPrivateConfigFolders(root) {
+  const plugins = path.join(root, "_config", "plugins");
+  return fs.existsSync(plugins) ? [plugins] : [];
+}
+
 function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
   fs.mkdirSync(to, { recursive: true });
   for (const entry of fs.readdirSync(from)) {
-    if (STATIC_COPY_SKIP.has(entry) || /\.log$/i.test(entry)) {
+    if (
+      STATIC_COPY_SKIP.has(entry) ||
+      /\.log$/i.test(entry) ||
+      STATIC_PRIVATE_CONFIG_FILE.test(entry)
+    ) {
       continue;
     }
     if (entry.charAt(0) === "." && !STATIC_COPY_DOTFILES.has(entry)) {
@@ -1750,7 +1765,15 @@ export async function buildStaticSite(
       fs.rmSync(out, { recursive: true, force: true });
     }
     // unpublished pages' sources stay out of what a static host serves
-    copySiteForStaticBuild(root, out, out, unpublishedPageFolders(root));
+    copySiteForStaticBuild(
+      root,
+      out,
+      out,
+      new Set([
+        ...unpublishedPageFolders(root),
+        ...staticPrivateConfigFolders(root),
+      ]),
+    );
     fs.writeFileSync(path.join(out, STATIC_BUILD_MARKER), "");
   }
   const site = new haxcmsLib.HAXCMSSite();
