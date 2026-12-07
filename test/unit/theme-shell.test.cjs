@@ -866,6 +866,52 @@ test("worker helpers: an element a replace-tag names loads from the registry", a
   }
 });
 
+test("worker helpers: a site whose registry is a dangling link uses the CLI's", async () => {
+  const w = await import(WORKER);
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-reg-"));
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-"));
+  const savedCE = globalThis.customElements;
+  const defined = {};
+  globalThis.customElements = {
+    get: (tag) => defined[tag],
+    define: (tag, c) => (defined[tag] = c),
+  };
+  try {
+    // a HAXcms site checked out on its own: wc-registry.json links to a
+    // folder the build doesn't have (Vercel, GitHub Actions)
+    fs.symlinkSync(
+      "../../wc-registry.json",
+      path.join(site, "wc-registry.json"),
+    );
+    const dir = path.join(root, "node_modules", "@haxtheweb", "grid-plate");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "package.json"),
+      JSON.stringify({
+        name: "@haxtheweb/grid-plate",
+        version: "1.0.0",
+        type: "module",
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "grid-plate.js"),
+      'globalThis.customElements.define("grid-plate", class {});',
+    );
+    const load = (file) => import(pathToFileURL(file).href);
+    assert.equal(
+      await w.loadRegisteredElement(root, site, load, "grid-plate"),
+      true,
+    );
+    assert.ok(defined["grid-plate"]);
+  } finally {
+    globalThis.customElements = savedCE;
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(site, { recursive: true, force: true });
+  }
+});
+
 test("worker helpers: the attributes a drawn theme reflected onto itself", async () => {
   const w = await import(WORKER);
   const rendered =
