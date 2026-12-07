@@ -171,18 +171,19 @@ test("validate targets: a plugin folder, a plugin.yaml, or every plugin under a 
   );
 });
 
-test("validate passes the folders to hax-plugin-validate and answers valid, invalid or strict", () => {
+test("validate passes the folders to hax-plugin-validate and answers valid, invalid or strict", async () => {
   const { dir } = pluginFolder("checked-plugin");
   const calls = [];
-  const fake = (reports) => (kind, files) => {
-    calls.push({ kind, files });
+  // async, like the real runValidator: validatePlugins must await it
+  const fake = (reports) => async (kind, files, opts) => {
+    calls.push({ kind, files, assumeYes: opts.assumeYes });
     return { ok: true, via: "local", reports };
   };
   const quiet = { options: { format: "json" }, arguments: { name: dir } };
   const realWrite = process.stdout.write;
   process.stdout.write = () => true;
   try {
-    let r = plugin.validatePlugins(quiet, {
+    let r = await plugin.validatePlugins(quiet, {
       runValidator: fake([
         {
           file: path.join(dir, "plugin.yaml"),
@@ -194,10 +195,14 @@ test("validate passes the folders to hax-plugin-validate and answers valid, inva
     });
     assert.equal(r.valid, true);
     assert.deepEqual(r.plugins[0].tags, ["not-stable"]);
-    assert.deepEqual(calls[0], { kind: "plugin", files: [dir] });
+    assert.deepEqual(calls[0], {
+      kind: "plugin",
+      files: [dir],
+      assumeYes: false,
+    });
     assert.notEqual(process.exitCode, 1);
 
-    r = plugin.validatePlugins(quiet, {
+    r = await plugin.validatePlugins(quiet, {
       runValidator: fake([
         {
           file: path.join(dir, "plugin.yaml"),
@@ -218,26 +223,33 @@ test("validate passes the folders to hax-plugin-validate and answers valid, inva
       },
     ];
     assert.equal(
-      plugin.validatePlugins(quiet, { runValidator: fake(warned) }).valid,
+      (await plugin.validatePlugins(quiet, { runValidator: fake(warned) }))
+        .valid,
       true,
     );
     assert.equal(
-      plugin.validatePlugins(
-        { options: { format: "json", strict: true }, arguments: { name: dir } },
-        { runValidator: fake(warned) },
+      (
+        await plugin.validatePlugins(
+          {
+            options: { format: "json", strict: true, y: true },
+            arguments: { name: dir },
+          },
+          { runValidator: fake(warned) },
+        )
       ).valid,
       false,
     );
+    // --y answers the npx fallback question, as in hax audit schema
+    assert.equal(calls.at(-1).assumeYes, true);
     process.exitCode = undefined;
 
-    assert.throws(
-      () =>
-        plugin.validatePlugins(quiet, {
-          runValidator: () => ({
-            ok: false,
-            error: "could not run @haxtheweb/haxcms-plugin-spec",
-          }),
+    await assert.rejects(
+      plugin.validatePlugins(quiet, {
+        runValidator: async () => ({
+          ok: false,
+          error: "could not run @haxtheweb/haxcms-plugin-spec",
         }),
+      }),
       /could not run/,
     );
   } finally {

@@ -407,10 +407,10 @@ export function pluginValidateTargets(target) {
  * CI use) so people, agents and CI all get the same answer. Exit code 1 when a plugin is invalid (or, with
  * --strict, has warnings).
  * @param commandRun CLI state; arguments.name or options.path picks the folder, options.format json prints the report
- * @param deps injectable validator runner (tests)
- * @returns {{valid: boolean, plugins: object[]}|undefined}
+ * @param deps injectable validator runner (tests); like the real one it may return a promise
+ * @returns {Promise<{valid: boolean, plugins: object[]}>}
  */
-export function validatePlugins(commandRun, deps = {}) {
+export async function validatePlugins(commandRun, deps = {}) {
   const run = deps.runValidator || runValidator;
   const o = commandRun.options || {};
   const target = (commandRun.arguments && commandRun.arguments.name) || o.path;
@@ -419,10 +419,12 @@ export function validatePlugins(commandRun, deps = {}) {
     throw new Error(
       t("pluginValidateNone", { path: path.resolve(target || process.cwd()) }),
     );
-  const result = run("plugin", targets, {
+  // runValidator is async (it may ask before falling back to npx); --y answers that the same way hax audit schema does
+  const result = await run("plugin", targets, {
     root: path.resolve(
       target && !target.endsWith(".yaml") ? target : process.cwd(),
     ),
+    assumeYes: !!o.y,
   });
   if (!result.ok) throw new Error(result.error);
   const plugins = result.reports.map((r) => ({
