@@ -33,6 +33,10 @@ import { t } from "../i18n.js";
  */
 // __dirname is dist/lib/programs/ in the built CLI (same idiom as skills.js),
 // so the package manifest is three levels up.
+// @haxtheweb/haxcms-plugin-spec commit; keep in step with the pin in
+// haxcms-nodejs and haxcms-php package.json
+export const PLUGIN_SPEC_COMMIT = "13b48d2de30f4f120ad82730a5fb3b1a65b68a18";
+
 export const SCHEMA_VALIDATOR_VERSION = JSON.parse(
   readFileSync(path.join(__dirname, "../../../package.json"), "utf8"),
 ).version;
@@ -97,6 +101,16 @@ export const SCHEMA_VALIDATORS = {
     bin: "merlin-validate",
     args: ["--scan"],
   },
+  plugin: {
+    label: "HAXcms plugins (plugin.yaml and registries)",
+    labelKey: "auditSchemaLabelPlugin",
+    pkg: "@haxtheweb/haxcms-plugin-spec",
+    // not on npm yet: pinned to the same full commit haxcms-nodejs and
+    // haxcms-php install, so the npx fallback still runs one immutable build
+    npxSpec: `github:haxtheweb/haxcms-plugins#${PLUGIN_SPEC_COMMIT}`,
+    bin: "hax-plugin-validate",
+    args: [],
+  },
 };
 
 /**
@@ -104,6 +118,13 @@ export const SCHEMA_VALIDATORS = {
  */
 export function validatorNpxSpec(kind) {
   const v = SCHEMA_VALIDATORS[kind];
+  // a git source must name a full commit, never a branch or tag that can move
+  if (v && v.npxSpec) {
+    if (!/^github:haxtheweb\/[a-z0-9-]+#[0-9a-f]{40}$/.test(v.npxSpec)) {
+      throw new Error(`schema validator "${kind}" has no exact pinned commit`);
+    }
+    return v.npxSpec;
+  }
   if (!v || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(v.version)) {
     throw new Error(`schema validator "${kind}" has no exact pinned version`);
   }
@@ -174,7 +195,7 @@ const SKIP_DIRS = new Set([
 /**
  * @description Walk a project and group the files each validator should check.
  * @param root directory to audit
- * @returns {{site: string[], siteFolder: string[], skeleton: string[], haxProperties: string[], demoSchema: string[], appstore: string[], merlin: string[]}}
+ * @returns {{site: string[], siteFolder: string[], skeleton: string[], haxProperties: string[], demoSchema: string[], appstore: string[], merlin: string[], plugin: string[]}}
  */
 export function discoverSchemaTargets(root) {
   const targets = {
@@ -185,6 +206,7 @@ export function discoverSchemaTargets(root) {
     demoSchema: [],
     appstore: [],
     merlin: [],
+    plugin: [],
   };
   const rootSite = path.join(root, "site.json");
   if (existsSync(rootSite)) {
@@ -226,6 +248,9 @@ export function discoverSchemaTargets(root) {
         }
       } else if (name === "appstore.json") {
         targets.appstore.push(full);
+      } else if (name === "plugin.yaml") {
+        // HAXcms plugin manifest; the plugin validator also checks its registries
+        targets.plugin.push(full);
       } else if (name.endsWith(".json") && path.basename(dir) === "skeletons") {
         targets.skeleton.push(full);
       } else if (
@@ -463,6 +488,16 @@ export async function auditSchemaCommand(commandRun, root = null, deps = {}) {
         for (const e of r.errors || []) {
           p.log.message(
             `${color.red(errorTag)}${tagPad(errorTag)}${rel} ${e.path}: ${e.message}`,
+          );
+        }
+        // HAXcms plugins: derived tags (needs-server, runs-commands, ...) carry
+        // security and longevity implications, so they are always shown
+        if (Array.isArray(r.derivedTags) && r.derivedTags.length > 0) {
+          p.log.info(
+            t("auditSchemaDerivedTags", {
+              file: rel,
+              tags: r.derivedTags.join(", "),
+            }),
           );
         }
         if (options.debug || strict) {

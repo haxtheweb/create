@@ -98,7 +98,7 @@ export function buildLoginLinkUrl(base, token) {
 export async function loadMagicLinkStore() {
   try {
     // optional on purpose: absent until the paired haxcms-nodejs ships it
-    // eslint-disable-next-line n/no-missing-import
+
     const mod = await import("@haxtheweb/haxcms-nodejs/dist/lib/magicLinks.js");
     const store = mod && mod.default ? mod.default : mod;
     if (store && typeof store.issueMagicLink === "function") {

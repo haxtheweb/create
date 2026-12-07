@@ -60,6 +60,7 @@ import {
   COMPLETION_SHELLS,
 } from "./lib/cli-manifest.js";
 import { skillsCommandDetected, skillsActions } from "./lib/programs/skills.js";
+import { pluginCommandDetected, pluginActions } from "./lib/programs/plugin.js";
 import {
   platformCommandDetected,
   platformActions,
@@ -132,6 +133,7 @@ function cliManifest() {
       site: siteActions(),
       wc: webcomponentActions(),
       skills: skillsActions(),
+      plugin: pluginActions(),
       platform: platformActions,
       audit: Object.keys(auditTypes).map((type) => ({
         value: type,
@@ -583,6 +585,56 @@ async function main() {
     .option("--quiet", t("cliOptQuiet"))
     .version(packageJson.version);
 
+  // plugin program: scaffold HAXcms plugins and discover the hooks they can implement
+  let strPluginActions = "";
+  pluginActions().forEach((action) => {
+    strPluginActions += `${action.value} - ${action.label}` + "\n\r";
+  });
+  program
+    .command("plugin")
+    .description(t("cliCmdPlugin"))
+    .argument("[action]", t("cliArgPluginAction") + "\n\r" + strPluginActions)
+    .argument("[name]", t("cliArgPluginName"))
+    .action((action, name, cmdOptions = {}) => {
+      commandRun = {
+        command: "plugin",
+        arguments: { action: action || "create" },
+        options: {},
+      };
+      if (name) {
+        commandRun.arguments.name = name;
+      }
+      // subcommand-only options
+      for (const k of [
+        "hooks",
+        "runtimes",
+        "title",
+        "category",
+        "description",
+        "common",
+        "strict",
+        "path",
+      ]) {
+        if (cmdOptions[k] !== undefined) {
+          commandRun.options[k] = cmdOptions[k];
+        }
+      }
+    })
+    .option("--name <char>", t("cliOptPluginName"))
+    .option("--title <char>", t("cliOptPluginTitle"))
+    .option("--description <char>", t("cliOptPluginDescription"))
+    .option("--category <char>", t("cliOptPluginCategory"))
+    .option("--runtimes <char>", t("cliOptPluginRuntimes"))
+    .option("--hooks <char>", t("cliOptPluginHooks"))
+    .option("--common", t("cliOptPluginCommon"))
+    .option("--strict", t("cliOptPluginStrict"))
+    .option("--path <char>", t("cliOptPath"))
+    .option("--y", t("cliOptYes"))
+    .option("--auto", t("cliOptAuto"))
+    .option("--no-i", t("cliOptNoI"))
+    .option("--format <char>", t("cliOptFormat"))
+    .option("--quiet", t("cliOptQuiet"))
+    .version(packageJson.version);
   // haxtheweb/issues#1768: update awareness for a HAXcms install
   let strPlatformActions = "";
   platformActions.forEach((action) => {
@@ -1094,6 +1146,12 @@ async function main() {
     await partyCommandDetected(commandRun);
   } else if (commandRun.command === "skills") {
     await skillsCommandDetected(commandRun);
+  } else if (commandRun.command === "plugin") {
+    try {
+      await pluginCommandDetected(commandRun);
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
   } else if (commandRun.command === "platform") {
     await platformCommandDetected(commandRun);
     process.exit(process.exitCode || 0);

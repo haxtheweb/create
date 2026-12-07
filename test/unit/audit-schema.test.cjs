@@ -34,6 +34,7 @@ const {
   resolveLocalValidator,
   runValidator,
   validatorNpxSpec,
+  PLUGIN_SPEC_COMMIT,
   confirmNpxValidator,
   SCHEMA_VALIDATORS,
 } = require("../../src/lib/programs/audit-schema.js");
@@ -69,6 +70,12 @@ function makeProject() {
     'SuperDaemonInstance.defineOption({ title: "x" })',
   );
   write(root, "custom/other.js", "export const nothing = 1");
+  write(root, "_plugins/example/plugin.yaml", "id: example\n");
+  write(
+    root,
+    "_plugins/example/tests/plugin.yaml",
+    "id: ignored-test-fixture\n",
+  );
   write(root, "node_modules/pkg/lib/ignored.haxProperties.json", {});
   write(root, "dist/appstore.json", {});
   write(root, "test/fixtures.test.js", "el.defineOption({ broken: true })");
@@ -99,6 +106,10 @@ test("discoverSchemaTargets groups files by validator and skips build output", (
     ]);
     assert.deepEqual(rel(t.appstore), ["appstore.json"]);
     assert.deepEqual(rel(t.merlin), [path.join("custom", "my-el.js")]);
+    // plugin manifests are found; copies under test directories are skipped
+    assert.deepEqual(rel(t.plugin), [
+      path.join("_plugins", "example", "plugin.yaml"),
+    ]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -196,6 +207,41 @@ test("auditSchemaCommand fails on errors, and on warnings only with --strict", a
     assert.ok(
       logs.some(
         ([k, m]) => k === "message" && m.includes("site.json /items/0/parent"),
+      ),
+    );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("plugin derived tags are always shown", async () => {
+  const root = makeProject();
+  try {
+    logs.length = 0;
+    const withTags = {
+      plugin: {
+        ok: true,
+        via: "local",
+        reports: [
+          {
+            file: path.join(root, "_plugins", "example", "plugin.yaml"),
+            errors: [],
+            warnings: [],
+            derivedTags: ["needs-server", "runs-commands"],
+          },
+        ],
+      },
+    };
+    const r = await auditSchemaCommand({ options: {} }, root, {
+      runValidator: fakeRunner(withTags).run,
+    });
+    assert.equal(r.passed, true);
+    assert.ok(
+      logs.some(
+        ([k, m]) =>
+          k === "info" &&
+          m.includes("plugin.yaml") &&
+          m.includes("needs-server, runs-commands"),
       ),
     );
   } finally {
@@ -356,14 +402,32 @@ test("runAuditCommand routes ddd, schema, i18n and all", async () => {
 
 // --- Security: the npx fallback is pinned and confirmed ---
 
-test("every schema validator is pinned to an exact version", () => {
+test("every schema validator is pinned to an exact version or commit", () => {
   for (const kind of Object.keys(SCHEMA_VALIDATORS)) {
     const spec = validatorNpxSpec(kind);
     assert.match(
       spec,
-      /^@haxtheweb\/[a-z0-9-]+@\d+\.\d+\.\d+$/,
+      /^(@haxtheweb\/[a-z0-9-]+@\d+\.\d+\.\d+|github:haxtheweb\/[a-z0-9-]+#[0-9a-f]{40})$/,
       `${kind}: ${spec}`,
     );
+  }
+});
+
+test("the plugin validator is pinned to the spec commit the backends install", () => {
+  assert.match(PLUGIN_SPEC_COMMIT, /^[0-9a-f]{40}$/);
+  assert.equal(
+    validatorNpxSpec("plugin"),
+    `github:haxtheweb/haxcms-plugins#${PLUGIN_SPEC_COMMIT}`,
+  );
+});
+
+test("a git-sourced validator on a branch or tag is refused", () => {
+  const saved = SCHEMA_VALIDATORS.plugin.npxSpec;
+  try {
+    SCHEMA_VALIDATORS.plugin.npxSpec = "github:haxtheweb/haxcms-plugins#main";
+    assert.throws(() => validatorNpxSpec("plugin"), /exact pinned commit/);
+  } finally {
+    SCHEMA_VALIDATORS.plugin.npxSpec = saved;
   }
 });
 
@@ -372,6 +436,10 @@ test("schema validators follow the CLI's own release version", () => {
   // CLI, so the pin must never be a hand-maintained literal that can go stale
   const ownVersion = require("../../package.json").version;
   for (const kind of Object.keys(SCHEMA_VALIDATORS)) {
+    // git-pinned validators (not on npm yet) are covered above
+    if (SCHEMA_VALIDATORS[kind].npxSpec) {
+      continue;
+    }
     assert.equal(
       validatorNpxSpec(kind).split("@").pop(),
       ownVersion,
