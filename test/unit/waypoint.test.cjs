@@ -826,7 +826,9 @@ test("WAYPOINT_TOKEN is sent only to the origin WAYPOINT_TOKEN_ORIGIN names", as
     for (const origin of [
       undefined,
       "https://elsewhere.example",
-      `${host.origin()}/`,
+      `${host.origin()}/path`,
+      `${host.origin()}?x=1`,
+      "not an address",
     ]) {
       const warned = [];
       await withEnv(
@@ -865,6 +867,21 @@ test("WAYPOINT_TOKEN is sent only to the origin WAYPOINT_TOKEN_ORIGIN names", as
     );
     assert.equal(out.url, "https://my-course.sites.example/");
     assert.equal(warned.length, 0);
+    // written with a trailing slash or other case, it is the same origin
+    for (const same of [`${host.origin()}/`, host.origin().toUpperCase()]) {
+      const again = await withEnv(
+        { WAYPOINT_TOKEN: TOKEN, WAYPOINT_TOKEN_ORIGIN: same },
+        () =>
+          site.runWaypointAction(
+            "site:launch",
+            siteDir(),
+            { waypoint: host.origin(), waypointSite: "my-course" },
+            deps({ warn: (line) => warned.push(line) }),
+          ),
+      );
+      assert.equal(again.url, "https://my-course.sites.example/", same);
+    }
+    assert.equal(warned.length, 0);
     // an explicit --token is used as given, with no origin set
     const given = await withEnv(
       { WAYPOINT_TOKEN: "other", WAYPOINT_TOKEN_ORIGIN: undefined },
@@ -889,6 +906,11 @@ const ADDRESS = "https://sites.example.edu/.well-known/waypoint.json";
 test("control characters from the host are taken out before anything is shown", async () => {
   const evil = "\u001b]8;;https://x.example\u0007Evil\u001b[2J\tHost\u009b\r\n";
   assert.equal(wp.plainText(evil, 200), "]8;;https://x.exampleEvil[2J Host");
+  assert.equal(
+    wp.plainText("Ho\u202est\u200b\u2028Name\ufeff", 200),
+    "HostName",
+    "no invisible or direction-changing characters",
+  );
   const body = definition("https://sites.example.edu");
   body.identity.name = evil;
   body.identity.owner = evil;

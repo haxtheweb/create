@@ -55,6 +55,8 @@ export function plainText(value, max = ERROR_CHARS) {
       .replace(/[\t\n\r]/g, " ")
       // eslint-disable-next-line no-control-regex
       .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+      // invisible and direction-changing characters, which can hide or reorder text
+      .replace(/[\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/g, "")
       .trim()
       .slice(0, max)
       .trim()

@@ -1901,7 +1901,24 @@ export function waypointEnvToken(origin, env = process.env) {
   if (!allowed) {
     return { token: "", ignored: t("waypointEnvTokenNoOrigin", { origin }) };
   }
-  if (allowed !== origin) {
+  // compared as an origin, so case or a trailing slash don't matter; a path,
+  // query or user name means it isn't one
+  let named = "";
+  try {
+    const url = new URL(allowed);
+    if (
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    ) {
+      named = url.origin;
+    }
+  } catch {
+    named = "";
+  }
+  if (named !== origin) {
     return {
       token: "",
       ignored: t("waypointEnvTokenOtherOrigin", {
