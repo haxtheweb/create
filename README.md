@@ -127,6 +127,7 @@ cd my-hax-site && hax serve
 - `hax list --format json` describes every command, action and option, so you can discover the CLI without parsing `--help`.
 - `hax @name site:stats` runs against a site named in `~/.haxtheweb/aliases.yml` or a project `hax.aliases.yml`, from any folder. Create them with `hax alias add <name>` (inside the site, or `--root <folder>`), list them with `hax alias`, remove with `hax alias remove <name>`.
 - `hax site site:validate` exits 1 when a site has structural errors; run it before and after bulk changes.
+- Waypoints (`site:beam`, `site:preview`, `site:launch`): `--y` does not skip the trust check. When a `--trust-list` does not certify the place, the send stops unless you pass `--allow-uncertified`, which says why on stderr. A pass in `WAYPOINT_TOKEN` is sent only when `WAYPOINT_TOKEN_ORIGIN` names the Waypoint's origin exactly (for example `https://sites.example.edu`); `--token` is used as given.
 - Every site ships `AGENTS.md`, `llms.txt` and `.well-known/agent-skills/index.json`. Read those before changing anything.
 
 See the AI integration page on the [HAX documentation site](https://haxtheweb.org/) for the full guide.

@@ -156,7 +156,7 @@ Actions to perform on site include:
 \- Send the site to a Waypoint's private preview; never changes what is live
 .br
 .B site:launch
-\- Launch the site at a Waypoint, or a stored copy with \-\-beam. The pass comes from \-\-token, WAYPOINT_TOKEN, or a sign\-in in the browser
+\- Launch the site at a Waypoint, or a stored copy with \-\-beam. The pass comes from \-\-token, WAYPOINT_TOKEN (only with WAYPOINT_TOKEN_ORIGIN set to the Waypoint's origin), or a sign\-in in the browser
 .br
 .B site:login\-link
 \- Generate a one\-time login link (forgot password); see \-\-ttl, \-\-user, \-\-domain
@@ -448,10 +448,10 @@ folder site:build\-static writes the static site to
 Waypoint address for site:waypoint, site:beam, site:preview and site:launch: a host (its /.well\-known/waypoint.json is read) or a definition's own address
 .TP
 \--token <char>
-the Waypoint pass (access token); also read from WAYPOINT_TOKEN. Held for this command only, never logged or saved
+the Waypoint pass (access token), used as given. WAYPOINT_TOKEN is read too, but only when WAYPOINT_TOKEN_ORIGIN equals the Waypoint's origin exactly (for example https://sites.example.edu); otherwise it is left out and the CLI says so on stderr. Held for this command only, never logged or saved
 .TP
 \--trust\-list <char>
-a Waypoint trust list (file or https address); with \--trust\-key, a send stops unless it certifies the Waypoint (\--y sends anyway)
+a Waypoint trust list (file or https address); with \--trust\-key, a send stops unless it certifies the Waypoint (\--allow\-uncertified sends anyway; \--y and \--auto do not)
 .TP
 \--trust\-key <char>
 the trust list publisher's Ed25519 public key (base64url); the list's signature is checked with this key, not the one inside it
@@ -464,6 +464,9 @@ launch or preview a copy already stored at the Waypoint, by its id
 .TP
 \--allow\-http\-localhost
 allow a Waypoint on this computer over plain http (localhost, 127.0.0.1, *.localhost only)
+.TP
+\--allow\-uncertified
+send to a Waypoint the \--trust\-list does not certify. The reason is always printed on stderr, and \--format json reports certified: false and uncertifiedReason
 .TP
 \--only <char>
 site:rebuild targets to rebuild, comma separated (rss, sitemap, search, llms, managed, skills)

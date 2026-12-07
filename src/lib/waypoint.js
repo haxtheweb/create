@@ -6,12 +6,14 @@
 // works from Make works from a terminal and the other way round.
 //
 // Nothing here is stored. A pass (access token) comes from --token,
-// WAYPOINT_TOKEN, or a sign-in in the browser for this one command, and is
-// gone when the command ends.
+// WAYPOINT_TOKEN (only for the origin WAYPOINT_TOKEN_ORIGIN names), or a
+// sign-in in the browser for this one command, and is gone when the command
+// ends.
 //
 // Every network call goes through the `request` function a caller passes in
 // (see transportFor): the CLI's own uses haxcms-nodejs safeFetch, so a test
-// can stand in a fake Waypoint without touching the network.
+// can stand in a fake Waypoint without touching the network. Calls to a
+// Waypoint go through onOrigin, so they only reach the definition's origin.
 
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
@@ -25,12 +27,38 @@ export const WELL_KNOWN = "/.well-known/waypoint.json";
 // how long a host has to check and build a site, and a person to sign in
 export const JOB_MS = 10 * 60 * 1000;
 export const APPROVAL_MS = 10 * 60 * 1000;
+// the same limits safeFetch keeps (60 s, 20 MB), for the local path too
+export const REQUEST_MS = 60 * 1000;
+export const ANSWER_BYTES = 20 * 1024 * 1024;
+// how much of a host's own text is shown: a step line, an error
+export const STEP_CHARS = 140;
+export const ERROR_CHARS = 500;
 
 export class WaypointError extends Error {
   constructor(message, code = "WAYPOINT") {
     super(message);
     this.code = code;
   }
+}
+
+// Security (waypoint-client): text a host sends (its name, errors, job steps,
+// addresses) is shown in a terminal and written to the log. Control
+// characters (C0, DEL, C1) are taken out first, so a host can't move the
+// cursor, clear the screen, hide text or fake a link; tabs and line breaks
+// become spaces. The result is trimmed and cut to max characters.
+export function plainText(value, max = ERROR_CHARS) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return (
+    String(value)
+      .replace(/[\t\n\r]/g, " ")
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, "")
+      .trim()
+      .slice(0, max)
+      .trim()
+  );
 }
 
 // ---- addresses ------------------------------------------------------------
@@ -85,11 +113,23 @@ export function definitionAddress(source, allowLocal = false) {
   return url.origin + url.pathname;
 }
 
-// fill a spec endpoint template ({name}, {id}, {beam}); values are encoded
+// Fill a spec endpoint template ({name}, {id}, {beam}); values are encoded.
+// Security (waypoint-client): "." and ".." are refused, since encoding leaves
+// them as they are and the address would then climb out of its path.
 export function fillTemplate(template, values = {}) {
-  return String(template).replace(/\{(name|id|beam)\}/g, (match, key) =>
-    values[key] === undefined ? match : encodeURIComponent(String(values[key])),
-  );
+  return String(template).replace(/\{(name|id|beam)\}/g, (match, key) => {
+    if (values[key] === undefined) {
+      return match;
+    }
+    const value = String(values[key]);
+    if (value === "." || value === "..") {
+      throw new WaypointError(
+        t("waypointBadValue", { field: key }),
+        "WAYPOINT_BAD_VALUE",
+      );
+    }
+    return encodeURIComponent(value);
+  });
 }
 
 // a site name the way Make suggests one: lower case letters, digits, dashes
@@ -150,7 +190,7 @@ export function readDefinition(body, address, allowLocal = false) {
   }
   const identity = body.identity || {};
   const text = (value, max) =>
-    typeof value === "string" ? value.trim().slice(0, max) : "";
+    typeof value === "string" ? plainText(value, max) : "";
   const name = text(identity.name, 60) || new URL(origin).hostname;
   const can = body.capabilities || {};
   const endpoints = {};
@@ -342,7 +382,8 @@ export function checkTrust(list, configuredKey, waypoint, now = Date.now()) {
       return { certified: false, reason: t("waypointTrustExpired") };
     }
   }
-  const publisher = String(list.publisher.name || "the list's publisher");
+  const publisher =
+    plainText(list.publisher.name, 120) || "the list's publisher";
   const entry = list.entries.find(
     (item) => item && item.machineName === waypoint.machineName,
   );
@@ -360,7 +401,7 @@ export function checkTrust(list, configuredKey, waypoint, now = Date.now()) {
       certified: false,
       reason: t("waypointTrustOtherAddress", {
         publisher,
-        address: String(entry.definition),
+        address: plainText(entry.definition, 300),
       }),
     };
   }
@@ -520,16 +561,67 @@ export function packFiles(files, mtimeSeconds) {
 
 // ---- talking to a Waypoint ------------------------------------------------
 
+// Read a whole answer, but stop once it passes maxBytes, the way safeFetch
+// does. Returns a Response that can be read again.
+async function cappedResponse(response, maxBytes) {
+  const tooBig = () =>
+    new WaypointError(
+      t("waypointAnswerTooBig", { max: maxBytes }),
+      "WAYPOINT_ANSWER_TOO_BIG",
+    );
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    if (response.body) {
+      await response.body.cancel().catch(() => {});
+    }
+    throw tooBig();
+  }
+  const chunks = [];
+  let size = 0;
+  if (response.body) {
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      size += value.length;
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw tooBig();
+      }
+      chunks.push(value);
+    }
+  }
+  // these statuses can't carry a body in a Response
+  const bodyless = [101, 204, 205, 304].includes(response.status);
+  return new Response(
+    bodyless ? null : Buffer.concat(chunks.map((c) => Buffer.from(c))),
+    {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    },
+  );
+}
+
 // Security (waypoint-client): the CLI's own transport. Every call goes through
 // haxcms-nodejs safeFetch (ssrf-guarded-fetch) with redirects off, so a pass is
-// never carried to another address; plain fetch only for an address on this
-// computer when the person allowed it.
-export function transportFor({ safeFetch, allowLocal = false, timeoutMs }) {
+// never carried to another address, and safeFetch refuses this computer and
+// private networks. Only when the person allowed this computer
+// (--allow-http-localhost) does an address on it (http or https) take plain
+// fetch, with the same timeout and size cap and redirects not followed.
+export function transportFor({
+  safeFetch,
+  allowLocal = false,
+  timeoutMs = REQUEST_MS,
+  maxBytes = ANSWER_BYTES,
+}) {
   return async function request(url, options = {}) {
     const parsed = usableUrl(url, allowLocal);
     if (!parsed) {
       throw new WaypointError(
-        t("waypointHttpsOnly", { url: String(url) }),
+        t("waypointHttpsOnly", { url: plainText(url, 300) }),
         "WAYPOINT_INSECURE",
       );
     }
@@ -538,15 +630,44 @@ export function transportFor({ safeFetch, allowLocal = false, timeoutMs }) {
       headers: options.headers || {},
       body: options.body,
     };
-    if (parsed.protocol === "http:" || isLocalHostName(parsed.hostname)) {
-      // only reachable when allowLocal (usableUrl refused it otherwise)
-      return fetch(parsed.href, { ...settings, redirect: "manual" });
+    if (allowLocal && isLocalHostName(parsed.hostname)) {
+      const response = await fetch(parsed.href, {
+        ...settings,
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      return cappedResponse(response, maxBytes);
     }
     return safeFetch(parsed.href, {
       ...settings,
       maxRedirects: 0,
-      timeoutMs: timeoutMs || 60000,
+      timeoutMs,
+      maxBytes,
     });
+  };
+}
+
+// Security (waypoint-client): the request a Waypoint's own calls go through.
+// Besides the check when the definition is read, every address is checked
+// again here, after its template is filled: one off the definition's origin is
+// refused before anything (a pass, a site) is sent.
+export function onOrigin(waypoint, request) {
+  return function requestOnOrigin(url, options) {
+    let origin = "";
+    try {
+      origin = new URL(String(url)).origin;
+    } catch {
+      origin = "";
+    }
+    if (!origin || origin !== waypoint.origin) {
+      return Promise.reject(
+        new WaypointError(
+          t("waypointOffOriginCall", { name: waypoint.name }),
+          "WAYPOINT_OFF_ORIGIN",
+        ),
+      );
+    }
+    return request(url, options);
   };
 }
 
@@ -558,10 +679,11 @@ async function readJson(response, fallback) {
     body = null;
   }
   if (!response.ok) {
-    const reason =
-      body && typeof body.error === "string" && body.error.trim()
-        ? body.error.trim().slice(0, 300)
-        : `${fallback} (${response.status})`;
+    const told =
+      body && typeof body.error === "string"
+        ? plainText(body.error, ERROR_CHARS)
+        : "";
+    const reason = told || `${fallback} (${response.status})`;
     const error = new WaypointError(reason, "WAYPOINT_HTTP");
     error.status = response.status;
     throw error;
@@ -607,7 +729,10 @@ export async function describe(source, { request, allowLocal = false }) {
 // { up, release }: up is false when the health address isn't answering 200
 export async function health(waypoint, { request }) {
   try {
-    const response = await request(waypoint.endpoints["status.health"]);
+    const response = await onOrigin(
+      waypoint,
+      request,
+    )(waypoint.endpoints["status.health"]);
     let body = null;
     try {
       body = await response.json();
@@ -617,7 +742,9 @@ export async function health(waypoint, { request }) {
     return {
       up: response.ok,
       release:
-        body && typeof body.release === "string" ? body.release : undefined,
+        body && typeof body.release === "string"
+          ? plainText(body.release, 40) || undefined
+          : undefined,
     };
   } catch {
     return { up: false };
@@ -634,9 +761,10 @@ export async function accountCapabilities(waypoint, token, { request }) {
     return null;
   }
   return readJson(
-    await request(waypoint.endpoints["connect.capabilities"], {
-      headers: bearer(token),
-    }),
+    await onOrigin(waypoint, request)(
+      waypoint.endpoints["connect.capabilities"],
+      { headers: bearer(token) },
+    ),
     t("waypointNoAccountCapabilities", { name: waypoint.name }),
   );
 }
@@ -650,6 +778,7 @@ export async function followJob(
   { request, onStep = () => {}, sleep, timeoutMs = JOB_MS },
 ) {
   const wait = sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const ask = onOrigin(waypoint, request);
   const until = Date.now() + timeoutMs;
   let current = job;
   let said = "";
@@ -657,8 +786,11 @@ export async function followJob(
   while (/^(queued|working)$/.test(stateOf(current))) {
     const progress = Array.isArray(current.progress) ? current.progress : [];
     const line =
-      (typeof current.step === "string" && current.step) ||
-      (progress.length ? String(progress[progress.length - 1]) : "") ||
+      (typeof current.step === "string" &&
+        plainText(current.step, STEP_CHARS)) ||
+      (progress.length
+        ? plainText(progress[progress.length - 1], STEP_CHARS)
+        : "") ||
       (stateOf(current) === "queued" ? t("waypointJobQueued") : "");
     if (line && line !== said) {
       said = line;
@@ -668,17 +800,20 @@ export async function followJob(
       throw new WaypointError(
         t("waypointJobTimeout", {
           name: waypoint.name,
-          id: String(current.id),
+          id: plainText(current.id, STEP_CHARS),
         }),
         "WAYPOINT_JOB_TIMEOUT",
       );
     }
     await wait(1500);
     const told = await readJson(
-      await request(fillTemplate(waypoint.endpoints.jobs, { id: current.id }), {
+      await ask(fillTemplate(waypoint.endpoints.jobs, { id: current.id }), {
         headers: bearer(token),
       }),
-      t("waypointJobUnknown", { name: waypoint.name, id: String(current.id) }),
+      t("waypointJobUnknown", {
+        name: waypoint.name,
+        id: plainText(current.id, STEP_CHARS),
+      }),
     );
     current = told.job;
   }
@@ -687,10 +822,8 @@ export async function followJob(
   }
   if (stateOf(current) !== "done") {
     throw new WaypointError(
-      String(
-        (current && current.error) ||
-          t("waypointJobFailed", { name: waypoint.name }),
-      ),
+      plainText(current && current.error, ERROR_CHARS) ||
+        t("waypointJobFailed", { name: waypoint.name }),
       "WAYPOINT_JOB_FAILED",
     );
   }
@@ -747,6 +880,7 @@ export async function sendSite(
   if (beamId && kind === "beam") {
     throw new WaypointError(t("waypointBeamTwice"));
   }
+  const ask = onOrigin(waypoint, request);
   const up = await health(waypoint, { request });
   if (!up.up) {
     throw new WaypointError(
@@ -780,7 +914,7 @@ export async function sendSite(
     let have = [];
     if (waypoint.endpoints["connect.account"]) {
       const mine = await readJson(
-        await request(waypoint.endpoints["connect.account"], {
+        await ask(waypoint.endpoints["connect.account"], {
           headers: bearer(token),
         }),
         t("waypointNoAccount", { name: waypoint.name }),
@@ -792,7 +926,7 @@ export async function sendSite(
     }
     if (!have.some((item) => item && item.name === name)) {
       const reserving = await readJson(
-        await request(waypoint.endpoints["connect.sites"], {
+        await ask(waypoint.endpoints["connect.sites"], {
           method: "POST",
           headers: { ...bearer(token), "content-type": "application/json" },
           body: JSON.stringify({ name }),
@@ -817,7 +951,7 @@ export async function sendSite(
     body = archive.body;
   }
   const sent = await readJson(
-    await request(fillTemplate(waypoint.endpoints[plan.endpoint], { name }), {
+    await ask(fillTemplate(waypoint.endpoints[plan.endpoint], { name }), {
       method: "POST",
       headers,
       body,
@@ -835,7 +969,7 @@ export async function sendSite(
     throw new WaypointError(
       t("waypointWrongKind", {
         name: waypoint.name,
-        got: done.kind,
+        got: plainText(done.kind, 40),
         kind,
       }),
       "WAYPOINT_WRONG_KIND",
@@ -862,19 +996,20 @@ export async function sendSite(
 
 // the live address of a launched site, from the job or the site's own answer
 export async function siteAddress(waypoint, token, name, result, { request }) {
-  if (result && typeof result.url === "string" && result.url) {
-    return result.url;
+  if (result && typeof result.url === "string" && plainText(result.url)) {
+    return plainText(result.url, 2048);
   }
   if (!waypoint.endpoints.site) {
     return "";
   }
   const live = await readJson(
-    await request(fillTemplate(waypoint.endpoints.site, { name }), {
-      headers: bearer(token),
-    }),
+    await onOrigin(waypoint, request)(
+      fillTemplate(waypoint.endpoints.site, { name }),
+      { headers: bearer(token) },
+    ),
     t("waypointNoSiteAddress", { name: waypoint.name }),
   );
-  return String((live.site && live.site.url) || "");
+  return plainText(live.site && live.site.url, 2048);
 }
 
 // ---- signing in from a terminal (authorization code + PKCE) --------------
@@ -938,7 +1073,7 @@ export async function signIn(
                 ? t("waypointDeclined", { name: waypoint.name })
                 : t("waypointNotAllowed", {
                     name: waypoint.name,
-                    reason: error || "no code",
+                    reason: plainText(error, ERROR_CHARS) || "no code",
                   }),
               "WAYPOINT_DECLINED",
             )
@@ -987,7 +1122,7 @@ export async function signIn(
     });
   });
   const granted = await readJson(
-    await request(waypoint.endpoints["connect.token"], {
+    await onOrigin(waypoint, request)(waypoint.endpoints["connect.token"], {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
