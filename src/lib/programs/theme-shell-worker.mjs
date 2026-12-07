@@ -609,6 +609,12 @@ export function wantsNetworkBar(manifest) {
       : null;
   return !!(theme && theme.variables && theme.variables.network === "hax");
 }
+// the registry the CLI ships (src/lib/wc-registry.json)
+const CLI_REGISTRY = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "wc-registry.json",
+);
 // drawn page content may be this many times the page's own markup, plus this
 // much, before the page is written undrawn (every drawn element repeats its
 // first-paint styles)
@@ -616,9 +622,10 @@ const MAX_CONTENT_GROWTH = 8;
 const MAX_CONTENT_EXTRA = 400000;
 
 /**
- * Load the element a tag names in the registry (wc-registry.json, the
- * site's first, then the elements root's), so the server can draw it.
- * Only @haxtheweb package modules load.
+ * Load the element a tag names in the registry (wc-registry.json: the
+ * site's first, then the elements root's, then the one the CLI ships, for a
+ * site whose registry is a link to a folder the build doesn't have), so the
+ * server can draw it. Only @haxtheweb package modules load.
  * @returns {Promise<boolean>} whether the tag is defined afterwards
  */
 export async function loadRegisteredElement(root, siteDirectory, load, tag) {
@@ -628,6 +635,7 @@ export async function loadRegisteredElement(root, siteDirectory, load, tag) {
   for (const file of [
     siteDirectory ? path.join(siteDirectory, "wc-registry.json") : "",
     root ? path.join(root, "wc-registry.json") : "",
+    CLI_REGISTRY,
   ]) {
     if (!file || !existsSync(file)) {
       continue;
