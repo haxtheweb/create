@@ -410,6 +410,37 @@ Publish site to Vercel, setting the project name
 hax site site:vercel --domain my-project-name --y
 ```
 
+Check a Waypoint (a place that stores or launches HAX sites, https://github.com/haxtheweb/waypoint-schema) and whether a trust list certifies it
+
+```bash
+hax site site:waypoint --waypoint sites.example.edu --trust-list ./example-org.json --trust-key <publisher key>
+```
+
+Launch the site at a Waypoint, signing in in the browser
+
+```bash
+hax site site:launch --waypoint sites.example.edu --waypoint-site my-course
+```
+
+Launch the site at a Waypoint, scripted (the pass from the environment)
+
+```bash
+WAYPOINT_TOKEN=... hax site site:launch --waypoint sites.example.edu --waypoint-site my-course --y --no-i
+```
+
+Store a copy at a Waypoint, then launch that stored copy
+
+```bash
+hax site site:beam --waypoint sites.example.edu --waypoint-site my-course
+hax site site:launch --waypoint sites.example.edu --waypoint-site my-course --beam <copy id>
+```
+
+Preview the site at a Waypoint that offers previews (a private copy, never live)
+
+```bash
+hax site site:preview --waypoint sites.example.edu --waypoint-site my-course
+```
+
 Setup GitHub Actions deployment workflow (deploys automatically on git push)
 
 ```bash

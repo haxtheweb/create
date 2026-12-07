@@ -80,6 +80,10 @@ test("siteActions returns the expected fixed list of actions", opts, () => {
     "site:surge",
     "site:netlify",
     "site:vercel",
+    "site:waypoint",
+    "site:beam",
+    "site:preview",
+    "site:launch",
     "site:login-link",
     "setup:github-actions",
     "setup:gitlab-ci",
@@ -102,7 +106,7 @@ test(
     const b = siteActions();
     assert.notEqual(a, b);
     a.push({ value: "mutated", label: "mutated" });
-    assert.equal(b.length, 44);
+    assert.equal(b.length, 48);
   },
 );
 

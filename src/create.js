@@ -228,6 +228,13 @@ async function main() {
     .option("--domain <char>", t("cliOptDomain"))
     .option("--cdn <char>", t("cliOptCdn"))
     .option("--out-dir <char>", t("cliOptOutDir"))
+    .option("--waypoint <char>", t("cliOptWaypoint"))
+    .option("--token <char>", t("cliOptToken"))
+    .option("--trust-list <char>", t("cliOptTrustList"))
+    .option("--trust-key <char>", t("cliOptTrustKey"))
+    .option("--waypoint-site <char>", t("cliOptWaypointSite"))
+    .option("--beam <char>", t("cliOptBeam"))
+    .option("--allow-http-localhost", t("cliOptAllowHttpLocalhost"))
     .option("--title-scrape <char>", t("cliOptTitleScrape"))
     .option("--content-scrape <char>", t("cliOptContentScrape"))
     .option("--content-format <char>", t("cliOptContentFormat"))
@@ -361,6 +368,13 @@ async function main() {
     .option("--domain <char>", t("cliOptDomain"))
     .option("--cdn <char>", t("cliOptCdn"))
     .option("--out-dir <char>", t("cliOptOutDir"))
+    .option("--waypoint <char>", t("cliOptWaypoint"))
+    .option("--token <char>", t("cliOptToken"))
+    .option("--trust-list <char>", t("cliOptTrustList"))
+    .option("--trust-key <char>", t("cliOptTrustKey"))
+    .option("--waypoint-site <char>", t("cliOptWaypointSite"))
+    .option("--beam <char>", t("cliOptBeam"))
+    .option("--allow-http-localhost", t("cliOptAllowHttpLocalhost"))
     .option("--node-op <char>", t("cliOptNodeOp"))
     .option("--title-scrape <char>", t("cliOptTitleScrape"))
     .option("--content-scrape <char>", t("cliOptContentScrape"))
@@ -812,7 +826,17 @@ async function main() {
     logger.remove(consoleTransport);
   }
   if (commandRun.options.debug) {
-    log(commandRun, "debug");
+    // Security (no-secrets-in-logs): a Waypoint pass given as --token never
+    // reaches the log file
+    log(
+      commandRun.options.token
+        ? {
+            ...commandRun,
+            options: { ...commandRun.options, token: "[redacted]" },
+          }
+        : commandRun,
+      "debug",
+    );
   }
   // auto and y assume same thing
   if (commandRun.options.y || commandRun.options.auto) {
@@ -956,6 +980,20 @@ async function main() {
         commandRun.arguments.action === "site:build-static"
           ? validateSiteUrl(commandRun.options.domain)
           : validateDomain(commandRun.options.domain);
+    }
+    // a stored copy's id and a trust key are only used as a JSON value and
+    // a key, but stay plain tokens so nothing odd reaches a host
+    if (
+      commandRun.options.beam &&
+      !/^[A-Za-z0-9._:-]{1,200}$/.test(String(commandRun.options.beam))
+    ) {
+      throw new Error(t("waypointBadBeamId"));
+    }
+    if (
+      commandRun.options.trustKey &&
+      !/^[A-Za-z0-9_-]{43}$/.test(String(commandRun.options.trustKey))
+    ) {
+      throw new Error(t("waypointBadTrustKey"));
     }
     rejectShellMetacharacters(commandRun.options.author, "author");
     rejectShellMetacharacters(commandRun.options.gitRepo, "git-repo");

@@ -146,6 +146,18 @@ Actions to perform on site include:
 .B site:vercel
 \- Publish site to Vercel
 .br
+.B site:waypoint
+\- Check a Waypoint (a place to store or launch sites): what it can do, whether it answers, and, with \-\-trust\-list and \-\-trust\-key, whether a trust list certifies it
+.br
+.B site:beam
+\- Store a copy of the site at a Waypoint (\-\-waypoint); prints the stored copy's id
+.br
+.B site:preview
+\- Send the site to a Waypoint's private preview; never changes what is live
+.br
+.B site:launch
+\- Launch the site at a Waypoint, or a stored copy with \-\-beam. The pass comes from \-\-token, WAYPOINT_TOKEN, or a sign\-in in the browser
+.br
 .B site:login\-link
 \- Generate a one\-time login link (forgot password); see \-\-ttl, \-\-user, \-\-domain
 .br
@@ -431,6 +443,27 @@ treat \--search as a selector query (tag, tag[attr], tag[attr="value"], [attr])
 .TP
 \--out\-dir <char>
 folder site:build\-static writes the static site to
+.TP
+\--waypoint <char>
+Waypoint address for site:waypoint, site:beam, site:preview and site:launch: a host (its /.well\-known/waypoint.json is read) or a definition's own address
+.TP
+\--token <char>
+the Waypoint pass (access token); also read from WAYPOINT_TOKEN. Held for this command only, never logged or saved
+.TP
+\--trust\-list <char>
+a Waypoint trust list (file or https address); with \--trust\-key, a send stops unless it certifies the Waypoint (\--y sends anyway)
+.TP
+\--trust\-key <char>
+the trust list publisher's Ed25519 public key (base64url); the list's signature is checked with this key, not the one inside it
+.TP
+\--waypoint\-site <char>
+the site's name at the Waypoint (part of its address); defaults to the site folder's name
+.TP
+\--beam <char>
+launch or preview a copy already stored at the Waypoint, by its id
+.TP
+\--allow\-http\-localhost
+allow a Waypoint on this computer over plain http (localhost, 127.0.0.1, *.localhost only)
 .TP
 \--only <char>
 site:rebuild targets to rebuild, comma separated (rss, sitemap, search, llms, managed, skills)

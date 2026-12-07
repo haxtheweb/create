@@ -406,6 +406,15 @@ site:netlify - Publish site to Netlify
 
 site:vercel - Publish site to Vercel
 
+site:waypoint - Check a Waypoint (a place to store
+                                  or launch sites)
+
+site:beam - Store a copy of the site at a Waypoint
+
+site:preview - Preview the site at a Waypoint
+
+site:launch - Launch the site at a Waypoint
+
 setup:github-actions - Setup GitHub Actions
                                   deployment
 

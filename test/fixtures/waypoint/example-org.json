@@ -1,0 +1,25 @@
+{
+  "$schema": "../../schemas/trust-list.schema.json",
+  "trustList": 1,
+  "publisher": {
+    "name": "Example Organization",
+    "machineName": "example.org",
+    "url": "https://example.org/",
+    "key": "AiNwhuPy8BA5SGC6qao3zmXWnnCaRGMwT2d8X7_XtJM"
+  },
+  "issued": "2026-12-03T00:00:00Z",
+  "expires": "2027-12-03T00:00:00Z",
+  "entries": [
+    {
+      "machineName": "sites.example.edu",
+      "definition": "https://sites.example.edu/.well-known/waypoint.json",
+      "sha256": "a9ee43d5a0901fef67a645fee159809b4c6ec731783a22b002b65c1fd199695a"
+    },
+    {
+      "machineName": "lite.example.org",
+      "definition": "https://lite.example.org/.well-known/waypoint.json",
+      "sha256": "1bc08aec2c34ddef31b5997d4953db4134c4552123d76dbf804be7a43ece57a5"
+    }
+  ],
+  "signature": "hFPrse_RWvkgYAPfB9OQeYZZ6obdsApQumhm8EpP4iDCu3ZcBWpoxp994jtuZ8WBGeZnk5c4BejN45DA98s-Aw"
+}
