@@ -2503,6 +2503,12 @@ export function siteActions() {
     { value: "site:tags", label: t("siteActionSiteTags") },
     { value: "site:blocks", label: t("siteActionSiteBlocks") },
     { value: "site:analytics", label: t("siteActionSiteAnalytics") },
+    { value: "site:template-list", label: t("siteActionSiteTemplateList") },
+    { value: "site:template-save", label: t("siteActionSiteTemplateSave") },
+    {
+      value: "site:template-delete",
+      label: t("siteActionSiteTemplateDelete"),
+    },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
     { value: "site:rebuild", label: t("siteActionSiteRebuild") },
@@ -4832,6 +4838,47 @@ export async function siteCommandDetected(commandRun) {
           log(formatErrorForLogging(e), "error");
         }
         break;
+      // haxtheweb/issues#3052: saved templates are template entity records,
+      // read and written through the same site routes the editor uses
+      case "site:template-list":
+        try {
+          logStructuredOutput(
+            commandRun,
+            await listSiteTemplates(activeHaxsite, commandRun.options),
+          );
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      case "site:template-save":
+        try {
+          const saved = await saveSiteTemplate(activeHaxsite, commandRun);
+          logStructuredOutput(commandRun, saved);
+          if (saved.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      case "site:template-delete":
+        try {
+          if (!commandRun.options.templateId) {
+            throw new Error(t("siteTemplateIdRequired"));
+          }
+          const removed = await siteTemplateRequest(
+            activeHaxsite,
+            "delete",
+            commandRun.options.templateScope,
+            commandRun.options.templateId,
+          );
+          logStructuredOutput(commandRun, removed);
+          if (removed.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "site:revisions":
         try {
           if (!commandRun.options.itemId) {
@@ -5890,6 +5937,132 @@ function contentFormatFromPath(location) {
     return "yaml";
   }
   return "html";
+}
+
+// Saved templates (haxtheweb/issues#3052). The CLI works on one site, so
+// --template-scope defaults to site (this site's _config); user is the
+// HAXcms-level My templates the editor offers first.
+const TEMPLATE_SCOPES = ["site", "user"];
+
+function templateScopeOf(scope) {
+  const value = scope || "site";
+  if (!TEMPLATE_SCOPES.includes(value)) {
+    throw new Error(
+      t("siteTemplateUnknownScope", {
+        scope: value,
+        scopes: TEMPLATE_SCOPES.join(", "),
+      }),
+    );
+  }
+  return value;
+}
+
+// one call to /x/api/v1/entities/template[/{key}], in-process
+export async function siteTemplateRequest(
+  activeHaxsite,
+  method,
+  scope,
+  key = null,
+  body = {},
+) {
+  const map = allRoutesLib.allRoutes.site.map[method];
+  const route = key ? "v1/entities/:type/:key" : "v1/entities/:type";
+  const params = key ? { type: "template", key } : { type: "template" };
+  const res = await invokeRoute(
+    map[route],
+    body,
+    {
+      siteName: activeHaxsite.name,
+      scope: templateScopeOf(scope),
+      user_token: "fakeToken",
+      site_token: "fakeToken",
+    },
+    params,
+  );
+  return res.data;
+}
+
+// both scopes unless --template-scope names one; records carry their scope
+export async function listSiteTemplates(activeHaxsite, options = {}) {
+  const scopes = options.templateScope
+    ? [templateScopeOf(options.templateScope)]
+    : TEMPLATE_SCOPES;
+  const items = [];
+  for (const scope of scopes) {
+    const res = await siteTemplateRequest(activeHaxsite, "get", scope);
+    if (res && res.status === 200 && res.data && res.data.items) {
+      res.data.items.forEach((item) =>
+        items.push(Object.assign({ scope }, item)),
+      );
+    } else if (
+      options.templateScope ||
+      !res ||
+      !res.data ||
+      res.data.reason !== "scope-not-allowed"
+    ) {
+      // a host without a per-user scope refuses user; anything else is real
+      throw new Error((res && res.data && res.data.message) || scope);
+    }
+  }
+  return { items, total: items.length };
+}
+
+// a page's content as a template: every block but Page details
+export function pageTemplateContent(html) {
+  const dom = parse(`<div id="fullpage">${html || ""}</div>`);
+  const root = dom.querySelector("#fullpage");
+  root.querySelectorAll("page-break").forEach((node) => node.remove());
+  return root.innerHTML.trim();
+}
+
+// --item-id saves that page (templateType page); --content saves the given
+// HTML, Markdown or file (templateType area); --template-type overrides
+export async function saveSiteTemplate(activeHaxsite, commandRun) {
+  const options = commandRun.options || {};
+  const title = typeof options.title === "string" ? options.title.trim() : "";
+  if (title === "") {
+    throw new Error(t("siteTemplateTitleRequired"));
+  }
+  let content = "";
+  let templateType = "area";
+  if (options.itemId) {
+    const page = activeHaxsite.loadNode(options.itemId);
+    if (!page) {
+      throw new Error(t("siteTemplateItemNotFound", { id: options.itemId }));
+    }
+    content = pageTemplateContent(await activeHaxsite.getPageContent(page));
+    templateType = "page";
+  } else {
+    // --format is the output format here; only --content-format describes
+    // the content
+    const resolved = await resolveNodeContent({
+      options: Object.assign({}, options, { format: undefined }),
+    });
+    const contents = resolved ? resolved.contents : null;
+    if (typeof contents !== "string" || contents.trim() === "") {
+      throw new Error(t("siteTemplateContentRequired"));
+    }
+    content = contents.trim();
+  }
+  if (options.templateType) {
+    if (!["page", "area"].includes(options.templateType)) {
+      throw new Error(
+        t("siteTemplateUnknownType", { type: options.templateType }),
+      );
+    }
+    templateType = options.templateType;
+  }
+  const metadata = { templateType };
+  if (typeof options.description === "string" && options.description.trim()) {
+    metadata.description = options.description.trim();
+  }
+  return siteTemplateRequest(
+    activeHaxsite,
+    "post",
+    options.templateScope,
+    null,
+    { title, metadata, content },
+  );
 }
 
 // haxtheweb/issues#3125: --content may be a local file, a URL, or inline

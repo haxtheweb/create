@@ -59,6 +59,9 @@ test("siteActions returns the expected fixed list of actions", opts, () => {
     "site:tags",
     "site:blocks",
     "site:analytics",
+    "site:template-list",
+    "site:template-save",
+    "site:template-delete",
     "site:revisions",
     "site:validate",
     "site:rebuild",
@@ -106,7 +109,7 @@ test(
     const b = siteActions();
     assert.notEqual(a, b);
     a.push({ value: "mutated", label: "mutated" });
-    assert.equal(b.length, 48);
+    assert.equal(b.length, 51);
   },
 );
 
