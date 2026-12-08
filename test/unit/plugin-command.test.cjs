@@ -279,3 +279,46 @@ test("a plugin with a PHP runtime gets a PHPUnit test for its PHP side; a Node-o
   });
   assert.ok(!Object.keys(nodeOnly).some((f) => f.startsWith("tests/php/")));
 });
+
+// haxtheweb/issues#3364: `hax plugin enable` turns on what a plugin depends on first, as the Plugins screen does, so
+// an importer enabled from the CLI is offered by `hax site --import-structure`
+test("enable turns on dependencies first, skips what is on, and stops at a refusal", async () => {
+  const calls = [];
+  const registry = [
+    {
+      id: "importer-hugo",
+      enabled: false,
+      dependencies: ["import-frontmatter", "import-source"],
+    },
+    { id: "import-frontmatter", enabled: true, dependencies: [] },
+    { id: "import-source", enabled: false, dependencies: [] },
+  ];
+  const system = {
+    registry: async () => registry,
+    enable: async (site, id) => {
+      calls.push(id);
+      return { status: 200, body: {} };
+    },
+  };
+  const r = await plugin.enableWithDependencies(system, "importer-hugo");
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls, ["import-source", "importer-hugo"]);
+  assert.deepEqual(r.enabled, ["import-source", "importer-hugo"]);
+  const refusing = {
+    registry: async () => registry,
+    enable: async (site, id) =>
+      id === "import-source"
+        ? { status: 409, body: { error: "blocked" } }
+        : { status: 200, body: {} },
+  };
+  const no = await plugin.enableWithDependencies(refusing, "importer-hugo");
+  assert.equal(no.status, 409);
+  assert.equal(no.id, "import-source");
+  assert.deepEqual(no.enabled, []);
+});
+
+test("list, enable and disable are plugin actions", () => {
+  const values = plugin.pluginActions().map((a) => a.value);
+  for (const v of ["list", "enable", "disable"])
+    assert.ok(values.includes(v), v);
+});
