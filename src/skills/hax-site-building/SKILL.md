@@ -91,6 +91,8 @@ Change the whole site's theme with `hax site site:theme --theme=<theme> --y --no
 
 Add images, PDFs and other assets to `files/` with `hax site site:files-upload --source ./menu.pdf --y --no-i --agent` (`--source` can also be a folder; its files are uploaded one by one). Add `--target-path menus` to put them in `files/menus/` (made if missing; plain folder names only, nothing under `haxcms-managed/`). Don't copy files into `files/` by hand: the upload records each file in `files.json` and runs the upload checks, which a copy skips. `hax site site:list-files --format json --y --no-i` lists them with their UUIDs, and `hax site site:files-delete --file-uuid <uuid> --y --no-i --agent` removes one. Reference an uploaded file from page content by the `path` the upload returns (`files/<name>`, or `files/menus/<name>` with `--target-path`).
 
+Save reusable layouts as templates, the same ones editors pick from the Templates tab: `hax site site:template-save --title "Two columns" --content ./two-columns.html --y --no-i --agent` saves a group of blocks, and `--item-id <page id>` saves a whole page (everything but Page details). Templates go to this site's `_config` by default; `--template-scope user` keeps them in the HAXcms-level My templates instead. `hax site site:template-list --format json --y --no-i` lists both, and `hax site site:template-delete --template-id <id> --y --no-i --agent` removes one. Templates never go in `site.json`.
+
 To mark a page draft/private (e.g. verbatim transcripts), set `metadata.published: false` in the import item. After creation, verify with `hax site site:items`.
 
 ## Safe bulk changes

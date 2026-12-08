@@ -967,5 +967,17 @@
   "waypointReportNoList": "no trust list given (--trust-list, --trust-key)",
   "waypointNewerThanHost": "This CLI builds with HAX {cli}, newer than the {host} the host uses; parts of the site may not work there yet.",
   "waypointBeamDone": "Stored at {name}. Copy id: {beam}",
-  "waypointPreviewDone": "Preview: {url} (until {expires})"
+  "waypointPreviewDone": "Preview: {url} (until {expires})",
+  "siteActionSiteTemplateList": "List saved templates",
+  "siteActionSiteTemplateSave": "Save a page or HTML as a template",
+  "siteActionSiteTemplateDelete": "Delete a saved template",
+  "cliOptTemplateId": "saved template ID (site:template-delete)",
+  "cliOptTemplateScope": "where a saved template is kept: site (default) or user",
+  "cliOptTemplateType": "saved template type: page or area",
+  "siteTemplateIdRequired": "--template-id is required",
+  "siteTemplateTitleRequired": "--title is required to save a template",
+  "siteTemplateContentRequired": "Give --item-id (a page) or --content (HTML, Markdown, a file or a URL) to save as a template",
+  "siteTemplateItemNotFound": "No page with the id {id}",
+  "siteTemplateUnknownType": "Unknown template type {type}: use page or area",
+  "siteTemplateUnknownScope": "Unknown template scope {scope}: use one of {scopes}"
 }

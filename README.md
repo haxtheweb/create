@@ -358,6 +358,12 @@ site:blocks - List site block usage
 
 site:analytics - Site analytics metadata
 
+site:template-list - List saved templates
+
+site:template-save - Save a page or HTML as a template
+
+site:template-delete - Delete a saved template
+
 site:revisions - List or restore item
                                   revisions
 
