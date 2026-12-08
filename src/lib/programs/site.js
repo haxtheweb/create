@@ -19,6 +19,7 @@ import {
   findAvailablePort,
   validateNpmClient,
   spawn,
+  readConfigFile,
   validateDomain,
   initGitRepo,
   hasNameSpecialCharacters,
@@ -33,6 +34,12 @@ import {
   sanitizeIfString,
 } from "../site-security.js";
 import { t, getLanguage } from "../i18n.js";
+import {
+  BACKEND_CONFIG_FILE,
+  bundledBackend,
+  describeBackend,
+  resolveBackend,
+} from "../backend-source.js";
 import * as waypointLib from "../waypoint.js";
 import { normalizeSiteLanguage } from "../language-registry.js";
 import { apiMessage, annotateApiBody } from "../api-messages.js";
@@ -638,11 +645,8 @@ export function formatErrorForLogging(error) {
 // local resolution or the direct spawn fails, so unusual install layouts
 // keep working exactly as before.
 export function resolveHaxcmsNodejsBin() {
-  try {
-    return require.resolve("@haxtheweb/haxcms-nodejs/dist/local.js");
-  } catch {
-    return null;
-  }
+  const bundled = bundledBackend((request) => require.resolve(request));
+  return bundled ? bundled.entry : null;
 }
 
 // Security: the npx fallback downloads and runs code from the registry, so it
@@ -689,11 +693,51 @@ export function localHaxcmsServerEnv(baseEnv = process.env, extra = {}) {
 // launch-on-create flow. Prefers spawning the already-installed dependency
 // in-process (no network required); only falls back to `npx` if that isn't
 // possible.
-export function spawnHaxcmsNodejs(cwd, env, assumeYes) {
-  const resolvedBin = resolveHaxcmsNodejsBin();
-  if (!resolvedBin) {
+// haxtheweb/issues#3495: `launch.backend` (--backend), HAXCMS_NODEJS_PATH in
+// `env`, or a path saved with `hax backend set` runs a haxcms-nodejs checkout
+// instead (see ../backend-source.js). Every launch prints which backend it
+// runs, to stderr so it never mixes with data on stdout. A chosen checkout
+// that can't run rejects with a BackendError instead of quietly running the
+// bundled copy.
+export function readSavedBackendPath() {
+  return readConfigFile(BACKEND_CONFIG_FILE);
+}
+
+export function announceBackend(backend, quiet = false) {
+  if (quiet) {
+    return;
+  }
+  process.stderr.write(
+    `${color.dim("⚙️ ")} ${describeBackend(backend, HAXCMS_NODEJS_FALLBACK_SPEC)}\n`,
+  );
+  if (backend.stale) {
+    process.stderr.write(
+      `${color.yellow(
+        t("backendStaleDist", {
+          path: backend.root,
+          command: `cd ${backend.root} && npm run build`,
+        }),
+      )}\n`,
+    );
+  }
+}
+
+export function spawnHaxcmsNodejs(cwd, env, assumeYes, launch = {}) {
+  let backend;
+  try {
+    backend = resolveBackend({
+      flag: launch.backend,
+      env: env || {},
+      config: readSavedBackendPath(),
+    });
+  } catch (e) {
+    return Promise.reject(e);
+  }
+  announceBackend(backend, launch.quiet);
+  if (backend.source === "npx") {
     return execNpxHaxcmsNodejsFallback(cwd, env, assumeYes);
   }
+  const resolvedBin = backend.entry;
   return new Promise((resolve, reject) => {
     let settled = false;
     const child = spawn(process.execPath, [resolvedBin], {
@@ -701,11 +745,16 @@ export function spawnHaxcmsNodejs(cwd, env, assumeYes) {
       env,
       stdio: "inherit",
     });
-    child.on("error", () => {
+    child.on("error", (err) => {
       if (settled) {
         return;
       }
       settled = true;
+      if (backend.source === "checkout") {
+        // a deliberately chosen checkout never silently becomes npm's copy
+        reject(err);
+        return;
+      }
       // local resolution succeeded but spawning node directly failed for some
       // reason (permissions, corrupted install, etc); fall back to npx.
       execNpxHaxcmsNodejsFallback(cwd, env, assumeYes).then(resolve, reject);
@@ -3042,6 +3091,10 @@ export async function siteCommandDetected(commandRun) {
               HAXCMS_DISABLE_JWT_CHECKS: "true",
             }),
             commandRun.options.y,
+            {
+              backend: commandRun.options.backend,
+              quiet: commandRun.options.quiet,
+            },
           );
         } catch (e) {
           log(formatErrorForLogging(e), "error");
@@ -3066,6 +3119,10 @@ export async function siteCommandDetected(commandRun) {
               NODE_ENV: "development",
             }),
             commandRun.options.y,
+            {
+              backend: commandRun.options.backend,
+              quiet: commandRun.options.quiet,
+            },
           );
         } catch (e) {
           log(formatErrorForLogging(e), "error");
@@ -7492,9 +7549,17 @@ ${color.underline(color.cyan(`http://localhost:${port}`))}
           HAXCMS_DISABLE_JWT_CHECKS: "true",
         }),
         commandRun.options.y,
+        {
+          backend: commandRun.options.backend,
+          quiet: commandRun.options.quiet,
+        },
       );
-    } catch {
-      // don't log bc output is weird
+    } catch (e) {
+      // server output is already on screen, so stay quiet about ordinary
+      // shutdowns; a chosen backend that can't run (#3495) must still say why
+      if (e && e.code === "HAX_BACKEND_INVALID") {
+        log(e.message, "error");
+      }
     }
   } else if (!commandRun.options.quiet) {
     // `hax serve` is the dev server; `hax start` inside a site only shows its status

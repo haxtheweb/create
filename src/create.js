@@ -63,6 +63,7 @@ import {
 } from "./lib/cli-manifest.js";
 import { skillsCommandDetected, skillsActions } from "./lib/programs/skills.js";
 import { pluginCommandDetected, pluginActions } from "./lib/programs/plugin.js";
+import { runBackendCommand } from "./lib/programs/backend.js";
 import {
   platformCommandDetected,
   platformActions,
@@ -137,6 +138,11 @@ function cliManifest() {
       skills: skillsActions(),
       plugin: pluginActions(),
       platform: platformActions,
+      backend: [
+        { value: "show", label: t("backendActionShow") },
+        { value: "set", label: t("backendActionSet") },
+        { value: "clear", label: t("backendActionClear") },
+      ],
       audit: Object.keys(auditTypes).map((type) => ({
         value: type,
         label: t(auditTypes[type]),
@@ -208,6 +214,7 @@ async function main() {
     .option("--to-file <char>", t("cliOptToFile"))
     .option("--no-extras", t("cliOptNoExtras"))
     .option("--root <char>", t("cliOptRoot"))
+    .option("--backend <char>", t("cliOptBackend"))
     .option("--lang <char>", t("cliOptLang"))
     .option("--site-lang <char>", t("cliOptSiteLang"))
 
@@ -364,6 +371,7 @@ async function main() {
     .option("--to-file <char>", t("cliOptToFile"))
     .option("--no-extras", t("cliOptNoExtras"))
     .option("--root <char>", t("cliOptRoot"))
+    .option("--backend <char>", t("cliOptBackend"))
 
     .option("--import-site <char>", t("cliOptImportSite"))
     .option(
@@ -732,6 +740,20 @@ async function main() {
       commandRun = {
         command: "alias",
         arguments: { action: action || "list", name: name },
+        options: {},
+      };
+    });
+  // haxtheweb/issues#3495: which haxcms-nodejs local launches run
+  program
+    .command("backend")
+    .description(t("cliCmdBackend"))
+    .argument("[action]", t("cliArgBackendAction"))
+    .argument("[path]", t("cliArgBackendPath"))
+    .option("--format <char>", t("cliOptFormat"))
+    .action((action, backendPath) => {
+      commandRun = {
+        command: "backend",
+        arguments: { action: action || "show", path: backendPath },
         options: {},
       };
     });
@@ -1133,6 +1155,27 @@ async function main() {
       loaded.problems.forEach((problem) => console.warn(color.yellow(problem)));
     }
     process.exit(0);
+  }
+  // haxtheweb/issues#3495: which haxcms-nodejs local launches run
+  if (commandRun.command === "backend") {
+    let result;
+    try {
+      result = runBackendCommand(commandRun);
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
+    if (isStructuredFormat(commandRun.options.format)) {
+      writeData(
+        commandRun.options.format === "yaml"
+          ? dump(result.data)
+          : JSON.stringify(result.data, null, 2),
+      );
+    } else if (!commandRun.options.quiet || !result.ok) {
+      result.lines.forEach((line, index) => {
+        writeData(index === 0 && !result.ok ? color.red(line) : line);
+      });
+    }
+    process.exit(result.ok ? 0 : 1);
   }
   if (commandRun.command === "list" || commandRun.command === "completion") {
     const manifest = cliManifest();

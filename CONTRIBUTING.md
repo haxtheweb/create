@@ -71,6 +71,19 @@ This overrides the global install, so that every `hax` command references your c
 1. Run `npm run dev` in the first terminal to watch for changes, then rebuild
 2. Use the second terminal interactively with `hax`, inspecting and testing your work
 
+#### Working on haxcms-nodejs too
+
+`hax start`, `hax serve` and launching a new site run the haxcms-nodejs bundled with the CLI, which is the last published release, not main. When you are changing the backend, run your checkout instead (build it first, since the CLI runs its `dist/`):
+
+```bash
+cd haxcms-nodejs && npm run build
+hax backend set ../haxcms-nodejs   # every launch, until `hax backend clear`
+# or for one run: hax serve --backend ../haxcms-nodejs
+# or for one shell: export HAXCMS_NODEJS_PATH=~/haxtheweb/haxcms-nodejs
+```
+
+Every launch prints which haxcms-nodejs it runs and where it came from, and warns when the checkout's `dist/` is older than its `src/`. `hax backend` shows the current choice. This replaces `npm link ../haxcms-nodejs` in create, which `npm install` undoes.
+
 ## GitHub workflow
 
 We work primarily using pull requests and forks. In order to work most effectively, we ask that you FORK any project you are wanting to contribute to in our ecosystem. After taking a fork, submit a pull request while pointing to the associated issue tied to this pull request.
