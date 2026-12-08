@@ -422,10 +422,16 @@ Launch the site at a Waypoint, signing in in the browser
 hax site site:launch --waypoint sites.example.edu --waypoint-site my-course
 ```
 
-Launch the site at a Waypoint, scripted (the pass from the environment)
+Launch the site at a Waypoint, scripted (the pass from the environment). `WAYPOINT_TOKEN` is used only when `WAYPOINT_TOKEN_ORIGIN` is set to the Waypoint's origin exactly; otherwise the CLI says so on stderr and leaves it out
 
 ```bash
-WAYPOINT_TOKEN=... hax site site:launch --waypoint sites.example.edu --waypoint-site my-course --y --no-i
+WAYPOINT_TOKEN=... WAYPOINT_TOKEN_ORIGIN=https://sites.example.edu hax site site:launch --waypoint sites.example.edu --waypoint-site my-course --y --no-i
+```
+
+Launch at a Waypoint the trust list given does not certify. `--y` never skips the trust check; `--allow-uncertified` does, and says why on stderr (`--format json` reports `certified: false` and `uncertifiedReason`)
+
+```bash
+hax site site:launch --waypoint sites.example.edu --trust-list ./example-org.json --trust-key <publisher key> --allow-uncertified
 ```
 
 Store a copy at a Waypoint, then launch that stored copy

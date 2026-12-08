@@ -1738,7 +1738,26 @@ function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
 // built into a private temp folder that is removed afterwards.
 
 // what a person reads after a Waypoint action
-function reportWaypointResult(action, result) {
+function reportWaypointResult(action, raw) {
+  // Security (waypoint-client): host text has its control characters taken
+  // out before it reaches the terminal (runWaypointAction does it too)
+  const result = { ...raw };
+  for (const key of [
+    "name",
+    "owner",
+    "bridge",
+    "hostRelease",
+    "certifiedBy",
+    "trustNote",
+    "waypoint",
+    "beam",
+    "url",
+    "expires",
+  ]) {
+    if (typeof result[key] === "string") {
+      result[key] = waypointLib.plainText(result[key], 2048);
+    }
+  }
   if (action === "site:waypoint") {
     const can = result.capabilities;
     const doing = [
@@ -1869,13 +1888,56 @@ export async function inspectWaypoint(options, deps) {
   };
 }
 
+// Security (waypoint-client): the pass in WAYPOINT_TOKEN goes only to the
+// origin WAYPOINT_TOKEN_ORIGIN names, exactly, so an environment set up for
+// one host never hands its pass to another. Returns { token } or { ignored }
+// (why it was left out, for the person).
+export function waypointEnvToken(origin, env = process.env) {
+  const token = env.WAYPOINT_TOKEN || "";
+  if (!token) {
+    return { token: "" };
+  }
+  const allowed = env.WAYPOINT_TOKEN_ORIGIN || "";
+  if (!allowed) {
+    return { token: "", ignored: t("waypointEnvTokenNoOrigin", { origin }) };
+  }
+  // compared as an origin, so case or a trailing slash don't matter; a path,
+  // query or user name means it isn't one
+  let named = "";
+  try {
+    const url = new URL(allowed);
+    if (
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      !url.username &&
+      !url.password
+    ) {
+      named = url.origin;
+    }
+  } catch {
+    named = "";
+  }
+  if (named !== origin) {
+    return {
+      token: "",
+      ignored: t("waypointEnvTokenOtherOrigin", {
+        origin,
+        allowed: waypointLib.plainText(allowed, 300),
+      }),
+    };
+  }
+  return { token };
+}
+
 /**
  * Run one Waypoint action for the site at siteDirectory. deps: { request,
- * openBrowser, allowLocal, onStep, sleep, buildStatic }; the CLI passes its
- * own (safeFetch transport, the system browser, buildStaticSite).
+ * openBrowser, allowLocal, onStep, sleep, buildStatic, warn }; the CLI passes
+ * its own (safeFetch transport, the system browser, buildStaticSite, stderr).
  * Returns what the command reports.
  */
 export async function runWaypointAction(action, siteDirectory, options, deps) {
+  const warn = deps.warn || ((line) => process.stderr.write(`${line}\n`));
   const report = await inspectWaypoint(options, deps);
   const { waypoint } = report;
   delete report.waypoint;
@@ -1889,14 +1951,24 @@ export async function runWaypointAction(action, siteDirectory, options, deps) {
       "WAYPOINT_DOWN",
     );
   }
-  if (options.trustList && !report.certified && !options.y) {
-    // a list was given and doesn't vouch for it: refuse unless told to go on
-    throw new waypointLib.WaypointError(
-      t("waypointNotCertifiedStop", {
+  // Security (waypoint-client): a list was given and doesn't vouch for the
+  // place: stop, unless --allow-uncertified. --y and --auto (yes to
+  // questions) never skip this, and going ahead always says why.
+  if (options.trustList && !report.certified) {
+    if (!options.allowUncertified) {
+      throw new waypointLib.WaypointError(
+        t("waypointNotCertifiedStop", {
+          name: waypoint.name,
+          reason: report.trustNote || "",
+        }),
+        "WAYPOINT_NOT_CERTIFIED",
+      );
+    }
+    warn(
+      t("waypointGoingAheadUncertified", {
         name: waypoint.name,
         reason: report.trustNote || "",
       }),
-      "WAYPOINT_NOT_CERTIFIED",
     );
   }
   const name = options.waypointSite
@@ -1909,8 +1981,16 @@ export async function runWaypointAction(action, siteDirectory, options, deps) {
     );
   }
   // Security (no-secrets-in-logs): the pass is held in memory for this one
-  // command; it is never logged or written anywhere.
-  let token = options.token || process.env.WAYPOINT_TOKEN || "";
+  // command; it is never logged or written anywhere. --token is used as
+  // given; WAYPOINT_TOKEN only for the origin WAYPOINT_TOKEN_ORIGIN names.
+  let token = options.token || "";
+  if (!token) {
+    const fromEnv = waypointEnvToken(waypoint.origin);
+    token = fromEnv.token;
+    if (fromEnv.ignored) {
+      warn(fromEnv.ignored);
+    }
+  }
   if (!token) {
     if (options.noInteraction) {
       throw new waypointLib.WaypointError(
@@ -1924,15 +2004,17 @@ export async function runWaypointAction(action, siteDirectory, options, deps) {
   let built = null;
   if (!options.beam) {
     // Security (private-temp-files): the build goes into a mkdtemp folder
+    // and is removed as soon as the archive is packed in memory, so it is
+    // not left on disk while the site is sent
     built = fs.mkdtempSync(path.join(os.tmpdir(), "hax-waypoint-"));
     try {
       await deps.buildStatic(siteDirectory, path.join(built, "site"));
       archive = waypointLib.packFiles(
         waypointLib.collectFiles(path.join(built, "site")),
       );
-    } catch (e) {
+    } finally {
       fs.rmSync(built, { recursive: true, force: true });
-      throw e;
+      built = null;
     }
   }
   try {
@@ -1959,13 +2041,25 @@ export async function runWaypointAction(action, siteDirectory, options, deps) {
       hostRelease: report.hostRelease,
       cliRelease: report.cliRelease,
       newerThanHost: report.newerThanHost,
+      certified: report.certified,
       certifiedBy: report.certifiedBy,
+      uncertifiedReason: report.certified
+        ? null
+        : report.trustNote || t("waypointReportNoList"),
     };
+    // Security (waypoint-client): what the host reports back is plain text
     if (kind === "beam") {
-      out.beam = sent.result.beam ? String(sent.result.beam) : null;
+      out.beam = sent.result.beam
+        ? waypointLib.plainText(sent.result.beam, 140) || null
+        : null;
     } else if (kind === "preview") {
-      out.url = typeof sent.result.url === "string" ? sent.result.url : "";
-      out.expires = sent.result.expires || null;
+      out.url =
+        typeof sent.result.url === "string"
+          ? waypointLib.plainText(sent.result.url, 2048)
+          : "";
+      out.expires = sent.result.expires
+        ? waypointLib.plainText(sent.result.expires, 40) || null
+        : null;
     } else {
       out.url = await waypointLib.siteAddress(
         waypoint,
@@ -4456,7 +4550,7 @@ export async function siteCommandDetected(commandRun) {
               trustKey: commandRun.options.trustKey,
               waypointSite: commandRun.options.waypointSite,
               beam: commandRun.options.beam,
-              y: !!commandRun.options.y,
+              allowUncertified: !!commandRun.options.allowUncertified,
               noInteraction:
                 commandRun.options.i === false || !process.stdin.isTTY,
             },
@@ -4464,17 +4558,20 @@ export async function siteCommandDetected(commandRun) {
               request,
               allowLocal,
               openBrowser: (url) => open(url),
-              onWaiting: (url) => {
+              onWaiting: (url, port) => {
                 // Security (no-secrets-in-logs): the sign-in address carries
                 // a one-time state; it goes to the terminal (stderr, so
                 // --format json stays clean), never the log file
                 process.stderr.write(`${t("waypointOpenToAllow", { url })}\n`);
+                // Security: a page that names another port was not started here
+                process.stderr.write(`${t("waypointCheckPort", { port })}\n`);
               },
               onStep: (line) => {
                 if (!quiet) {
                   log(line);
                 }
               },
+              warn: (line) => process.stderr.write(`${line}\n`),
               buildStatic: (site, out) =>
                 buildStaticSite(
                   site,

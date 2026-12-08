@@ -136,12 +136,20 @@ function standIn(overrides = {}) {
             site: name,
             url: `https://${name}.sites.example/`,
             live: true,
+            ...(overrides.broadcastResult || {}),
           }),
         );
       }
       if (/^\/api\/sites\/[^/]+\/beams$/.test(url.pathname)) {
         seen.archives.push({ name, body, key: req.headers["idempotency-key"] });
-        return send(202, job("beam", { site: name, beam: "b-1" }));
+        return send(
+          202,
+          job("beam", {
+            site: name,
+            beam: "b-1",
+            ...(overrides.beamResult || {}),
+          }),
+        );
       }
       if (/^\/api\/sites\/[^/]+\/preview$/.test(url.pathname)) {
         seen.archives.push({ name, body });
@@ -661,7 +669,7 @@ test("a site over the account's limit is not sent; a host that's down is not tri
   }
 });
 
-test("a trust list that doesn't vouch for the place stops a send unless --y", async () => {
+test("a trust list that doesn't vouch for the place stops a send, even with --y", async () => {
   const host = await standIn();
   try {
     const { publicKey } = signedList({
@@ -690,7 +698,45 @@ test("a trust list that doesn't vouch for the place stops a send unless --y", as
       ),
       (e) => e.code === "WAYPOINT_NOT_CERTIFIED",
     );
+    // --y (and --auto, which sets it) is yes to questions, not to trust
+    await assert.rejects(
+      site.runWaypointAction(
+        "site:launch",
+        siteDir(),
+        {
+          waypoint: host.origin(),
+          token: TOKEN,
+          trustList: path.join(dir, "list.json"),
+          trustKey: publicKey,
+          y: true,
+          auto: true,
+        },
+        deps(),
+      ),
+      (e) => e.code === "WAYPOINT_NOT_CERTIFIED",
+    );
     assert.equal(host.seen.archives.length, 0);
+    // --allow-uncertified goes ahead, and always says why it isn't certified
+    const warned = [];
+    const out = await site.runWaypointAction(
+      "site:launch",
+      siteDir(),
+      {
+        waypoint: host.origin(),
+        token: TOKEN,
+        waypointSite: "my-course",
+        trustList: path.join(dir, "list.json"),
+        trustKey: publicKey,
+        allowUncertified: true,
+      },
+      deps({ warn: (line) => warned.push(line) }),
+    );
+    assert.equal(host.seen.archives.length, 1);
+    assert.equal(out.certified, false);
+    assert.match(out.uncertifiedReason, /signature does not match/);
+    assert.equal(warned.length, 1);
+    assert.match(warned[0], /not certified/);
+    assert.ok(warned[0].includes(out.uncertifiedReason));
     fs.rmSync(dir, { recursive: true, force: true });
   } finally {
     await host.close();
@@ -724,8 +770,12 @@ test("signing in: PKCE through a one-off 127.0.0.1 listener; a wrong state doesn
     let shown = "";
     const token = await wp.signIn(waypoint, {
       ...deps(),
-      onWaiting: (url) => {
+      onWaiting: (url, port) => {
         shown = url;
+        assert.equal(
+          port,
+          new URL(new URL(url).searchParams.get("redirect_uri")).port,
+        );
       },
       openBrowser: async (url) => {
         const authorize = new URL(url);
@@ -753,4 +803,335 @@ test("--debug never logs a --token value", () => {
     "utf8",
   );
   assert.match(source, /token: "\[redacted\]"/);
+});
+
+// ---- follow-up fixes to the client (after #223) -----------------------------
+
+function withEnv(values, fn) {
+  const saved = {};
+  for (const key of Object.keys(values)) {
+    saved[key] = process.env[key];
+    if (values[key] === undefined) delete process.env[key];
+    else process.env[key] = values[key];
+  }
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      for (const key of Object.keys(saved)) {
+        if (saved[key] === undefined) delete process.env[key];
+        else process.env[key] = saved[key];
+      }
+    });
+}
+
+test("WAYPOINT_TOKEN is sent only to the origin WAYPOINT_TOKEN_ORIGIN names", async () => {
+  const host = await standIn();
+  try {
+    for (const origin of [
+      undefined,
+      "https://elsewhere.example",
+      `${host.origin()}/path`,
+      `${host.origin()}?x=1`,
+      "not an address",
+    ]) {
+      const warned = [];
+      await withEnv(
+        { WAYPOINT_TOKEN: TOKEN, WAYPOINT_TOKEN_ORIGIN: origin },
+        () =>
+          assert.rejects(
+            site.runWaypointAction(
+              "site:launch",
+              siteDir(),
+              {
+                waypoint: host.origin(),
+                waypointSite: "my-course",
+                noInteraction: true,
+              },
+              deps({ warn: (line) => warned.push(line) }),
+            ),
+            (e) => e.code === "WAYPOINT_NEEDS_TOKEN",
+          ),
+      );
+      assert.equal(warned.length, 1, String(origin));
+      assert.match(warned[0], /WAYPOINT_TOKEN_ORIGIN/);
+      assert.ok(!warned[0].includes(TOKEN));
+    }
+    assert.ok(host.seen.requests.every((r) => !r.headers.authorization));
+    // the exact origin: used
+    const warned = [];
+    const out = await withEnv(
+      { WAYPOINT_TOKEN: TOKEN, WAYPOINT_TOKEN_ORIGIN: host.origin() },
+      () =>
+        site.runWaypointAction(
+          "site:launch",
+          siteDir(),
+          { waypoint: host.origin(), waypointSite: "my-course" },
+          deps({ warn: (line) => warned.push(line) }),
+        ),
+    );
+    assert.equal(out.url, "https://my-course.sites.example/");
+    assert.equal(warned.length, 0);
+    // written with a trailing slash or other case, it is the same origin
+    for (const same of [`${host.origin()}/`, host.origin().toUpperCase()]) {
+      const again = await withEnv(
+        { WAYPOINT_TOKEN: TOKEN, WAYPOINT_TOKEN_ORIGIN: same },
+        () =>
+          site.runWaypointAction(
+            "site:launch",
+            siteDir(),
+            { waypoint: host.origin(), waypointSite: "my-course" },
+            deps({ warn: (line) => warned.push(line) }),
+          ),
+      );
+      assert.equal(again.url, "https://my-course.sites.example/", same);
+    }
+    assert.equal(warned.length, 0);
+    // an explicit --token is used as given, with no origin set
+    const given = await withEnv(
+      { WAYPOINT_TOKEN: "other", WAYPOINT_TOKEN_ORIGIN: undefined },
+      () =>
+        site.runWaypointAction(
+          "site:launch",
+          siteDir(),
+          { waypoint: host.origin(), token: TOKEN, waypointSite: "my-course" },
+          deps({ warn: (line) => warned.push(line) }),
+        ),
+    );
+    assert.equal(given.url, "https://my-course.sites.example/");
+    assert.equal(warned.length, 0);
+  } finally {
+    await host.close();
+  }
+});
+
+const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const ADDRESS = "https://sites.example.edu/.well-known/waypoint.json";
+
+test("control characters from the host are taken out before anything is shown", async () => {
+  const evil = "\u001b]8;;https://x.example\u0007Evil\u001b[2J\tHost\u009b\r\n";
+  assert.equal(wp.plainText(evil, 200), "]8;;https://x.exampleEvil[2J Host");
+  assert.equal(
+    wp.plainText("Ho\u202est\u200b\u2028Name\ufeff", 200),
+    "HostName",
+    "no invisible or direction-changing characters",
+  );
+  const body = definition("https://sites.example.edu");
+  body.identity.name = evil;
+  body.identity.owner = evil;
+  body.bridge = { operator: evil };
+  const waypoint = wp.readDefinition(body, ADDRESS);
+  for (const value of [waypoint.name, waypoint.owner, waypoint.bridge]) {
+    assert.ok(!CONTROL.test(value), JSON.stringify(value));
+    assert.match(value, /Evil/);
+  }
+  // an error body
+  await assert.rejects(
+    wp.accountCapabilities(waypoint, TOKEN, {
+      request: async () =>
+        Response.json({ error: evil + "x".repeat(900) }, { status: 400 }),
+    }),
+    (e) =>
+      !CONTROL.test(e.message) &&
+      e.message.length <= 500 &&
+      e.message.startsWith("]8;;"),
+  );
+  // the release health reports
+  const up = await wp.health(waypoint, {
+    request: async () => Response.json({ release: "26.12.0\u001b[2J" }),
+  });
+  assert.equal(up.release, "26.12.0[2J");
+  // job steps, progress and the job's error
+  const lines = [];
+  const answers = [
+    { job: { id: "j1", state: "working", progress: [evil + "p".repeat(300)] } },
+    { job: { id: "j1", state: "failed", error: evil + "e".repeat(900) } },
+  ];
+  await assert.rejects(
+    wp.followJob(
+      waypoint,
+      TOKEN,
+      { id: "j1", state: "working", step: evil + "s".repeat(300) },
+      {
+        request: async () => Response.json(answers.shift()),
+        onStep: (line) => lines.push(line),
+        sleep: () => Promise.resolve(),
+      },
+    ),
+    (e) =>
+      e.code === "WAYPOINT_JOB_FAILED" &&
+      !CONTROL.test(e.message) &&
+      e.message.length <= 500,
+  );
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.ok(!CONTROL.test(line), JSON.stringify(line));
+    assert.ok(line.length <= 140, String(line.length));
+  }
+  // the url and copy id a send reports
+  const host = await standIn({
+    broadcastResult: { url: "https://my-course.sites.example/\u001b[2J" },
+    beamResult: { beam: "b-1\u001b[2J" },
+  });
+  try {
+    const launched = await site.runWaypointAction(
+      "site:launch",
+      siteDir(),
+      { waypoint: host.origin(), token: TOKEN, waypointSite: "my-course" },
+      deps(),
+    );
+    assert.equal(launched.url, "https://my-course.sites.example/[2J");
+    const stored = await site.runWaypointAction(
+      "site:beam",
+      siteDir(),
+      { waypoint: host.origin(), token: TOKEN, waypointSite: "my-course" },
+      deps(),
+    );
+    assert.equal(stored.beam, "b-1[2J");
+  } finally {
+    await host.close();
+  }
+});
+
+test("https to this computer goes through safeFetch unless --allow-http-localhost", async () => {
+  const called = [];
+  const request = wp.transportFor({
+    safeFetch: async (url, options) => {
+      called.push([url, options.maxRedirects]);
+      return Response.json({});
+    },
+  });
+  await request("https://localhost:9/x");
+  await request("https://site.localhost:9/x");
+  await request("https://127.0.0.1:9/x");
+  assert.deepEqual(called, [
+    ["https://localhost:9/x", 0],
+    ["https://site.localhost:9/x", 0],
+    ["https://127.0.0.1:9/x", 0],
+  ]);
+});
+
+test("the local path has safeFetch's timeout and size cap", async () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/small") {
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end('{"ok":true}');
+    }
+    if (req.url === "/length") {
+      res.writeHead(200, { "content-length": "5000" });
+      return res.end("x".repeat(5000));
+    }
+    if (req.url === "/chunked") {
+      res.writeHead(200);
+      res.write("x".repeat(800));
+      return res.end("x".repeat(800));
+    }
+    if (req.url === "/empty") {
+      res.writeHead(204);
+      return res.end();
+    }
+    // /slow never answers
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const request = wp.transportFor({
+    safeFetch: () => {
+      throw new Error("not used here");
+    },
+    allowLocal: true,
+    timeoutMs: 300,
+    maxBytes: 1000,
+  });
+  try {
+    assert.deepEqual(await (await request(`${origin}/small`)).json(), {
+      ok: true,
+    });
+    assert.equal((await request(`${origin}/empty`)).status, 204);
+    for (const where of ["/length", "/chunked"]) {
+      await assert.rejects(
+        request(`${origin}${where}`),
+        (e) => e.code === "WAYPOINT_ANSWER_TOO_BIG",
+      );
+    }
+    await assert.rejects(request(`${origin}/slow`));
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+test("a filled address can't climb out of its path or leave the definition's origin", async () => {
+  for (const value of [".", ".."]) {
+    assert.throws(
+      () => wp.fillTemplate("https://h.example/api/jobs/{id}", { id: value }),
+      (e) => e.code === "WAYPOINT_BAD_VALUE",
+    );
+  }
+  assert.equal(
+    wp.fillTemplate("https://h.example/a/{id}", { id: "..." }),
+    "https://h.example/a/...",
+  );
+  const waypoint = wp.readDefinition(
+    definition("https://sites.example.edu"),
+    ADDRESS,
+  );
+  const asked = [];
+  const request = async (url) => {
+    asked.push(url);
+    return Response.json({ job: { id: "..", state: "working" } });
+  };
+  // a job id of ".." from the host is refused
+  await assert.rejects(
+    wp.followJob(
+      waypoint,
+      TOKEN,
+      { id: "..", state: "working" },
+      { request, sleep: () => Promise.resolve() },
+    ),
+    (e) => e.code === "WAYPOINT_BAD_VALUE",
+  );
+  // an address off the origin never reaches the transport
+  waypoint.endpoints.jobs = "https://elsewhere.example/api/jobs/{id}";
+  await assert.rejects(
+    wp.followJob(
+      waypoint,
+      TOKEN,
+      { id: "j1", state: "working" },
+      { request, sleep: () => Promise.resolve() },
+    ),
+    (e) => e.code === "WAYPOINT_OFF_ORIGIN",
+  );
+  waypoint.endpoints["status.health"] = "https://elsewhere.example/health";
+  assert.deepEqual(await wp.health(waypoint, { request }), { up: false });
+  assert.deepEqual(asked, []);
+});
+
+test("the temp build is gone before the site is sent", async () => {
+  const host = await standIn();
+  try {
+    let builtInto = "";
+    let existedAtSend = null;
+    const base = deps();
+    await site.runWaypointAction(
+      "site:launch",
+      siteDir(),
+      { waypoint: host.origin(), token: TOKEN, waypointSite: "my-course" },
+      deps({
+        buildStatic: async (dir, out) => {
+          builtInto = path.dirname(out);
+          return base.buildStatic(dir, out);
+        },
+        request: (url, options = {}) => {
+          if (options.method === "POST" && /\/broadcast$/.test(url)) {
+            existedAtSend = fs.existsSync(builtInto);
+          }
+          return base.request(url, options);
+        },
+      }),
+    );
+    assert.ok(builtInto);
+    assert.equal(existedAtSend, false);
+    assert.equal(fs.existsSync(builtInto), false);
+  } finally {
+    await host.close();
+  }
 });
