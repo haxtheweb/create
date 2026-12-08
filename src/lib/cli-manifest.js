@@ -64,6 +64,16 @@ export function formatCliManifest(manifest) {
       lines.push(`  ${action.value}  ${action.description}`);
     }
   }
+  // --import-structure names: core's, then the importer plugins that are on
+  if (manifest.importers) {
+    const names = [
+      ...(manifest.importers.core || []),
+      ...(manifest.importers.plugins || []).map((row) => row.id),
+    ];
+    if (names.length) {
+      lines.push(`--import-structure  ${names.join(", ")}`);
+    }
+  }
   return lines.join("\n");
 }
 

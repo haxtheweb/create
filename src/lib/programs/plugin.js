@@ -24,6 +24,9 @@ export function pluginActions() {
     { value: "create", label: t("pluginActionCreate") },
     { value: "hooks", label: t("pluginActionHooks") },
     { value: "validate", label: t("pluginActionValidate") },
+    { value: "list", label: t("pluginActionList") },
+    { value: "enable", label: t("pluginActionEnable") },
+    { value: "disable", label: t("pluginActionDisable") },
   ];
 }
 
@@ -471,6 +474,126 @@ export async function validatePlugins(commandRun, deps = {}) {
   return { valid, plugins };
 }
 
+// ---- the plugins this HAXcms has (haxtheweb/issues#3364) ----
+// `hax plugin list|enable|disable` work on the installed haxcms-nodejs's plugin
+// system, at system scope: the same records the dashboard's Plugins screen and
+// `hax site` read, so an importer turned on here is offered by `hax site
+// --import-structure`, the dashboard and haxcms-mcp alike.
+
+/**
+ * @description The installed haxcms-nodejs's plugin system, or null when it has none.
+ */
+export function loadPluginSystem() {
+  try {
+    return requireHere(
+      "@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js",
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @description Enable a plugin and, first, what it depends on (as the Plugins screen does).
+ * @param system the plugin system (loadPluginSystem)
+ * @param id plugin id
+ * @returns {Promise<{status: number, enabled: string[], body: any}>}
+ */
+export async function enableWithDependencies(system, id) {
+  const entries = await system.registry(null, {});
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const order = [];
+  const visit = (pid, seen) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
+    const e = byId.get(pid);
+    for (const dep of (e && e.dependencies) || []) visit(dep, seen);
+    order.push(pid);
+  };
+  visit(id, new Set());
+  const enabled = [];
+  for (const pid of order) {
+    const e = byId.get(pid);
+    if (e && e.enabled) continue;
+    const r = await system.enable(null, pid, {});
+    if (r.status !== 200)
+      return { status: r.status, enabled, body: r.body, id: pid };
+    enabled.push(pid);
+  }
+  return { status: 200, enabled, body: null, id };
+}
+
+async function pluginRegistryCommand(commandRun, action) {
+  const system = loadPluginSystem();
+  if (!system || process.env.HAXCMS_PLUGINS === "off") {
+    throw new Error(t("pluginSystemMissing"));
+  }
+  const id = commandRun.arguments && commandRun.arguments.name;
+  const structured =
+    commandRun.options.format === "json" ||
+    commandRun.options.format === "yaml";
+  if (action === "list") {
+    const entries = (await system.registry(null, {})).filter(
+      (e) => commandRun.options.all || !e.hidden,
+    );
+    if (structured) {
+      writeData(
+        JSON.stringify(
+          entries.map((e) => ({
+            id: e.id,
+            title: e.title,
+            description: e.description,
+            status: e.status,
+            enabled: e.enabled,
+            hidden: e.hidden === true,
+            dependencies: e.dependencies || [],
+          })),
+          null,
+          2,
+        ),
+      );
+      return entries;
+    }
+    for (const e of entries)
+      p.log.message(
+        `${e.enabled ? color.green("●") : color.dim("○")} ${color.cyan(e.id)} ${e.title || ""}\n  ${color.dim(e.description || "")}`,
+      );
+    return entries;
+  }
+  if (!id) throw new Error(t("pluginNeedsId", { action }));
+  const r =
+    action === "enable"
+      ? await enableWithDependencies(system, id)
+      : await system.disable(null, id, {});
+  if (r.status !== 200) {
+    const reason =
+      r.body && (r.body.error || r.body.message)
+        ? r.body.error || r.body.message
+        : String(r.status);
+    throw new Error(
+      t(action === "enable" ? "pluginEnableFailed" : "pluginDisableFailed", {
+        id: r.id || id,
+        reason,
+      }),
+    );
+  }
+  if (structured) {
+    writeData(
+      JSON.stringify({ id, action, enabled: r.enabled || [] }, null, 2),
+    );
+  } else if (action === "enable") {
+    p.log.success(
+      t("pluginEnabled", {
+        id,
+        also: (r.enabled || []).filter((x) => x !== id).join(", ") || "-",
+      }),
+    );
+  } else {
+    p.log.success(t("pluginDisabled", { id }));
+  }
+  return r;
+}
+
 /**
  * @description Entry point for `hax plugin [action]`.
  */
@@ -480,5 +603,7 @@ export async function pluginCommandDetected(commandRun) {
   if (action === "hooks") return listHooks(commandRun);
   if (action === "create") return createPlugin(commandRun);
   if (action === "validate") return validatePlugins(commandRun);
+  if (action === "list" || action === "enable" || action === "disable")
+    return pluginRegistryCommand(commandRun, action);
   throw new Error(t("pluginUnknownAction", { action }));
 }

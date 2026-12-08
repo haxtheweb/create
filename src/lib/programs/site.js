@@ -292,6 +292,66 @@ try {
   staticPagesLib = null;
 }
 
+// haxtheweb/issues#3364: importer plugins (import.platform) run through the
+// installed haxcms-nodejs's plugin system, the same one the dashboard and
+// haxcms-mcp use. Older releases have none; then only core's importers exist.
+let pluginSystemLib = null;
+try {
+  // optional: only in haxcms-nodejs releases with the plugin platform
+  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
+  pluginSystemLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js");
+} catch {
+  pluginSystemLib = null;
+}
+
+/**
+ * The importer plugins the CLI offers: the enabled import.platform plugins
+ * that list the cli surface (hidden helpers never), each with what it asks
+ * for ({ id, title, description, input, uploads }). Empty when the plugin
+ * system is off or the installed haxcms-nodejs has none.
+ * @returns {Promise<Array>}
+ */
+export async function pluginImporters() {
+  if (!pluginSystemLib || process.env.HAXCMS_PLUGINS === "off") {
+    return [];
+  }
+  try {
+    if (
+      typeof pluginSystemLib.engineAvailable === "function" &&
+      !(await pluginSystemLib.engineAvailable())
+    ) {
+      return [];
+    }
+    const h = await pluginSystemLib.systemHost({ user: null });
+    return h && typeof h.contractImplementers === "function"
+      ? h.contractImplementers("import.platform", { surface: "cli" })
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The importer plugin an --import-structure names: its id (importer-hugo) or
+ * its id without "importer-" (hugo), the names site/import/:platform takes.
+ * @param {Array} importers from pluginImporters()
+ * @param {string} name
+ * @returns {Object|null}
+ */
+export function pluginImporterFor(importers, name) {
+  const want = String(name || "")
+    .toLowerCase()
+    .trim();
+  if (want === "" || !Array.isArray(importers)) {
+    return null;
+  }
+  return (
+    importers.find((row) => row && row.id === want) ||
+    importers.find((row) => row && row.id === `importer-${want}`) ||
+    null
+  );
+}
+
 /**
  * The live-server files a static host must not ship as they are (llms.txt
  * linking x/api routes, .well-known/api-catalog advertising the API), as the
@@ -2492,6 +2552,12 @@ export function siteActions() {
     { value: "site:tags", label: t("siteActionSiteTags") },
     { value: "site:blocks", label: t("siteActionSiteBlocks") },
     { value: "site:analytics", label: t("siteActionSiteAnalytics") },
+    { value: "site:template-list", label: t("siteActionSiteTemplateList") },
+    { value: "site:template-save", label: t("siteActionSiteTemplateSave") },
+    {
+      value: "site:template-delete",
+      label: t("siteActionSiteTemplateDelete"),
+    },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
     { value: "site:rebuild", label: t("siteActionSiteRebuild") },
@@ -4829,6 +4895,47 @@ export async function siteCommandDetected(commandRun) {
           log(formatErrorForLogging(e), "error");
         }
         break;
+      // haxtheweb/issues#3052: saved templates are template entity records,
+      // read and written through the same site routes the editor uses
+      case "site:template-list":
+        try {
+          logStructuredOutput(
+            commandRun,
+            await listSiteTemplates(activeHaxsite, commandRun.options),
+          );
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      case "site:template-save":
+        try {
+          const saved = await saveSiteTemplate(activeHaxsite, commandRun);
+          logStructuredOutput(commandRun, saved);
+          if (saved.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      case "site:template-delete":
+        try {
+          if (!commandRun.options.templateId) {
+            throw new Error(t("siteTemplateIdRequired"));
+          }
+          const removed = await siteTemplateRequest(
+            activeHaxsite,
+            "delete",
+            commandRun.options.templateScope,
+            commandRun.options.templateId,
+          );
+          logStructuredOutput(commandRun, removed);
+          if (removed.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "site:revisions":
         try {
           if (!commandRun.options.itemId) {
@@ -5889,6 +5996,132 @@ function contentFormatFromPath(location) {
   return "html";
 }
 
+// Saved templates (haxtheweb/issues#3052). The CLI works on one site, so
+// --template-scope defaults to site (this site's _config); user is the
+// HAXcms-level My templates the editor offers first.
+const TEMPLATE_SCOPES = ["site", "user"];
+
+function templateScopeOf(scope) {
+  const value = scope || "site";
+  if (!TEMPLATE_SCOPES.includes(value)) {
+    throw new Error(
+      t("siteTemplateUnknownScope", {
+        scope: value,
+        scopes: TEMPLATE_SCOPES.join(", "),
+      }),
+    );
+  }
+  return value;
+}
+
+// one call to /x/api/v1/entities/template[/{key}], in-process
+export async function siteTemplateRequest(
+  activeHaxsite,
+  method,
+  scope,
+  key = null,
+  body = {},
+) {
+  const map = allRoutesLib.allRoutes.site.map[method];
+  const route = key ? "v1/entities/:type/:key" : "v1/entities/:type";
+  const params = key ? { type: "template", key } : { type: "template" };
+  const res = await invokeRoute(
+    map[route],
+    body,
+    {
+      siteName: activeHaxsite.name,
+      scope: templateScopeOf(scope),
+      user_token: "fakeToken",
+      site_token: "fakeToken",
+    },
+    params,
+  );
+  return res.data;
+}
+
+// both scopes unless --template-scope names one; records carry their scope
+export async function listSiteTemplates(activeHaxsite, options = {}) {
+  const scopes = options.templateScope
+    ? [templateScopeOf(options.templateScope)]
+    : TEMPLATE_SCOPES;
+  const items = [];
+  for (const scope of scopes) {
+    const res = await siteTemplateRequest(activeHaxsite, "get", scope);
+    if (res && res.status === 200 && res.data && res.data.items) {
+      res.data.items.forEach((item) =>
+        items.push(Object.assign({ scope }, item)),
+      );
+    } else if (
+      options.templateScope ||
+      !res ||
+      !res.data ||
+      res.data.reason !== "scope-not-allowed"
+    ) {
+      // a host without a per-user scope refuses user; anything else is real
+      throw new Error((res && res.data && res.data.message) || scope);
+    }
+  }
+  return { items, total: items.length };
+}
+
+// a page's content as a template: every block but Page details
+export function pageTemplateContent(html) {
+  const dom = parse(`<div id="fullpage">${html || ""}</div>`);
+  const root = dom.querySelector("#fullpage");
+  root.querySelectorAll("page-break").forEach((node) => node.remove());
+  return root.innerHTML.trim();
+}
+
+// --item-id saves that page (templateType page); --content saves the given
+// HTML, Markdown or file (templateType area); --template-type overrides
+export async function saveSiteTemplate(activeHaxsite, commandRun) {
+  const options = commandRun.options || {};
+  const title = typeof options.title === "string" ? options.title.trim() : "";
+  if (title === "") {
+    throw new Error(t("siteTemplateTitleRequired"));
+  }
+  let content = "";
+  let templateType = "area";
+  if (options.itemId) {
+    const page = activeHaxsite.loadNode(options.itemId);
+    if (!page) {
+      throw new Error(t("siteTemplateItemNotFound", { id: options.itemId }));
+    }
+    content = pageTemplateContent(await activeHaxsite.getPageContent(page));
+    templateType = "page";
+  } else {
+    // --format is the output format here; only --content-format describes
+    // the content
+    const resolved = await resolveNodeContent({
+      options: Object.assign({}, options, { format: undefined }),
+    });
+    const contents = resolved ? resolved.contents : null;
+    if (typeof contents !== "string" || contents.trim() === "") {
+      throw new Error(t("siteTemplateContentRequired"));
+    }
+    content = contents.trim();
+  }
+  if (options.templateType) {
+    if (!["page", "area"].includes(options.templateType)) {
+      throw new Error(
+        t("siteTemplateUnknownType", { type: options.templateType }),
+      );
+    }
+    templateType = options.templateType;
+  }
+  const metadata = { templateType };
+  if (typeof options.description === "string" && options.description.trim()) {
+    metadata.description = options.description.trim();
+  }
+  return siteTemplateRequest(
+    activeHaxsite,
+    "post",
+    options.templateScope,
+    null,
+    { title, metadata, content },
+  );
+}
+
 // haxtheweb/issues#3125: --content may be a local file, a URL, or inline
 // content. Files are read as utf8 (they used to arrive as a Buffer and save an
 // empty page) and inline content is no longer discarded when --format is set.
@@ -6937,11 +7170,42 @@ export async function siteProcess(commandRun, project, port = "3000") {
     // @haxtheweb/open-apis broker + MicroFrontendRegistry lookup). Platform
     // converters go through the site/import/:platform dispatcher; file
     // importers get the local file as their upload.
-    const importConfig =
-      IMPORT_STRUCTURE_MAP[commandRun.options.importStructure];
+    let importConfig = IMPORT_STRUCTURE_MAP[commandRun.options.importStructure];
+    // an enabled importer plugin, by its id or short name (haxtheweb/issues#3364)
+    if (
+      !importConfig &&
+      commandRun.options.importStructure &&
+      commandRun.options.importStructure !== "drupal7-book-print-html"
+    ) {
+      const plugin = pluginImporterFor(
+        await pluginImporters(),
+        commandRun.options.importStructure,
+      );
+      if (plugin) {
+        importConfig = {
+          platform: plugin.id,
+          plugin: true,
+          upload:
+            Array.isArray(plugin.input) && plugin.input.includes("upload"),
+        };
+      }
+    }
     if (commandRun.options.importStructure && importConfig) {
       let resp;
-      if (importConfig.platform) {
+      // a local file goes to an importer plugin that takes uploads as its upload
+      const pluginUpload =
+        importConfig.plugin && importConfig.upload
+          ? importFileUpload(commandRun.options.importSite)
+          : null;
+      if (pluginUpload) {
+        resp = await invokeRoute(
+          allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
+          {},
+          {},
+          { platform: importConfig.platform },
+          pluginUpload,
+        );
+      } else if (importConfig.platform) {
         resp = await invokeRoute(
           allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
           { repoUrl: commandRun.options.importSite },
@@ -7117,6 +7381,18 @@ export async function siteProcess(commandRun, project, port = "3000") {
             files: drupalFiles,
           };
         }
+      } else {
+        // nothing answers to this name: say so instead of making an empty
+        // site, and name the importer plugins that are on
+        const plugins = (await pluginImporters()).map((row) => row.id);
+        p.log.warn(
+          t("siteImportUnknownStructure", {
+            name: commandRun.options.importStructure,
+            plugins: plugins.length
+              ? plugins.join(", ")
+              : t("siteImportNoPlugins"),
+          }),
+        );
       }
     }
   }
