@@ -265,3 +265,115 @@ test("localHaxcmsServerEnv does not mutate the base environment", opts, () => {
   localHaxcmsServerEnv(base, { PORT: "1" });
   assert.deepEqual(base, { PATH: "/usr/bin" });
 });
+
+// haxtheweb/issues#3495: a chosen haxcms-nodejs checkout
+function fakeCheckout({ dist = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-bin-hn-"));
+  fs.writeFileSync(
+    path.join(dir, "package.json"),
+    JSON.stringify({ name: "@haxtheweb/haxcms-nodejs", version: "9.9.9" }),
+  );
+  if (dist) {
+    fs.mkdirSync(path.join(dir, "dist"));
+    fs.writeFileSync(path.join(dir, "dist", "local.js"), "// dist\n");
+  }
+  return dir;
+}
+
+test(
+  "spawnHaxcmsNodejs runs a checkout from HAXCMS_NODEJS_PATH and says so",
+  opts,
+  async () => {
+    spawnCalls.length = 0;
+    const dir = fakeCheckout();
+    const writes = [];
+    const originalWrite = process.stderr.write;
+    process.stderr.write = (chunk) => {
+      writes.push(String(chunk));
+      return true;
+    };
+    let promise;
+    try {
+      promise = spawnHaxcmsNodejs("/site/cwd", { HAXCMS_NODEJS_PATH: dir });
+    } finally {
+      process.stderr.write = originalWrite;
+    }
+    process.nextTick(() => {
+      spawnCalls[0].handlers.exit(0, null);
+    });
+    await promise;
+    assert.equal(spawnCalls[0].args[0], path.join(dir, "dist", "local.js"));
+    assert.ok(
+      writes.some((w) => w.includes("haxcms-nodejs 9.9.9 (local checkout")),
+      writes.join(""),
+    );
+  },
+);
+
+test(
+  "spawnHaxcmsNodejs: --backend beats the env, quiet prints nothing",
+  opts,
+  async () => {
+    spawnCalls.length = 0;
+    const flagDir = fakeCheckout();
+    const writes = [];
+    const originalWrite = process.stderr.write;
+    process.stderr.write = (chunk) => {
+      writes.push(String(chunk));
+      return true;
+    };
+    let promise;
+    try {
+      promise = spawnHaxcmsNodejs(
+        "/site/cwd",
+        { HAXCMS_NODEJS_PATH: fakeCheckout() },
+        true,
+        { backend: flagDir, quiet: true },
+      );
+    } finally {
+      process.stderr.write = originalWrite;
+    }
+    process.nextTick(() => {
+      spawnCalls[0].handlers.exit(0, null);
+    });
+    await promise;
+    assert.equal(spawnCalls[0].args[0], path.join(flagDir, "dist", "local.js"));
+    assert.equal(writes.length, 0);
+  },
+);
+
+test(
+  "spawnHaxcmsNodejs rejects an unbuilt checkout without spawning or npx",
+  opts,
+  async () => {
+    spawnCalls.length = 0;
+    execCalls.length = 0;
+    await assert.rejects(
+      spawnHaxcmsNodejs("/site/cwd", {}, true, {
+        backend: fakeCheckout({ dist: false }),
+        quiet: true,
+      }),
+      (e) => e.code === "HAX_BACKEND_INVALID",
+    );
+    assert.equal(spawnCalls.length, 0);
+    assert.equal(execCalls.length, 0);
+  },
+);
+
+test(
+  "spawnHaxcmsNodejs does not fall back to npx when a checkout fails to spawn",
+  opts,
+  async () => {
+    spawnCalls.length = 0;
+    execCalls.length = 0;
+    const promise = spawnHaxcmsNodejs("/site/cwd", {}, true, {
+      backend: fakeCheckout(),
+      quiet: true,
+    });
+    process.nextTick(() => {
+      spawnCalls[0].handlers.error(new Error("spawn failed"));
+    });
+    await assert.rejects(promise, /spawn failed/);
+    assert.equal(execCalls.length, 0);
+  },
+);
