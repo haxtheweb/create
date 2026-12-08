@@ -285,6 +285,66 @@ try {
   staticPagesLib = null;
 }
 
+// haxtheweb/issues#3364: importer plugins (import.platform) run through the
+// installed haxcms-nodejs's plugin system, the same one the dashboard and
+// haxcms-mcp use. Older releases have none; then only core's importers exist.
+let pluginSystemLib = null;
+try {
+  // optional: only in haxcms-nodejs releases with the plugin platform
+  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
+  pluginSystemLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js");
+} catch {
+  pluginSystemLib = null;
+}
+
+/**
+ * The importer plugins the CLI offers: the enabled import.platform plugins
+ * that list the cli surface (hidden helpers never), each with what it asks
+ * for ({ id, title, description, input, uploads }). Empty when the plugin
+ * system is off or the installed haxcms-nodejs has none.
+ * @returns {Promise<Array>}
+ */
+export async function pluginImporters() {
+  if (!pluginSystemLib || process.env.HAXCMS_PLUGINS === "off") {
+    return [];
+  }
+  try {
+    if (
+      typeof pluginSystemLib.engineAvailable === "function" &&
+      !(await pluginSystemLib.engineAvailable())
+    ) {
+      return [];
+    }
+    const h = await pluginSystemLib.systemHost({ user: null });
+    return h && typeof h.contractImplementers === "function"
+      ? h.contractImplementers("import.platform", { surface: "cli" })
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The importer plugin an --import-structure names: its id (importer-hugo) or
+ * its id without "importer-" (hugo), the names site/import/:platform takes.
+ * @param {Array} importers from pluginImporters()
+ * @param {string} name
+ * @returns {Object|null}
+ */
+export function pluginImporterFor(importers, name) {
+  const want = String(name || "")
+    .toLowerCase()
+    .trim();
+  if (want === "" || !Array.isArray(importers)) {
+    return null;
+  }
+  return (
+    importers.find((row) => row && row.id === want) ||
+    importers.find((row) => row && row.id === `importer-${want}`) ||
+    null
+  );
+}
+
 /**
  * The live-server files a static host must not ship as they are (llms.txt
  * linking x/api routes, .well-known/api-catalog advertising the API), as the
@@ -6880,11 +6940,42 @@ export async function siteProcess(commandRun, project, port = "3000") {
     // @haxtheweb/open-apis broker + MicroFrontendRegistry lookup). Platform
     // converters go through the site/import/:platform dispatcher; file
     // importers get the local file as their upload.
-    const importConfig =
-      IMPORT_STRUCTURE_MAP[commandRun.options.importStructure];
+    let importConfig = IMPORT_STRUCTURE_MAP[commandRun.options.importStructure];
+    // an enabled importer plugin, by its id or short name (haxtheweb/issues#3364)
+    if (
+      !importConfig &&
+      commandRun.options.importStructure &&
+      commandRun.options.importStructure !== "drupal7-book-print-html"
+    ) {
+      const plugin = pluginImporterFor(
+        await pluginImporters(),
+        commandRun.options.importStructure,
+      );
+      if (plugin) {
+        importConfig = {
+          platform: plugin.id,
+          plugin: true,
+          upload:
+            Array.isArray(plugin.input) && plugin.input.includes("upload"),
+        };
+      }
+    }
     if (commandRun.options.importStructure && importConfig) {
       let resp;
-      if (importConfig.platform) {
+      // a local file goes to an importer plugin that takes uploads as its upload
+      const pluginUpload =
+        importConfig.plugin && importConfig.upload
+          ? importFileUpload(commandRun.options.importSite)
+          : null;
+      if (pluginUpload) {
+        resp = await invokeRoute(
+          allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
+          {},
+          {},
+          { platform: importConfig.platform },
+          pluginUpload,
+        );
+      } else if (importConfig.platform) {
         resp = await invokeRoute(
           allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
           { repoUrl: commandRun.options.importSite },
@@ -7060,6 +7151,18 @@ export async function siteProcess(commandRun, project, port = "3000") {
             files: drupalFiles,
           };
         }
+      } else {
+        // nothing answers to this name: say so instead of making an empty
+        // site, and name the importer plugins that are on
+        const plugins = (await pluginImporters()).map((row) => row.id);
+        p.log.warn(
+          t("siteImportUnknownStructure", {
+            name: commandRun.options.importStructure,
+            plugins: plugins.length
+              ? plugins.join(", ")
+              : t("siteImportNoPlugins"),
+          }),
+        );
       }
     }
   }

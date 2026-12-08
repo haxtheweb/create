@@ -170,3 +170,42 @@ test(
     });
   },
 );
+
+// --- importer plugins (haxtheweb/issues#3364) ---
+// An --import-structure that core does not import names an enabled
+// import.platform plugin: its id, or the id without "importer-", the same
+// names site/import/:platform takes.
+
+test("an importer plugin is found by its id or its short name", opts, () => {
+  const { pluginImporterFor } = siteModule;
+  const importers = [
+    { id: "importer-hugo", input: ["url", "upload"], uploads: [".zip"] },
+    { id: "custom-thing", input: ["url"] },
+  ];
+  assert.equal(
+    pluginImporterFor(importers, "importer-hugo").id,
+    "importer-hugo",
+  );
+  assert.equal(pluginImporterFor(importers, "hugo").id, "importer-hugo");
+  assert.equal(pluginImporterFor(importers, " HUGO ").id, "importer-hugo");
+  assert.equal(pluginImporterFor(importers, "custom-thing").id, "custom-thing");
+  assert.equal(pluginImporterFor(importers, "jekyll"), null);
+  assert.equal(pluginImporterFor(importers, ""), null);
+  assert.equal(pluginImporterFor(null, "hugo"), null);
+});
+
+test(
+  "with the plugin system off, no importer plugin is offered",
+  opts,
+  async () => {
+    const { pluginImporters } = siteModule;
+    const before = process.env.HAXCMS_PLUGINS;
+    process.env.HAXCMS_PLUGINS = "off";
+    try {
+      assert.deepEqual(await pluginImporters(), []);
+    } finally {
+      if (before === undefined) delete process.env.HAXCMS_PLUGINS;
+      else process.env.HAXCMS_PLUGINS = before;
+    }
+  },
+);

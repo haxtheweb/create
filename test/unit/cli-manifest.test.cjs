@@ -120,3 +120,23 @@ test(
     assert.equal(run("hax site site:rebuild --y", 3), "--y");
   },
 );
+
+// haxtheweb/issues#3364: the text listing names what --import-structure takes,
+// core's importers and the importer plugins that are on
+test("the listing names core importers and importer plugins", () => {
+  const manifest = buildCliManifest(fixtureProgram(), actions, "1.0.0");
+  manifest.importers = {
+    core: ["haxcmsToSite", "docxToSite"],
+    plugins: [{ id: "importer-hugo", title: "Import from Hugo" }],
+  };
+  const text = formatCliManifest(manifest);
+  assert.match(
+    text,
+    /--import-structure {2}haxcmsToSite, docxToSite, importer-hugo/,
+  );
+  // no importers block: nothing about them is printed
+  assert.doesNotMatch(
+    formatCliManifest(buildCliManifest(fixtureProgram(), actions, "1.0.0")),
+    /--import-structure/,
+  );
+});

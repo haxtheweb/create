@@ -42,6 +42,8 @@ import {
   siteSkeletonList,
   siteListOutput,
   collectChoice,
+  IMPORT_STRUCTURE_MAP,
+  pluginImporters,
 } from "./lib/programs/site.js";
 import {
   loadAliases,
@@ -630,6 +632,7 @@ async function main() {
         "common",
         "strict",
         "path",
+        "all",
       ]) {
         if (cmdOptions[k] !== undefined) {
           commandRun.options[k] = cmdOptions[k];
@@ -644,6 +647,7 @@ async function main() {
     .option("--hooks <char>", t("cliOptPluginHooks"))
     .option("--common", t("cliOptPluginCommon"))
     .option("--strict", t("cliOptPluginStrict"))
+    .option("--all", t("cliOptPluginAll"))
     .option("--path <char>", t("cliOptPath"))
     .option("--y", t("cliOptYes"))
     .option("--auto", t("cliOptAuto"))
@@ -1126,6 +1130,18 @@ async function main() {
   }
   if (commandRun.command === "list" || commandRun.command === "completion") {
     const manifest = cliManifest();
+    // what --import-structure takes: core's importers and the importer
+    // plugins that are on (haxtheweb/issues#3364)
+    manifest.importers = {
+      core: Object.keys(IMPORT_STRUCTURE_MAP),
+      plugins: (await pluginImporters()).map((row) => ({
+        id: row.id,
+        title: row.title || row.id,
+        description: row.description || "",
+        input: Array.isArray(row.input) ? row.input : ["url"],
+        uploads: Array.isArray(row.uploads) ? row.uploads : [],
+      })),
+    };
     if (commandRun.command === "completion") {
       const shell = commandRun.arguments.shell;
       if (!COMPLETION_SHELLS.includes(shell)) {
