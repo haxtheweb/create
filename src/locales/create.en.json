@@ -947,6 +947,7 @@
   "waypointEnvTokenNoOrigin": "WAYPOINT_TOKEN was not used: WAYPOINT_TOKEN_ORIGIN is not set. To send it to this Waypoint, set WAYPOINT_TOKEN_ORIGIN={origin}",
   "waypointEnvTokenOtherOrigin": "WAYPOINT_TOKEN was not used: WAYPOINT_TOKEN_ORIGIN is {allowed}, not this Waypoint's origin {origin}.",
   "waypointOpenToAllow": "To allow it, open this address in your browser: {url}",
+  "waypointCheckPort": "This terminal is waiting on port {port}. If the page names another port, choose Decline.",
   "waypointBadSiteName": "\"{name}\" can't be a site name there: use lower case letters, digits and dashes, or a whole domain.",
   "waypointBadBeamId": "--beam takes a stored copy's id (up to 128 letters, digits, . _ -).",
   "waypointBadTrustKey": "--trust-key takes an Ed25519 public key, base64url encoded (43 characters).",

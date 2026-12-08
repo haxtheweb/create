@@ -770,8 +770,12 @@ test("signing in: PKCE through a one-off 127.0.0.1 listener; a wrong state doesn
     let shown = "";
     const token = await wp.signIn(waypoint, {
       ...deps(),
-      onWaiting: (url) => {
+      onWaiting: (url, port) => {
         shown = url;
+        assert.equal(
+          port,
+          new URL(new URL(url).searchParams.get("redirect_uri")).port,
+        );
       },
       openBrowser: async (url) => {
         const authorize = new URL(url);

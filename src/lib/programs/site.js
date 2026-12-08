@@ -4558,11 +4558,13 @@ export async function siteCommandDetected(commandRun) {
               request,
               allowLocal,
               openBrowser: (url) => open(url),
-              onWaiting: (url) => {
+              onWaiting: (url, port) => {
                 // Security (no-secrets-in-logs): the sign-in address carries
                 // a one-time state; it goes to the terminal (stderr, so
                 // --format json stays clean), never the log file
                 process.stderr.write(`${t("waypointOpenToAllow", { url })}\n`);
+                // Security: a page that names another port was not started here
+                process.stderr.write(`${t("waypointCheckPort", { port })}\n`);
               },
               onStep: (line) => {
                 if (!quiet) {

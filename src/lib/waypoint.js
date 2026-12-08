@@ -1115,7 +1115,9 @@ export async function signIn(
       authorize.searchParams.set("code_challenge", challenge);
       authorize.searchParams.set("code_challenge_method", "S256");
       authorize.searchParams.set("state", state);
-      onWaiting(authorize.href);
+      // the port, so the person can match the host's approval page to
+      // this terminal (a host may show it; see waypoint-schema#11)
+      onWaiting(authorize.href, String(server.address().port));
       try {
         await openBrowser(authorize.href);
       } catch {
