@@ -1013,5 +1013,12 @@
   "siteTemplateContentRequired": "Give --item-id (a page) or --content (HTML, Markdown, a file or a URL) to save as a template",
   "siteTemplateItemNotFound": "No page with the id {id}",
   "siteTemplateUnknownType": "Unknown template type {type}: use page or area",
-  "siteTemplateUnknownScope": "Unknown template scope {scope}: use one of {scopes}"
+  "siteTemplateUnknownScope": "Unknown template scope {scope}: use one of {scopes}",
+  "siteActionSiteThemeSettings": "Show the theme's settings",
+  "siteActionSiteThemeSettingsSave": "Save the theme's settings",
+  "cliOptThemeSettings": "theme settings to save, as a JSON object (site:theme-settings-save)",
+  "siteThemeSettingsNoTheme": "This site has no theme; give --theme",
+  "siteThemeSettingsValuesRequired": "--theme-settings is required: a JSON object of settings, for example '{\"tagline\":\"Hello\"}'",
+  "siteThemeSettingsValuesNotJson": "--theme-settings must be a JSON object of settings",
+  "siteThemeSettingsUnsupported": "This HAXcms has no theme settings; update haxcms-nodejs"
 }
