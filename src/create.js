@@ -111,6 +111,10 @@ import { program } from "commander";
 const INVOCATION_CWD = process.cwd();
 
 import packageJson from "../package.json" with { type: "json" };
+import { declareCliClient } from "./lib/cli-client.js";
+
+// the client HAXcms traces name for this CLI (spec/06, Traces)
+declareCliClient(packageJson.version);
 
 let sysGit = true;
 exec("which git", (error) => {
