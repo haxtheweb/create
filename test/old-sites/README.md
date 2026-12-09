@@ -138,10 +138,10 @@ node create/test/old-sites/run.cjs --nodejs haxcms-nodejs --php haxcms-php --jos
 | `--out`     | `HAX_OLD_SITES_OUT`     | `./old-sites-results`              |
 
 It writes `summary.md` (also the GitHub job summary) and `results.json`, and
-exits 1 when any step fails. The weekly workflow is
+exits 1 when any step fails. The workflow is
 [`.github/workflows/old-sites-weekly.yml`](../../.github/workflows/old-sites-weekly.yml)
-(Sunday night, America/New_York); it can also be run by hand with a list of
-years.
+(Sunday night, America/New_York, and on every `v*` release tag); it can also be
+run by hand with a list of years.
 
 Which self-healing path of the backends each fixture and step exercises, and
 which ones no fixture reaches yet, is in [`COMPAT-LAYER.md`](COMPAT-LAYER.md).
