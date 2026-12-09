@@ -20,9 +20,15 @@ name: old-sites-weekly
 # Built and served on this runner only; nothing talks to a live deployment.
 # A broken fixture fails the run (red) and the job summary says what broke.
 # Which self-healing path each step guards: test/old-sites/COMPAT-LAYER.md.
+#
+# It also runs on every release tag, so each release is checked against every
+# fixture year, not only the weekly main (haxtheweb/issues#3470, upgrade proof).
 on:
   schedule:
     - cron: "23 3 * * 1" # Sunday night America/New_York (Monday 03:23 UTC)
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       years:

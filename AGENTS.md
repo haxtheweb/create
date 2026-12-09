@@ -22,6 +22,7 @@ https://github.com/haxtheweb/praw, and is read from there instead of being copie
 - What HAX is, pillars, and the repo map: <https://github.com/haxtheweb/praw/blob/main/what-is-hax.md>
 - Workflow skills: <https://github.com/haxtheweb/praw/tree/main/skills>; interface skills: <https://github.com/haxtheweb/create/tree/main/src/skills>
 - Machine-readable index: <https://raw.githubusercontent.com/haxtheweb/praw/main/llms.txt>
+- Decision records (each decision, why, and the options rejected): <https://github.com/haxtheweb/praw/blob/main/KNOWLEDGE.md>. The CLI follows the [HAXcms records](https://github.com/haxtheweb/praw/blob/main/KNOWLEDGE.md#haxcms) (page locks, the canonical slug rule, the trash folder, what the page body may hold, the site menu depth cap) the same as both backends; read them before changing that behavior
 - Work queue: <https://github.com/haxtheweb/issues> (`gh issue list --repo haxtheweb/issues`)
 - CLI options: `hax help`, `hax <command> --help`, or `man hax`
 
