@@ -81,6 +81,28 @@ test("--agent sets HAX_ACTOR before HAXcms loads", () => {
   }
 });
 
+test("the CLI runs HAXcms as the cli target, unless a target was already set", () => {
+  const saved = process.env.HAXCMS_TARGET;
+  const load = () => {
+    delete require.cache[require.resolve("../../src/lib/cli-mode.js")];
+    require("../../src/lib/cli-mode.js");
+  };
+  try {
+    delete process.env.HAXCMS_TARGET;
+    load();
+    assert.equal(process.env.HAXCMS_TARGET, "cli");
+    process.env.HAXCMS_TARGET = "desktop";
+    load();
+    assert.equal(process.env.HAXCMS_TARGET, "desktop");
+  } finally {
+    if (saved === undefined) {
+      delete process.env.HAXCMS_TARGET;
+    } else {
+      process.env.HAXCMS_TARGET = saved;
+    }
+  }
+});
+
 test(
   "a write handler gets a context with the route's operationId",
   { skip },
