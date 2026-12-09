@@ -298,7 +298,7 @@ try {
 let pluginSystemLib = null;
 try {
   // optional: only in haxcms-nodejs releases with the plugin platform
-  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
+
   pluginSystemLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js");
 } catch {
   pluginSystemLib = null;
@@ -2557,6 +2557,11 @@ export function siteActions() {
     {
       value: "site:template-delete",
       label: t("siteActionSiteTemplateDelete"),
+    },
+    { value: "site:theme-settings", label: t("siteActionSiteThemeSettings") },
+    {
+      value: "site:theme-settings-save",
+      label: t("siteActionSiteThemeSettingsSave"),
     },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
@@ -4936,6 +4941,37 @@ export async function siteCommandDetected(commandRun) {
           process.exitCode = 1;
         }
         break;
+      // haxtheweb/issues#3467: a theme's settings form and this site's values
+      // for it, through the same site route the editor's Appearance uses
+      case "site:theme-settings":
+        try {
+          const shown = await siteThemeSettingsRequest(
+            activeHaxsite,
+            "get",
+            commandRun.options.theme,
+          );
+          logStructuredOutput(commandRun, shown);
+          if (shown.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      case "site:theme-settings-save":
+        try {
+          const saved = await siteThemeSettingsRequest(
+            activeHaxsite,
+            "post",
+            commandRun.options.theme,
+            { values: themeSettingsValues(commandRun.options.themeSettings) },
+          );
+          logStructuredOutput(commandRun, saved);
+          if (saved.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "site:revisions":
         try {
           if (!commandRun.options.itemId) {
@@ -6062,6 +6098,68 @@ export async function listSiteTemplates(activeHaxsite, options = {}) {
     }
   }
   return { items, total: items.length };
+}
+
+// Theme settings (haxtheweb/issues#3467): --theme picks the theme, the
+// site's active theme when left out; --theme-settings is a JSON object of
+// values (null or "" puts a setting back to its default). The route checks
+// them against the theme's own settings form.
+export function themeSettingsElement(activeHaxsite, theme) {
+  if (typeof theme === "string" && theme.trim() !== "") {
+    return theme.trim();
+  }
+  const active =
+    activeHaxsite &&
+    activeHaxsite.manifest &&
+    activeHaxsite.manifest.metadata &&
+    activeHaxsite.manifest.metadata.theme
+      ? activeHaxsite.manifest.metadata.theme.element
+      : "";
+  if (typeof active !== "string" || active === "") {
+    throw new Error(t("siteThemeSettingsNoTheme"));
+  }
+  return active;
+}
+
+export function themeSettingsValues(raw) {
+  if (typeof raw !== "string" || raw.trim() === "") {
+    throw new Error(t("siteThemeSettingsValuesRequired"));
+  }
+  let values;
+  try {
+    values = JSON.parse(raw);
+  } catch {
+    throw new Error(t("siteThemeSettingsValuesNotJson"));
+  }
+  if (!values || typeof values !== "object" || Array.isArray(values)) {
+    throw new Error(t("siteThemeSettingsValuesNotJson"));
+  }
+  return values;
+}
+
+// one call to /x/api/v1/themes/{themeName}/settings, in-process
+export async function siteThemeSettingsRequest(
+  activeHaxsite,
+  method,
+  theme,
+  body = {},
+) {
+  const map = allRoutesLib.allRoutes.site.map[method];
+  const handler = map ? map["v1/themes/:themeName/settings"] : null;
+  if (!handler) {
+    throw new Error(t("siteThemeSettingsUnsupported"));
+  }
+  const res = await invokeRoute(
+    handler,
+    body,
+    {
+      siteName: activeHaxsite.name,
+      user_token: "fakeToken",
+      site_token: "fakeToken",
+    },
+    { themeName: themeSettingsElement(activeHaxsite, theme) },
+  );
+  return res.data;
 }
 
 // a page's content as a template: every block but Page details

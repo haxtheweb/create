@@ -365,6 +365,10 @@ site:template-save - Save a page or HTML as a template
 
 site:template-delete - Delete a saved template
 
+site:theme-settings - Show the theme's settings
+
+site:theme-settings-save - Save the theme's settings
+
 site:revisions - List or restore item
                                   revisions
 

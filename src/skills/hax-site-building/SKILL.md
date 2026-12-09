@@ -93,6 +93,8 @@ Add images, PDFs and other assets to `files/` with `hax site site:files-upload -
 
 Save reusable layouts as templates, the same ones editors pick from the Templates tab: `hax site site:template-save --title "Two columns" --content ./two-columns.html --y --no-i --agent` saves a group of blocks, and `--item-id <page id>` saves a whole page (everything but Page details). Templates go to this site's `_config` by default; `--template-scope user` keeps them in the HAXcms-level My templates instead. `hax site site:template-list --format json --y --no-i` lists both, and `hax site site:template-delete --template-id <id> --y --no-i --agent` removes one. Templates never go in `site.json`.
 
+A theme can offer its own settings (a tagline, which flair to show): the same form editors see under Appearance. `hax site site:theme-settings --format json --y --no-i` shows the active theme's form and the values in effect (`--theme <element>` for another theme), and `hax site site:theme-settings-save --theme-settings '{"tagline":"Hello"}' --y --no-i --agent` saves values; `null` or `""` puts a setting back to its default. A setting the form doesn't have, or a value it refuses, is a 400 and nothing is written. Values are kept per theme in `_config/themes/<element>.json`, never in `site.json`.
+
 To mark a page draft/private (e.g. verbatim transcripts), set `metadata.published: false` in the import item. After creation, verify with `hax site site:items`.
 
 ## Safe bulk changes
