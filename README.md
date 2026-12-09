@@ -369,6 +369,8 @@ site:theme-settings - Show the theme's settings
 
 site:theme-settings-save - Save the theme's settings
 
+site:attribution - Ask for credit when this site is remixed
+
 site:revisions - List or restore item
                                   revisions
 

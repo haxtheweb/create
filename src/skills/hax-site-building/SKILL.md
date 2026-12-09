@@ -95,6 +95,8 @@ Save reusable layouts as templates, the same ones editors pick from the Template
 
 A theme can offer its own settings (a tagline, which flair to show): the same form editors see under Appearance. `hax site site:theme-settings --format json --y --no-i` shows the active theme's form and the values in effect (`--theme <element>` for another theme), and `hax site site:theme-settings-save --theme-settings '{"tagline":"Hello"}' --y --no-i --agent` saves values; `null` or `""` puts a setting back to its default. A setting the form doesn't have, or a value it refuses, is a 400 and nothing is written. Values are kept per theme in `_config/themes/<element>.json`, never in `site.json`.
 
+Attribution is opt in, next to the license: `hax site site:attribution --attribution on --y --no-i` asks for credit when the site is remixed (remixes keep who made it and its license), `--attribution off` turns it off. A site that is itself a remix keeps it on (409 when turned off), so credit that came with it can't be dropped. It is stored as `metadata.site.settings.attribution` in `site.json`.
+
 To mark a page draft/private (e.g. verbatim transcripts), set `metadata.published: false` in the import item. After creation, verify with `hax site site:items`.
 
 ## Safe bulk changes
