@@ -13,6 +13,7 @@ const { EventEmitter } = require("node:events");
 
 const {
   drawableTheme,
+  isPackageThemePath,
   startThemeShells,
   trustsSiteCode,
   workerEnv,
@@ -134,6 +135,85 @@ test("drawableTheme: a site's own theme only when its code is trusted", () => {
   assert.equal(drawableTheme(manifest(custom), off), null);
   // the package themes still draw
   assert.notEqual(drawableTheme(manifest(CLEAN), off), null);
+});
+
+// Security (site-code-untrusted): a path that starts like a package but
+// climbs out of it would run a file the site ships as if it were package
+// code, with no trust asked for
+const CLIMBING_PACKAGE_PATHS = [
+  "@haxtheweb/haxcms-elements/../../../site/files/evil.js",
+  "@haxtheweb/clean-one/./clean-one.js",
+  "@haxtheweb/../evil/x.js",
+  "@haxtheweb/clean-one//clean-one.js",
+  "@haxtheweb/clean-one/lib/../../../../files/evil.js",
+];
+
+test("drawableTheme: a package path that climbs out of its package is not drawn", () => {
+  for (const env of [{}, { HAX_THEME_SHELL_CUSTOM: "1" }]) {
+    for (const bad of CLIMBING_PACKAGE_PATHS) {
+      assert.equal(isPackageThemePath(bad), false, bad);
+      assert.equal(
+        drawableTheme(manifest({ element: "evil-theme", path: bad }), env),
+        null,
+        bad,
+      );
+    }
+  }
+  assert.equal(isPackageThemePath("@haxtheweb/clean-one/clean-one.js"), true);
+  assert.equal(
+    isPackageThemePath("@haxtheweb/haxcms-elements/lib/core/themes/x.js"),
+    true,
+  );
+});
+
+test("worker: package theme paths stay inside their package", async () => {
+  const r = await import(
+    pathToFileURL(
+      path.join(
+        __dirname,
+        "..",
+        "..",
+        "src",
+        "lib",
+        "programs",
+        "ssr-resolve.mjs",
+      ),
+    ).href
+  );
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "hax-pkg-"));
+  try {
+    const pkg = path.join(base, "node_modules", "@haxtheweb", "clean-one");
+    fs.mkdirSync(pkg, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "package.json"),
+      '{"name":"@haxtheweb/clean-one"}',
+    );
+    fs.writeFileSync(path.join(pkg, "clean-one.js"), "");
+    fs.mkdirSync(path.join(base, "site", "files"), { recursive: true });
+    fs.writeFileSync(path.join(base, "site", "files", "evil.js"), "");
+    assert.equal(
+      r.resolveElementFile(base, "@haxtheweb/clean-one/clean-one.js"),
+      path.join(fs.realpathSync(pkg), "clean-one.js"),
+    );
+    for (const bad of [
+      "@haxtheweb/clean-one/../../../site/files/evil.js",
+      "@haxtheweb/clean-one/./clean-one.js",
+      "@haxtheweb/clean-one/lib\\..\\..\\x.js",
+    ]) {
+      assert.equal(r.resolveElementFile(base, bad), null, bad);
+    }
+    for (const bad of CLIMBING_PACKAGE_PATHS) {
+      assert.equal(r.isPackageThemeSpecifier(bad), false, bad);
+    }
+    assert.equal(
+      r.isPackageThemeSpecifier("@haxtheweb/clean-one/clean-one.js"),
+      true,
+    );
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });
 
 test("worker: a site's own theme file stays inside the site folder", async () => {

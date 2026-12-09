@@ -62,12 +62,46 @@ export function monorepoPackageDir(root, name) {
 }
 
 export function resolveElementFile(root, specifier) {
+  // Security (site-code-untrusted): a specifier names a file inside one
+  // package. A "." or ".." segment (or an empty one) could climb out of the
+  // package folder to any file on disk, such as one a site ships in files/,
+  // so it resolves to nothing, and the result must stay inside the package.
+  if (
+    typeof specifier !== "string" ||
+    specifier.split("/").some((part) => part === "." || part === "..") ||
+    specifier.includes("\\")
+  ) {
+    return null;
+  }
   const { name, sub } = splitSpecifier(specifier);
   const dir = monorepoPackageDir(root, name) || findPackageDir(name, [root]);
   if (!dir) {
     return null;
   }
-  return sub ? path.join(dir, sub) : dir;
+  if (!sub) {
+    return dir;
+  }
+  const file = path.resolve(dir, sub);
+  return file.startsWith(path.resolve(dir) + path.sep) ? file : null;
+}
+
+/**
+ * A theme path in site.json that names a file in a @haxtheweb package
+ * ("@haxtheweb/clean-one/clean-one.js"). Security (site-code-untrusted):
+ * no "." or ".." segment, so it can't climb out of the package to a file
+ * the site itself ships; only then is it treated as package code rather
+ * than the site's own.
+ * @param {string} specifier
+ * @returns {boolean}
+ */
+export function isPackageThemeSpecifier(specifier) {
+  return (
+    typeof specifier === "string" &&
+    /^@haxtheweb\/[a-z0-9][a-z0-9._-]*\/[\w./-]+\.js$/.test(specifier) &&
+    !specifier
+      .split("/")
+      .some((part) => part === "" || part === "." || part === "..")
+  );
 }
 
 /**
