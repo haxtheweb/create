@@ -49,3 +49,19 @@ test("--theme-settings must be a JSON object", opts, () => {
   assert.throws(() => themeSettingsValues('["tagline"]'), /JSON object/);
   assert.throws(() => themeSettingsValues("null"), /JSON object/);
 });
+
+// Attribution from the CLI (haxtheweb/issues#2743): site:attribution sends
+// setAttribution to /x/api/v1/site/details; these cover what the CLI decides
+// before it calls the route.
+const { attributionValue } = available ? siteModule : {};
+
+test("--attribution is on or off", opts, () => {
+  for (const on of ["on", "ON", "true", "yes", "1", " on "]) {
+    assert.equal(attributionValue(on), true, on);
+  }
+  for (const off of ["off", "false", "no", "0"]) {
+    assert.equal(attributionValue(off), false, off);
+  }
+  assert.throws(() => attributionValue(undefined), /on or off/);
+  assert.throws(() => attributionValue("maybe"), /on or off/);
+});

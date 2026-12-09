@@ -2563,6 +2563,7 @@ export function siteActions() {
       value: "site:theme-settings-save",
       label: t("siteActionSiteThemeSettingsSave"),
     },
+    { value: "site:attribution", label: t("siteActionSiteAttribution") },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
     { value: "site:rebuild", label: t("siteActionSiteRebuild") },
@@ -4972,6 +4973,32 @@ export async function siteCommandDetected(commandRun) {
           process.exitCode = 1;
         }
         break;
+      // haxtheweb/issues#2743: opt in to credit when remixed, the setting
+      // next to the license; the site keeps it on while it holds a lineage
+      case "site:attribution":
+        try {
+          let raw = commandRun.options.attribution;
+          if (
+            (raw === undefined || raw === null || raw === "") &&
+            !commandRun.options.y
+          ) {
+            raw = (await p.confirm({
+              message: t("siteAttributionPrompt"),
+            }))
+              ? "on"
+              : "off";
+          }
+          const set = await siteAttributionRequest(
+            activeHaxsite,
+            attributionValue(raw),
+          );
+          logStructuredOutput(commandRun, set);
+          if (set.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "site:revisions":
         try {
           if (!commandRun.options.itemId) {
@@ -6158,6 +6185,38 @@ export async function siteThemeSettingsRequest(
       site_token: "fakeToken",
     },
     { themeName: themeSettingsElement(activeHaxsite, theme) },
+  );
+  return res.data;
+}
+
+// --attribution: on/off (true/false, yes/no, 1/0)
+export function attributionValue(raw) {
+  const value = raw === undefined || raw === null ? "" : String(raw).trim();
+  if (/^(on|true|yes|1)$/i.test(value)) {
+    return true;
+  }
+  if (/^(off|false|no|0)$/i.test(value)) {
+    return false;
+  }
+  throw new Error(t("siteAttributionInvalid"));
+}
+
+// site:attribution: setAttribution through PATCH /x/api/v1/site/details,
+// the route the site's license settings use (haxtheweb/issues#2743)
+export async function siteAttributionRequest(activeHaxsite, attribution) {
+  const map = allRoutesLib.allRoutes.site.map.patch;
+  const handler = map ? map["v1/site/details"] : null;
+  if (!handler) {
+    throw new Error(t("siteAttributionUnsupported"));
+  }
+  const res = await invokeRoute(
+    handler,
+    { operation: "setAttribution", attribution: attribution },
+    {
+      siteName: activeHaxsite.name,
+      user_token: "fakeToken",
+      site_token: "fakeToken",
+    },
   );
   return res.data;
 }
