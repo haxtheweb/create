@@ -86,6 +86,25 @@ function isSiteFolder(folder) {
   }
 }
 
+/**
+ * A theme path that names a file in a @haxtheweb package. Security
+ * (site-code-untrusted): a "." or ".." segment could climb out of the
+ * package to a file the site ships (files/x.js) and run it as package code,
+ * so such a path is not a package theme. Kept in step with
+ * isPackageThemeSpecifier in ssr-resolve.mjs, which the worker uses.
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function isPackageThemePath(value) {
+  return (
+    typeof value === "string" &&
+    /^@haxtheweb\/[a-z0-9][a-z0-9._-]*\/[\w./-]+\.js$/.test(value) &&
+    !value
+      .split("/")
+      .some((part) => part === "" || part === "." || part === "..")
+  );
+}
+
 export function drawableTheme(manifest, env = process.env) {
   const theme =
     manifest && manifest.metadata && manifest.metadata.theme
@@ -98,7 +117,7 @@ export function drawableTheme(manifest, env = process.env) {
     // a @haxtheweb package, or the site's own theme in its folder (the
     // worker checks the file is there and inside the site)
     !(
-      /^@haxtheweb\//.test(theme.path) ||
+      isPackageThemePath(theme.path) ||
       (/^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/.test(theme.path) &&
         !theme.path.includes("..") &&
         trustsSiteCode(env))

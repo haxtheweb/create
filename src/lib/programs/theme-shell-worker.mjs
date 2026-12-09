@@ -43,12 +43,11 @@ import {
   findSsrKit,
   installResolverFallback,
   installSiteResolver,
+  isPackageThemeSpecifier,
   resolveElementFile,
 } from "./ssr-resolve.mjs";
 
 const STORE = "@haxtheweb/haxcms-elements/lib/core/haxcms-site-store.js";
-// a package specifier the theme loads from (manifest metadata.theme.path)
-const PACKAGE_SPECIFIER = /^@haxtheweb\/[a-z0-9._-]+\/[\w./-]+\.js$/;
 // or a site's own theme, by its path in the site folder
 // (./custom/build/custom.es6.js)
 const SITE_THEME = /^\.\/[\w-]+(?:\/[\w.-]+)*\.js$/;
@@ -716,13 +715,14 @@ async function start(init) {
   const tag = String(init.element || "");
   const publicBuild = publicBuildOf(init.publicBuild);
   const specifier = String(init.path || "");
-  const siteTheme = PACKAGE_SPECIFIER.test(specifier)
+  // Security (site-code-untrusted): a package theme path never climbs out
+  // of its package (isPackageThemeSpecifier); anything else is the site's
+  // own code and loads only when the build trusts it (siteThemeFile)
+  const packageTheme = isPackageThemeSpecifier(specifier);
+  const siteTheme = packageTheme
     ? null
     : siteThemeFile(siteDirectory, specifier);
-  if (
-    !THEME_TAG.test(tag) ||
-    (!PACKAGE_SPECIFIER.test(specifier) && !siteTheme)
-  ) {
+  if (!THEME_TAG.test(tag) || (!packageTheme && !siteTheme)) {
     return {
       fatal: "theme",
       message: `the theme ${tag} does not load from a @haxtheweb package or the site's folder`,
