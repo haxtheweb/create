@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Thema",
   "siteNodeOpHideInMenu": "Cuddio yn y ddewislen",
   "siteNodeOpMove": "Symud ymysg brodyr a chwiorydd: i fyny, i lawr, mewnoli neu allanoli",
-  "siteNodeOpLocked": "Wedi'i chloi (true neu false); ni ellir newid tudalen wedi'i chloi nes ei datgloi",
+  "siteNodeOpLocked": "Wedi'i chloi (true neu false); mae tudalen wedi'i chloi yn cadw ei theitl a'i chynnwys nes ei datgloi, ond gellir ei symud o hyd",
   "siteInvalidSkeletonJson": "Strwythur JSON sgerbwd annilys",
   "siteSkeletonPathRequired": "Mae angen llwybr ffeil sgerbwd",
   "siteSkeletonFileMissing": "Nid yw'r ffeil sgerbwd yn bodoli: {path}",

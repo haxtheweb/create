@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Приховати в меню",
   "siteNodeOpMove": "Перемістити серед сусідніх: вгору, вниз, збільшити або зменшити відступ",
-  "siteNodeOpLocked": "Заблоковано (true або false); заблоковану сторінку не можна змінити, доки її не розблоковано",
+  "siteNodeOpLocked": "Заблоковано (true або false); заблокована сторінка зберігає заголовок і вміст, доки її не розблоковано, але її можна переміщувати",
   "siteInvalidSkeletonJson": "Неприпустима структура JSON каркаса",
   "siteSkeletonPathRequired": "Потрібен шлях до файлу каркаса",
   "siteSkeletonFileMissing": "Файл каркаса не існує: {path}",

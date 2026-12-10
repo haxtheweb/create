@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "થીમ",
   "siteNodeOpHideInMenu": "મેનૂમાં છુપાવો",
   "siteNodeOpMove": "સમાન સ્તરના પેજ વચ્ચે ખસેડો: ઉપર, નીચે, ઇન્ડેન્ટ અથવા આઉટડેન્ટ",
-  "siteNodeOpLocked": "લૉક (true અથવા false); લૉક કરેલું પેજ અનલૉક ન થાય ત્યાં સુધી બદલી શકાતું નથી",
+  "siteNodeOpLocked": "લૉક (true અથવા false); લૉક કરેલું પેજ અનલૉક ન થાય ત્યાં સુધી તેનું શીર્ષક અને સામગ્રી જાળવે છે, પરંતુ તેને હજુ પણ ખસેડી શકાય છે",
   "siteInvalidSkeletonJson": "અમાન્ય સ્કેલેટન JSON માળખું",
   "siteSkeletonPathRequired": "સ્કેલેટન ફાઇલ પાથ જરૂરી છે",
   "siteSkeletonFileMissing": "સ્કેલેટન ફાઇલ અસ્તિત્વમાં નથી: {path}",

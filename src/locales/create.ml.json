@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "തീം",
   "siteNodeOpHideInMenu": "മെനുവിൽ മറയ്ക്കുക",
   "siteNodeOpMove": "സഹോദര പേജുകൾക്കിടയിൽ നീക്കുക: up, down, indent അല്ലെങ്കിൽ outdent",
-  "siteNodeOpLocked": "ലോക്ക് ചെയ്തത് (true അല്ലെങ്കിൽ false); ലോക്ക് ചെയ്ത പേജ് അൺലോക്ക് ചെയ്യുന്നതുവരെ മാറ്റാനാകില്ല",
+  "siteNodeOpLocked": "ലോക്ക് ചെയ്തത് (true അല്ലെങ്കിൽ false); ലോക്ക് ചെയ്ത പേജ് അൺലോക്ക് ചെയ്യുന്നതുവരെ അതിന്റെ ശീർഷകവും ഉള്ളടക്കവും നിലനിർത്തും, എന്നാൽ അത് ഇപ്പോഴും നീക്കാനാകും",
   "siteInvalidSkeletonJson": "അസാധുവായ സ്കെലിറ്റൺ JSON ഘടന",
   "siteSkeletonPathRequired": "സ്കെലിറ്റൺ ഫയൽ പാത്ത് ആവശ്യമാണ്",
   "siteSkeletonFileMissing": "സ്കെലിറ്റൺ ഫയൽ നിലവിലില്ല: {path}",

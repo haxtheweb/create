@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "තේමාව",
   "siteNodeOpHideInMenu": "මෙනුවේ සඟවන්න",
   "siteNodeOpMove": "සහෝදර අයිතම අතර ගෙන යන්න: ඉහළට, පහළට, ඇතුළට එබීම හෝ පිටතට එබීම",
-  "siteNodeOpLocked": "අගුළු දමා ඇත (true හෝ false); අගුළු දැමූ පිටුවක් අගුළු හරින තුරු වෙනස් කළ නොහැක",
+  "siteNodeOpLocked": "අගුළු දමා ඇත (true හෝ false); අගුළු දැමූ පිටුවක් අගුළු හරින තුරු එහි මාතෘකාව සහ අන්තර්ගතය රඳවා ගනී, නමුත් එය තවමත් ගෙන යා හැක",
   "siteInvalidSkeletonJson": "අවලංගු ඇටසැකිලි JSON ව්‍යුහය",
   "siteSkeletonPathRequired": "ඇටසැකිලි ගොනු මාර්ගය අවශ්‍යයි",
   "siteSkeletonFileMissing": "ඇටසැකිලි ගොනුව නොපවතී: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Mawduuc",
   "siteNodeOpHideInMenu": "Ka qari liiska",
   "siteNodeOpMove": "U dhaqaaji walaalaha dhexdooda: kor, hoos, gudaha u gali ama dibadda u saar",
-  "siteNodeOpLocked": "Xiran (true ama false); bog xiran lama beddeli karo ilaa laga furo",
+  "siteNodeOpLocked": "Xiran (true ama false); bog xiran wuxuu haystaa cinwaankiisa iyo nuxurkiisa ilaa laga furo, laakiin weli waa la dhaqaajin karaa",
   "siteInvalidSkeletonJson": "Qaab-dhismeedka JSON ee qalfoofku ma ansax aha",
   "siteSkeletonPathRequired": "Waddada faylka qalfoofka waa loo baahan yahay",
   "siteSkeletonFileMissing": "Faylka qalfoofku ma jiro: {path}",

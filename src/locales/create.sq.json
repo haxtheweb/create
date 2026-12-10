@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Fshihe në menu",
   "siteNodeOpMove": "Lëviz mes vëllezërve: lart, poshtë, shty brenda ose shty jashtë",
-  "siteNodeOpLocked": "E kyçur (true ose false); një faqe e kyçur nuk mund të ndryshohet derisa të shkyçet",
+  "siteNodeOpLocked": "E kyçur (true ose false); një faqe e kyçur e ruan titullin dhe përmbajtjen derisa të shkyçet, por mund të zhvendoset ende",
   "siteInvalidSkeletonJson": "Strukturë e pavlefshme JSON e skeletit",
   "siteSkeletonPathRequired": "Shtegu i skedarit të skeletit është i detyrueshëm",
   "siteSkeletonFileMissing": "Skedari i skeletit nuk ekziston: {path}",

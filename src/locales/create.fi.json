@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Teema",
   "siteNodeOpHideInMenu": "Piilota valikosta",
   "siteNodeOpMove": "Siirrä sisarusten kesken: ylös, alas, sisennä tai poista sisennys",
-  "siteNodeOpLocked": "Lukittu (true tai false); lukittua sivua ei voi muuttaa ennen kuin lukitus avataan",
+  "siteNodeOpLocked": "Lukittu (true tai false); lukittu sivu säilyttää otsikkonsa ja sisältönsä, kunnes lukitus avataan, mutta sitä voi silti siirtää",
   "siteInvalidSkeletonJson": "Virheellinen skeleton-JSON-rakenne",
   "siteSkeletonPathRequired": "Skeleton-tiedoston polku vaaditaan",
   "siteSkeletonFileMissing": "Skeleton-tiedostoa ei ole olemassa: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Etoso",
   "siteNodeOpHideInMenu": "Kaŝi en menuo",
   "siteNodeOpMove": "Movi inter gefratoj: supren, malsupren, enŝovi aŭ elŝovi",
-  "siteNodeOpLocked": "Ŝlosita (true aŭ false); ŝlosita paĝo ne povas esti ŝanĝita ĝis ĝi estas malŝlosita",
+  "siteNodeOpLocked": "Ŝlosita (true aŭ false); ŝlosita paĝo konservas sian titolon kaj enhavon ĝis ĝi estas malŝlosita, sed ĝi ankoraŭ povas esti movita",
   "siteInvalidSkeletonJson": "Nevalida skeleta JSON-strukturo",
   "siteSkeletonPathRequired": "Vojo al skeleta dosiero estas deviga",
   "siteSkeletonFileMissing": "Skeleta dosiero ne ekzistas: {path}",

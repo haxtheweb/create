@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Itimu",
   "siteNodeOpHideInMenu": "Fihla kumenyu",
   "siteNodeOpMove": "Hambisa phakathi kwezingane zakubo: phezulu, phansi, ngena noma phuma",
-  "siteNodeOpLocked": "Kukhiyiwe (true noma false); ikhasi elikhiyiwe alinakushintshwa kuze kube yilapho livuliwe",
+  "siteNodeOpLocked": "Kukhiyiwe (true noma false); ikhasi elikhiyiwe ligcina isihloko nokuqukethwe kwalo kuze kube yilapho livuliwe, kodwa lisengasuswa",
   "siteInvalidSkeletonJson": "Isakhiwo se-JSON sohlaka esingavumelekile",
   "siteSkeletonPathRequired": "Indlela yefayela lohlaka iyadingeka",
   "siteSkeletonFileMissing": "Ifayela lohlaka alikho: {path}",

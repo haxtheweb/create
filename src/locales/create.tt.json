@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Менюда яшерү",
   "siteNodeOpMove": "Тугандаш төеннәр арасында күчерү: өскә, аска, эчкә яки тышка этәрү",
-  "siteNodeOpLocked": "Бикләнгән (true яки false); бикләнгән битне бикне ачканчы үзгәртеп булмый",
+  "siteNodeOpLocked": "Бикләнгән (true яки false); бикләнгән бит бикне ачканчы исемен һәм эчтәлеген саклый, ләкин аны барыбер күчерергә була",
   "siteInvalidSkeletonJson": "Скелет JSON структурасы дөрес түгел",
   "siteSkeletonPathRequired": "Скелет файлы юлы кирәк",
   "siteSkeletonFileMissing": "Скелет файлы юк: {path}",

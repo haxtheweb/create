@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Im Menü ausblenden",
   "siteNodeOpMove": "Unter Geschwistern verschieben: nach oben, nach unten, einrücken oder ausrücken",
-  "siteNodeOpLocked": "Gesperrt (true oder false); eine gesperrte Seite kann erst nach dem Entsperren geändert werden",
+  "siteNodeOpLocked": "Gesperrt (true oder false); eine gesperrte Seite behält Titel und Inhalt bis zum Entsperren, kann aber weiterhin verschoben werden",
   "siteInvalidSkeletonJson": "Ungültige Skeleton-JSON-Struktur",
   "siteSkeletonPathRequired": "Pfad zur Skeleton-Datei ist erforderlich",
   "siteSkeletonFileMissing": "Skeleton-Datei existiert nicht: {path}",

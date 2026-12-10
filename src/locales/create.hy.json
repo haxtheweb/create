@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Թեմա",
   "siteNodeOpHideInMenu": "Թաքցնել մենյուում",
   "siteNodeOpMove": "Տեղափոխել հարևանների միջև՝ վեր, վար, ներս կամ դուրս",
-  "siteNodeOpLocked": "Կողպված (true կամ false). կողպված էջը չի կարող փոխվել, քանի դեռ չի ապակողպվել",
+  "siteNodeOpLocked": "Կողպված (true կամ false). կողպված էջը պահպանում է իր վերնագիրն ու բովանդակությունը, քանի դեռ չի ապակողպվել, բայց այն դեռ կարելի է տեղափոխել",
   "siteInvalidSkeletonJson": "Կմախքի JSON-ի անվավեր կառուցվածք",
   "siteSkeletonPathRequired": "Կմախքի ֆայլի ուղին պարտադիր է",
   "siteSkeletonFileMissing": "Կմախքի ֆայլը գոյություն չունի՝ {path}",

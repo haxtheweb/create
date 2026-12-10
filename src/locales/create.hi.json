@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "थीम",
   "siteNodeOpHideInMenu": "मेनू में छिपाएँ",
   "siteNodeOpMove": "सिबलिंग्स के बीच ले जाएँ: ऊपर, नीचे, इंडेंट या आउटडेंट",
-  "siteNodeOpLocked": "लॉक (true या false); लॉक किया गया पेज अनलॉक होने तक बदला नहीं जा सकता",
+  "siteNodeOpLocked": "लॉक (true या false); लॉक किया गया पेज अनलॉक होने तक अपना शीर्षक और सामग्री बनाए रखता है, लेकिन उसे अब भी खिसकाया जा सकता है",
   "siteInvalidSkeletonJson": "अमान्य स्केलेटन JSON संरचना",
   "siteSkeletonPathRequired": "स्केलेटन फ़ाइल पथ आवश्यक है",
   "siteSkeletonFileMissing": "स्केलेटन फ़ाइल मौजूद नहीं है: {path}",

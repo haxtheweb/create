@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Delikake ing menu",
   "siteNodeOpMove": "Pindhah ing antarané sedulur: munggah, mudhun, indent utawa outdent",
-  "siteNodeOpLocked": "Dikunci (true utawa false); kaca sing dikunci ora bisa diowahi nganti dibukak kunciné",
+  "siteNodeOpLocked": "Dikunci (true utawa false); kaca sing dikunci njaga irah-irahan lan isiné nganti dibukak kunciné, nanging isih bisa dipindhah",
   "siteInvalidSkeletonJson": "Struktur JSON skeleton ora valid",
   "siteSkeletonPathRequired": "Path file skeleton kudu diisi",
   "siteSkeletonFileMissing": "File skeleton ora ana: {path}",

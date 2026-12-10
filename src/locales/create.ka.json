@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "თემა",
   "siteNodeOpHideInMenu": "მენიუში დამალვა",
   "siteNodeOpMove": "გადატანა თანაბარ დონის გვერდებს შორის: ზემოთ, ქვემოთ, შეწევა ან გამოწევა",
-  "siteNodeOpLocked": "ჩაკეტილი (true ან false); ჩაკეტილი გვერდის შეცვლა შეუძლებელია, სანამ არ განიბლოკება",
+  "siteNodeOpLocked": "ჩაკეტილი (true ან false); ჩაკეტილი გვერდი ინარჩუნებს სათაურს და შინაარსს, სანამ არ განიბლოკება, მაგრამ მისი გადატანა მაინც შეიძლება",
   "siteInvalidSkeletonJson": "ჩონჩხის JSON სტრუქტურა არასწორია",
   "siteSkeletonPathRequired": "ჩონჩხის ფაილის გზა სავალდებულოა",
   "siteSkeletonFileMissing": "ჩონჩხის ფაილი არ არსებობს: {path}",

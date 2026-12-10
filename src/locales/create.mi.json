@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Kaupapa-ā-tirohanga",
   "siteNodeOpHideInMenu": "Hunaia i te tahua",
   "siteNodeOpMove": "Nekehia i waenga i ngā tuakana-teina: ki runga, ki raro, whakauru, whakaputa rānei",
-  "siteNodeOpLocked": "Kua rakaina (true, false rānei); kāore e taea te panoni i tētahi whārangi kua rakaina kia wewetea rā anō",
+  "siteNodeOpLocked": "Kua rakaina (true, false rānei); ka mau tonu te taitara me te ihirangi o tētahi whārangi kua rakaina kia wewetea rā anō, engari ka taea tonu te neke",
   "siteInvalidSkeletonJson": "He hē te hanganga JSON anga",
   "siteSkeletonPathRequired": "Me whai ara kōnae anga",
   "siteSkeletonFileMissing": "Kāore te kōnae anga i te tīari: {path}",

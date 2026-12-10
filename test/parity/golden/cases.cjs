@@ -689,6 +689,34 @@ const CASES = [
       { type: "setLocked", key: "L2", locked: false },
     ],
   },
+  {
+    id: "38b-move-locked",
+    title:
+      "Move a locked page one step at a time (its slug follows; its title, content and lock stay)",
+    legs: "all",
+    steps: [
+      { type: "addPage", key: "L1", title: "Unit", content: "<p>u</p>" },
+      { type: "addPage", key: "L2", title: "Next", content: "<p>n</p>" },
+      { type: "addPage", key: "L3", title: "Locked", content: "<p>l</p>" },
+      { type: "setLocked", key: "L3", locked: true },
+      { type: "moveUp", key: "L3" },
+      { type: "indent", key: "L3" },
+    ],
+  },
+  {
+    id: "38c-locked-refuses-edits",
+    title:
+      "A locked page refuses a rename, a content save, other page details and a single delete",
+    legs: "api",
+    steps: [
+      { type: "addPage", key: "L1", title: "Locked", content: "<p>l</p>" },
+      { type: "setLocked", key: "L1", locked: true },
+      { type: "editTitle", key: "L1", title: "Renamed", expect: 423 },
+      { type: "editContent", key: "L1", content: "<p>new</p>", expect: 423 },
+      { type: "editTags", key: "L1", tags: "a,b", expect: 423 },
+      { type: "deletePage", key: "L1", expect: 423 },
+    ],
+  },
   // 7. Deletion and recovery
   {
     id: "43-delete-leaf-page",

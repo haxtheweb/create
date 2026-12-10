@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Mandhari",
   "siteNodeOpHideInMenu": "Ficha kwenye menyu",
   "siteNodeOpMove": "Hamisha kati ya ndugu: juu, chini, ingiza ndani au toa nje",
-  "siteNodeOpLocked": "Imefungwa (true au false); ukurasa uliofungwa hauwezi kubadilishwa hadi ufunguliwe",
+  "siteNodeOpLocked": "Imefungwa (true au false); ukurasa uliofungwa huhifadhi kichwa na maudhui yake hadi ufunguliwe, lakini bado unaweza kuhamishwa",
   "siteInvalidSkeletonJson": "Muundo wa JSON wa kiunzi si halali",
   "siteSkeletonPathRequired": "Njia ya faili ya kiunzi inahitajika",
   "siteSkeletonFileMissing": "Faili ya kiunzi haipo: {path}",

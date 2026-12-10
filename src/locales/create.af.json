@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Versteek in kieslys",
   "siteNodeOpMove": "Skuif tussen broers en susters: op, af, inkeep of uitkeep",
-  "siteNodeOpLocked": "Gesluit (true of false); 'n geslote bladsy kan nie verander word totdat dit ontsluit is nie",
+  "siteNodeOpLocked": "Gesluit (true of false); 'n geslote bladsy behou sy titel en inhoud totdat dit ontsluit is, maar kan steeds geskuif word",
   "siteInvalidSkeletonJson": "Ongeldige geraamte-JSON-struktuur",
   "siteSkeletonPathRequired": "Pad na geraamtelêer word vereis",
   "siteSkeletonFileMissing": "Geraamtelêer bestaan nie: {path}",

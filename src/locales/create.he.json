@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ערכת נושא",
   "siteNodeOpHideInMenu": "הסתרה בתפריט",
   "siteNodeOpMove": "הזזה בין אחים: למעלה, למטה, הזחה פנימה או הזחה החוצה",
-  "siteNodeOpLocked": "נעול (true או false); לא ניתן לשנות דף נעול עד שהוא משוחרר",
+  "siteNodeOpLocked": "נעול (true או false); דף נעול שומר על הכותרת והתוכן שלו עד שהוא משוחרר, אבל עדיין אפשר להזיז אותו",
   "siteInvalidSkeletonJson": "מבנה JSON של השלד אינו תקין",
   "siteSkeletonPathRequired": "נדרש נתיב לקובץ השלד",
   "siteSkeletonFileMissing": "קובץ השלד אינו קיים: {path}",

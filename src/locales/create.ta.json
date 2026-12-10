@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "மெனுவில் மறை",
   "siteNodeOpMove": "உடன்பிறப்புப் பக்கங்களிடையே நகர்த்தவும்: up, down, indent அல்லது outdent",
-  "siteNodeOpLocked": "பூட்டப்பட்டது (true அல்லது false); பூட்டப்பட்ட பக்கத்தைத் திறக்கும் வரை மாற்ற முடியாது",
+  "siteNodeOpLocked": "பூட்டப்பட்டது (true அல்லது false); பூட்டப்பட்ட பக்கம் திறக்கும் வரை அதன் தலைப்பையும் உள்ளடக்கத்தையும் வைத்திருக்கும், ஆனால் அதை இன்னும் நகர்த்தலாம்",
   "siteInvalidSkeletonJson": "தவறான skeleton JSON அமைப்பு",
   "siteSkeletonPathRequired": "Skeleton கோப்புப் பாதை தேவை",
   "siteSkeletonFileMissing": "Skeleton கோப்பு இல்லை: {path}",

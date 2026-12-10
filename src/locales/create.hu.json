@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Téma",
   "siteNodeOpHideInMenu": "Elrejtés a menüben",
   "siteNodeOpMove": "Mozgatás a testvérek között: fel, le, behúzás vagy kihúzás",
-  "siteNodeOpLocked": "Zárolt (true vagy false); a zárolt oldal a feloldásig nem módosítható",
+  "siteNodeOpLocked": "Zárolt (true vagy false); a zárolt oldal a feloldásig megtartja a címét és a tartalmát, de továbbra is áthelyezhető",
   "siteInvalidSkeletonJson": "Érvénytelen váz JSON-szerkezet",
   "siteSkeletonPathRequired": "A vázfájl útvonala kötelező",
   "siteSkeletonFileMissing": "A vázfájl nem létezik: {path}",

@@ -6547,8 +6547,9 @@ const NODE_EDIT_ITEM_OPERATIONS = [
 export function nodeEditRequests(page, edits, items = [], body = "") {
   const has = (field) => Object.prototype.hasOwnProperty.call(edits, field);
   const requests = [];
-  // a locked page refuses every change but setLocked, so an unlock goes
-  // before the other edits and a lock after them
+  // a locked page refuses changes to its title, content and other page
+  // details (moves still work), so an unlock goes before the other edits and
+  // a lock after them
   const lockRequest = has("locked")
     ? {
         fields: ["locked"],

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Менюда жашыруу",
   "siteNodeOpMove": "Бир деңгээлдеги барактар арасында жылдыруу: өйдө, ылдый, ичке жылдыруу же сыртка жылдыруу",
-  "siteNodeOpLocked": "Кулпуланган (true же false); кулпуланган баракты кулпусу ачылмайынча өзгөртүүгө болбойт",
+  "siteNodeOpLocked": "Кулпуланган (true же false); кулпуланган барак кулпусу ачылмайынча аталышын жана мазмунун сактайт, бирок аны дагы эле жылдырууга болот",
   "siteInvalidSkeletonJson": "Скелет JSON түзүмү жараксыз",
   "siteSkeletonPathRequired": "Скелет файлынын жолу талап кылынат",
   "siteSkeletonFileMissing": "Скелет файлы жок: {path}",

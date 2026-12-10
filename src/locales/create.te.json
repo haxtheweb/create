@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "థీమ్",
   "siteNodeOpHideInMenu": "మెనూలో దాచండి",
   "siteNodeOpMove": "తోబుట్టువుల మధ్య తరలించండి: పైకి, కిందికి, ఇండెంట్ లేదా అవుట్‌డెంట్",
-  "siteNodeOpLocked": "లాక్ చేయబడింది (true లేదా false); లాక్ చేసిన పేజీని అన్‌లాక్ చేసే వరకు మార్చలేరు",
+  "siteNodeOpLocked": "లాక్ చేయబడింది (true లేదా false); లాక్ చేసిన పేజీ అన్‌లాక్ చేసే వరకు దాని శీర్షిక, కంటెంట్‌ను నిలుపుకుంటుంది, కానీ దాన్ని ఇంకా తరలించవచ్చు",
   "siteInvalidSkeletonJson": "చెల్లని స్కెలిటన్ JSON నిర్మాణం",
   "siteSkeletonPathRequired": "స్కెలిటన్ ఫైల్ పాత్ అవసరం",
   "siteSkeletonFileMissing": "స్కెలిటన్ ఫైల్ లేదు: {path}",

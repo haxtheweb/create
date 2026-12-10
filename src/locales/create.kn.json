@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ಥೀಮ್",
   "siteNodeOpHideInMenu": "ಮೆನುವಿನಲ್ಲಿ ಮರೆಮಾಡಿ",
   "siteNodeOpMove": "ಸಹೋದರ ಪುಟಗಳ ನಡುವೆ ಸರಿಸಿ: ಮೇಲೆ, ಕೆಳಗೆ, ಇಂಡೆಂಟ್ ಅಥವಾ ಔಟ್‌ಡೆಂಟ್",
-  "siteNodeOpLocked": "ಲಾಕ್ ಆಗಿದೆ (true ಅಥವಾ false); ಲಾಕ್ ಆದ ಪುಟವನ್ನು ಅನ್‌ಲಾಕ್ ಮಾಡುವವರೆಗೆ ಬದಲಾಯಿಸಲಾಗುವುದಿಲ್ಲ",
+  "siteNodeOpLocked": "ಲಾಕ್ ಆಗಿದೆ (true ಅಥವಾ false); ಲಾಕ್ ಆದ ಪುಟವು ಅನ್‌ಲಾಕ್ ಮಾಡುವವರೆಗೆ ತನ್ನ ಶೀರ್ಷಿಕೆ ಮತ್ತು ವಿಷಯವನ್ನು ಉಳಿಸಿಕೊಳ್ಳುತ್ತದೆ, ಆದರೆ ಅದನ್ನು ಇನ್ನೂ ಸರಿಸಬಹುದು",
   "siteInvalidSkeletonJson": "ಅಮಾನ್ಯ ಸ್ಕೆಲಿಟನ್ JSON ರಚನೆ",
   "siteSkeletonPathRequired": "ಸ್ಕೆಲಿಟನ್ ಫೈಲ್ ಪಥ ಅಗತ್ಯವಿದೆ",
   "siteSkeletonFileMissing": "ಸ್ಕೆಲಿಟನ್ ಫೈಲ್ ಅಸ್ತಿತ್ವದಲ್ಲಿಲ್ಲ: {path}",

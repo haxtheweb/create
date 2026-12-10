@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Jigo",
   "siteNodeOpHideInMenu": "Ɓoye a menu",
   "siteNodeOpMove": "Matsa tsakanin 'yan'uwa: sama, ƙasa, shigar da ciki ko fitar da waje",
-  "siteNodeOpLocked": "An kulle (true ko false); ba za a iya canza shafin da aka kulle ba har sai an buɗe shi",
+  "siteNodeOpLocked": "An kulle (true ko false); shafin da aka kulle yana riƙe da takensa da abin da ke cikinsa har sai an buɗe shi, amma ana iya motsa shi har yanzu",
   "siteInvalidSkeletonJson": "Tsarin JSON na kwarangwal ba daidai ba ne",
   "siteSkeletonPathRequired": "Ana buƙatar hanyar fayil ɗin kwarangwal",
   "siteSkeletonFileMissing": "Fayil ɗin kwarangwal babu shi: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "تھیم",
   "siteNodeOpHideInMenu": "مینیو وچ لکاؤ",
   "siteNodeOpMove": "بھیناں بھراواں وچ ہلاؤ: اتے، تھلے، اندر کرو یا باہر کرو",
-  "siteNodeOpLocked": "لاکڈ (true یا false)؛ لاکڈ صفحہ ان لاک ہون تک بدلیا نہیں جا سکدا",
+  "siteNodeOpLocked": "لاکڈ (true یا false)؛ لاکڈ صفحہ ان لاک ہون تک اپنا عنوان تے مواد رکھدا اے، پر اوہنوں ہلے وی ہلایا جا سکدا اے",
   "siteInvalidSkeletonJson": "سکیلیٹن JSON دی بناوٹ غلط اے",
   "siteSkeletonPathRequired": "سکیلیٹن فائل دا پاتھ لازمی اے",
   "siteSkeletonFileMissing": "سکیلیٹن فائل موجود نئیں: {path}",

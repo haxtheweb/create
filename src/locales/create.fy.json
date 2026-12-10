@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Ferbergje yn menu",
   "siteNodeOpMove": "Ferpleatse tusken sibben: omheech, omleech, ynspringe of útspringe",
-  "siteNodeOpLocked": "Beskoattele (true of false); in beskoattele side kin net feroare wurde oant er ûntskoattele is",
+  "siteNodeOpLocked": "Beskoattele (true of false); in beskoattele side hâldt syn titel en ynhâld oant er ûntskoattele is, mar kin noch altyd ferpleatst wurde",
   "siteInvalidSkeletonJson": "Unjildige skeleton-JSON-struktuer",
   "siteSkeletonPathRequired": "Paad fan skeletontriem is ferplicht",
   "siteSkeletonFileMissing": "Skeletontriem bestiet net: {path}",

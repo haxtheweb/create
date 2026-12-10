@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ธีม",
   "siteNodeOpHideInMenu": "ซ่อนในเมนู",
   "siteNodeOpMove": "ย้ายในระดับเดียวกัน: ขึ้น, ลง, เยื้องเข้า หรือเยื้องออก",
-  "siteNodeOpLocked": "ล็อก (true หรือ false); หน้าที่ล็อกไว้จะเปลี่ยนแปลงไม่ได้จนกว่าจะปลดล็อก",
+  "siteNodeOpLocked": "ล็อก (true หรือ false); หน้าที่ล็อกไว้จะคงชื่อและเนื้อหาไว้จนกว่าจะปลดล็อก แต่ยังย้ายได้",
   "siteInvalidSkeletonJson": "โครงสร้าง JSON ของโครงร่างไม่ถูกต้อง",
   "siteSkeletonPathRequired": "ต้องระบุพาธไฟล์โครงร่าง",
   "siteSkeletonFileMissing": "ไม่มีไฟล์โครงร่าง: {path}",

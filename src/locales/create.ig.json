@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Isiokwu",
   "siteNodeOpHideInMenu": "Zoo na menu",
   "siteNodeOpMove": "Bugharịa n'etiti ibe ụmụnne: elu, ala, banye n'ime ma ọ bụ pụta n'èzí",
-  "siteNodeOpLocked": "Akpọchiri (true ma ọ bụ false); enweghị ike ịgbanwe ibe akpọchiri ruo mgbe a kpọghere ya",
+  "siteNodeOpLocked": "Akpọchiri (true ma ọ bụ false); ibe akpọchiri na-edobe aha ya na ọdịnaya ya ruo mgbe a kpọghere ya, mana a ka nwere ike ibugharị ya",
   "siteInvalidSkeletonJson": "Nhazi JSON ọkpụkpụ ezighị ezi",
   "siteSkeletonPathRequired": "Achọrọ ụzọ faịlụ ọkpụkpụ",
   "siteSkeletonFileMissing": "Faịlụ ọkpụkpụ adịghị: {path}",

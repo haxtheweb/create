@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Mövzu",
   "siteNodeOpHideInMenu": "Menyuda gizlət",
   "siteNodeOpMove": "Qardaş elementlər arasında köçür: yuxarı, aşağı, girinti artır və ya azalt",
-  "siteNodeOpLocked": "Kilidli (true və ya false); kilidli səhifə kilidi açılana qədər dəyişdirilə bilməz",
+  "siteNodeOpLocked": "Kilidli (true və ya false); kilidli səhifə kilidi açılana qədər başlığını və məzmununu saxlayır, lakin yenə də köçürülə bilər",
   "siteInvalidSkeletonJson": "Yanlış skeleton JSON strukturu",
   "siteSkeletonPathRequired": "Skeleton faylının yolu tələb olunur",
   "siteSkeletonFileMissing": "Skeleton faylı mövcud deyil: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Àkòrí",
   "siteNodeOpHideInMenu": "Fi pamọ́ nínú àkójọ-àṣàyàn",
   "siteNodeOpMove": "Gbé láàrin àwọn ojú-ìwé ẹbí: up, down, indent tàbí outdent",
-  "siteNodeOpLocked": "Títìpa (true tàbí false); a kò lè yí ojú-ìwé tí a tì padà títí a ó fi ṣí i",
+  "siteNodeOpLocked": "Títìpa (true tàbí false); ojú-ìwé tí a tì máa ń pa àkọlé àti àkóónú rẹ̀ mọ́ títí a ó fi ṣí i, ṣùgbọ́n a ṣì lè gbé e kiri",
   "siteInvalidSkeletonJson": "Ìgbékalẹ̀ JSON egungun kò tọ́",
   "siteSkeletonPathRequired": "A nílò ọ̀nà fáìlì egungun",
   "siteSkeletonFileMissing": "Fáìlì egungun kò sí: {path}",

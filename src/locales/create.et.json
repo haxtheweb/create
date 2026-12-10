@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Teema",
   "siteNodeOpHideInMenu": "Peida menüüs",
   "siteNodeOpMove": "Liiguta õdede-vendade seas: üles, alla, taanda või eemalda taane",
-  "siteNodeOpLocked": "Lukustatud (true või false); lukustatud lehte ei saa muuta enne, kui see avatakse",
+  "siteNodeOpLocked": "Lukustatud (true või false); lukustatud leht säilitab pealkirja ja sisu, kuni see avatakse, kuid seda saab endiselt teisaldada",
   "siteInvalidSkeletonJson": "Vigane skeleti JSON-struktuur",
   "siteSkeletonPathRequired": "Skeletifaili tee on kohustuslik",
   "siteSkeletonFileMissing": "Skeletifaili pole olemas: {path}",

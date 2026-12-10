@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Загвар",
   "siteNodeOpHideInMenu": "Цэснээс нуух",
   "siteNodeOpMove": "Ах дүүсийн дунд зөөх: дээш, доош, догол нэмэх эсвэл догол хасах",
-  "siteNodeOpLocked": "Түгжээтэй (true эсвэл false); түгжээтэй хуудсыг түгжээг тайлах хүртэл өөрчлөх боломжгүй",
+  "siteNodeOpLocked": "Түгжээтэй (true эсвэл false); түгжээтэй хуудас түгжээг тайлах хүртэл гарчиг, агуулгаа хадгална, гэхдээ түүнийг зөөж болно",
   "siteInvalidSkeletonJson": "Skeleton JSON бүтэц буруу",
   "siteSkeletonPathRequired": "Skeleton файлын зам шаардлагатай",
   "siteSkeletonFileMissing": "Skeleton файл байхгүй: {path}",

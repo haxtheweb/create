@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "تھیم",
   "siteNodeOpHideInMenu": "مینو میں چھپائیں",
   "siteNodeOpMove": "ہم سطح صفحات میں منتقل کریں: اوپر، نیچے، اندر یا باہر",
-  "siteNodeOpLocked": "مقفل (true یا false)؛ مقفل صفحہ اَن لاک ہونے تک تبدیل نہیں ہو سکتا",
+  "siteNodeOpLocked": "مقفل (true یا false)؛ مقفل صفحہ اَن لاک ہونے تک اپنا عنوان اور مواد برقرار رکھتا ہے، لیکن اسے اب بھی منتقل کیا جا سکتا ہے",
   "siteInvalidSkeletonJson": "اسکیلیٹن JSON کی ساخت غلط ہے",
   "siteSkeletonPathRequired": "اسکیلیٹن فائل کا پاتھ درکار ہے",
   "siteSkeletonFileMissing": "اسکیلیٹن فائل موجود نہیں: {path}",

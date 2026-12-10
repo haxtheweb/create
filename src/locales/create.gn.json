@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Jeguakaha",
   "siteNodeOpHideInMenu": "Emokañy menúgui",
   "siteNodeOpMove": "Emongu'e joyke'ykuéra apytépe: yvate, yvy, emoinge hyepýpe térã emosẽ okápe",
-  "siteNodeOpLocked": "Oñemboty (true térã false); kuatiarogue oñembotýva ndaikatúi oñemoambue ojepe'a peve",
+  "siteNodeOpLocked": "Oñemboty (true térã false); kuatiarogue oñembotýva oñongatu héra ha hetepy ojepe'a peve, ha katu ikatu gueteri oñemongu'e",
   "siteInvalidSkeletonJson": "Kangue JSON rekópe ndoikói",
   "siteSkeletonPathRequired": "Kangue marandurenda rape tekotevẽ",
   "siteSkeletonFileMissing": "Kangue marandurenda ndaipóri: {path}",

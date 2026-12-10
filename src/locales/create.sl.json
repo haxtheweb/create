@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Skrij v meniju",
   "siteNodeOpMove": "Premakni med sorodnimi: gor, dol, zamik naprej ali nazaj",
-  "siteNodeOpLocked": "Zaklenjeno (true ali false); zaklenjene strani ni mogoče spreminjati, dokler ni odklenjena",
+  "siteNodeOpLocked": "Zaklenjeno (true ali false); zaklenjena stran ohrani naslov in vsebino, dokler ni odklenjena, vendar jo je še vedno mogoče premikati",
   "siteInvalidSkeletonJson": "Neveljavna struktura JSON okostja",
   "siteSkeletonPathRequired": "Pot do datoteke okostja je obvezna",
   "siteSkeletonFileMissing": "Datoteka okostja ne obstaja: {path}",

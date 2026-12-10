@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "主题",
   "siteNodeOpHideInMenu": "勒菜单里隐藏",
   "siteNodeOpMove": "勒同级之间移动：上、下、缩进或者取消缩进",
-  "siteNodeOpLocked": "锁定（true 或者 false）；锁牢个页面解锁之前勿可以改",
+  "siteNodeOpLocked": "锁定（true 或者 false）；锁牢个页面解锁之前标题搭内容勿会变，不过还好移动",
   "siteInvalidSkeletonJson": "骨架 JSON 结构无效",
   "siteSkeletonPathRequired": "骨架文件路径一定要填",
   "siteSkeletonFileMissing": "骨架文件勿存在：{path}",

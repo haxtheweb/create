@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Teemii",
   "siteNodeOpHideInMenu": "Menuu keessatti dhoksi",
   "siteNodeOpMove": "Obboloota gidduutti socholchi: ol, gad, gara keessaa ykn gara alaa",
-  "siteNodeOpLocked": "Cufame (true ykn false); fuulli cufame hanga banamutti jijjiiramuu hin danda'u",
+  "siteNodeOpLocked": "Cufame (true ykn false); fuulli cufame hanga banamutti mata-duree fi qabiyyee isaa ni eega, garuu ammas sochoofamuu ni danda'a",
   "siteInvalidSkeletonJson": "Caasaan JSON lafee sirrii miti",
   "siteSkeletonPathRequired": "Karaan faayilii lafee barbaachisaa dha",
   "siteSkeletonFileMissing": "Faayiliin lafee hin jiru: {path}",

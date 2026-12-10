@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Sakrij u meniju",
   "siteNodeOpMove": "Pomjeri među srodnim stranicama: gore, dolje, uvuci ili izvuci",
-  "siteNodeOpLocked": "Zaključano (true ili false); zaključana stranica se ne može mijenjati dok se ne otključa",
+  "siteNodeOpLocked": "Zaključano (true ili false); zaključana stranica zadržava naslov i sadržaj dok se ne otključa, ali se i dalje može premještati",
   "siteInvalidSkeletonJson": "Neispravna JSON struktura predloška",
   "siteSkeletonPathRequired": "Putanja do datoteke predloška je obavezna",
   "siteSkeletonFileMissing": "Datoteka predloška ne postoji: {path}",

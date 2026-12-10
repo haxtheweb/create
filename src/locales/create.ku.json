@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Di menuyê de veşêre",
   "siteNodeOpMove": "Di nav xwişk û birayan de bar bike: jor, jêr, bixe hundir an derxe derve",
-  "siteNodeOpLocked": "Kilîtkirî (true an false); rûpelek kilîtkirî heta ku kilît neyê vekirin nayê guhertin",
+  "siteNodeOpLocked": "Kilîtkirî (true an false); rûpelek kilîtkirî heta ku kilît neyê vekirin sernav û naveroka xwe diparêze, lê hîn jî dikare were guhastin",
   "siteInvalidSkeletonJson": "Avahiya JSON a skeletê nederbasdar e",
   "siteSkeletonPathRequired": "Rêya pelê skeletê pêwîst e",
   "siteSkeletonFileMissing": "Pelê skeletê tune ye: {path}",

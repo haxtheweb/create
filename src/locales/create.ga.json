@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Téama",
   "siteNodeOpHideInMenu": "Folaigh sa roghchlár",
   "siteNodeOpMove": "Bog i measc deartháireacha: up, down, indent nó outdent",
-  "siteNodeOpLocked": "Faoi ghlas (true nó false); ní féidir leathanach faoi ghlas a athrú go dtí go ndíghlasáiltear é",
+  "siteNodeOpLocked": "Faoi ghlas (true nó false); coimeádann leathanach faoi ghlas a theideal agus a ábhar go dtí go ndíghlasáiltear é, ach is féidir é a bhogadh fós",
   "siteInvalidSkeletonJson": "Struchtúr JSON creatlaigh neamhbhailí",
   "siteSkeletonPathRequired": "Tá cosán chuig comhad creatlaigh riachtanach",
   "siteSkeletonFileMissing": "Níl an comhad creatlaigh ann: {path}",

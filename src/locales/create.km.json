@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "លាក់ក្នុងម៉ឺនុយ",
   "siteNodeOpMove": "ផ្លាស់ទីក្នុងចំណោមបងប្អូន៖ ឡើងលើ ចុះក្រោម ចូលបន្ទាត់ ឬចេញបន្ទាត់",
-  "siteNodeOpLocked": "ចាក់សោ (true ឬ false); ទំព័រដែលចាក់សោមិនអាចផ្លាស់ប្តូរបានទេ រហូតដល់វាត្រូវបានដោះសោ",
+  "siteNodeOpLocked": "ចាក់សោ (true ឬ false); ទំព័រដែលចាក់សោរក្សាចំណងជើង និងខ្លឹមសាររបស់វា រហូតដល់វាត្រូវបានដោះសោ ប៉ុន្តែនៅតែអាចផ្លាស់ទីបាន",
   "siteInvalidSkeletonJson": "រចនាសម្ព័ន្ធ skeleton JSON មិនត្រឹមត្រូវ",
   "siteSkeletonPathRequired": "ត្រូវការផ្លូវឯកសារ skeleton",
   "siteSkeletonFileMissing": "ឯកសារ skeleton មិនមានទេ: {path}",
