@@ -1021,6 +1021,7 @@
   "cliOptAttribution": "on or off: ask for credit when the site is remixed (site:attribution)",
   "siteAttributionPrompt": "Ask for credit when this site is remixed?",
   "siteAttributionInvalid": "--attribution must be on or off",
+  "siteShareAlikePublishReminder": "This site is a remix of ShareAlike work: publish it under the same license and keep the credit to who made it.",
   "siteAttributionUnsupported": "This version of HAXcms can't set attribution; update @haxtheweb/haxcms-nodejs",
   "siteThemeSettingsNoTheme": "This site has no theme; give --theme",
   "siteThemeSettingsValuesRequired": "--theme-settings is required: a JSON object of settings, for example '{\"tagline\":\"Hello\"}'",

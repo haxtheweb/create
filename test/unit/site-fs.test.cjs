@@ -492,6 +492,15 @@ test(
         "{}",
       );
       const live = staticHostLiveOnlyFiles();
+      // every live-only file the installed haxcms-nodejs names (its list
+      // grows, e.g. .well-known/ard.json), so the test follows it
+      for (const relative of live) {
+        const full = path.join(root, relative);
+        if (!fs.existsSync(full)) {
+          fs.mkdirSync(path.dirname(full), { recursive: true });
+          fs.writeFileSync(full, "live");
+        }
+      }
       const stash = stashStaticPublishArtifacts(root);
       assert.deepEqual([...stash.moved].sort(), [...live].sort());
       for (const relative of live) {
@@ -1542,6 +1551,90 @@ test(
           .indexOf('globalThis.__appCDN = "https://mirror.example/cdn/";') !==
           -1,
       );
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+// haxtheweb/issues#2743: a remixed site's attribution notice travels with
+// its static build. The notice is stamped by haxcms-nodejs' static renderer
+// from the lineage in the site _config, so this runs once the installed
+// haxcms-nodejs carries the lineage library (26.12.1 and later).
+let lineageLibrary = false;
+try {
+  require.resolve("@haxtheweb/haxcms-nodejs/dist/lib/lineage.js");
+  lineageLibrary = true;
+} catch {
+  lineageLibrary = false;
+}
+test(
+  "buildStaticSite stamps a remixed site's attribution notice on its pages",
+  {
+    ...opts,
+    skip:
+      skipReason ||
+      (lineageLibrary
+        ? false
+        : "the installed haxcms-nodejs predates lineage (26.12.1)"),
+    timeout: 60000,
+  },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-lineage-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(root, "site.json"), "utf8"),
+      );
+      manifest.metadata.site.settings.attribution = true;
+      fs.writeFileSync(
+        path.join(root, "site.json"),
+        JSON.stringify(manifest, null, 2),
+      );
+      fs.mkdirSync(path.join(root, "_config"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "_config", "lineage.json"),
+        JSON.stringify({
+          entries: [
+            {
+              title: "Original <site>",
+              author: { name: "Ada", url: "https://ada.example/" },
+              source: "https://original.example/",
+              license: {
+                id: "CC-BY-SA-4.0",
+                url: "https://creativecommons.org/licenses/by-sa/4.0/",
+              },
+              date: "2026-12-01",
+              modified: false,
+            },
+          ],
+        }),
+      );
+      const out = path.join(parent, "out");
+      await buildStaticSite(root, out, "https://static.example/");
+      assert.ok(fs.existsSync(path.join(out, "_config", "lineage.json")));
+      const drawn = [];
+      const walk = (dir) => {
+        for (const name of fs.readdirSync(dir)) {
+          const full = path.join(dir, name);
+          if (fs.statSync(full).isDirectory()) {
+            walk(full);
+          } else if (name === "index.html") {
+            drawn.push(full);
+          }
+        }
+      };
+      walk(path.join(out, "first"));
+      assert.ok(drawn.length > 0, "the page was drawn");
+      for (const file of drawn) {
+        const html = fs.readFileSync(file, "utf8");
+        assert.match(html, /data-haxcms-attribution/);
+        assert.match(html, /https:\/\/original\.example\//);
+        // escaped, never markup from the lineage
+        assert.doesNotMatch(html, /Original <site>/);
+      }
     } finally {
       fs.rmSync(parent, { recursive: true, force: true });
     }
