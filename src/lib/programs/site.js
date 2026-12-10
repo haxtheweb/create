@@ -4180,6 +4180,7 @@ export async function siteCommandDetected(commandRun) {
       case "site:surge": {
         let surgePrepared = false;
         try {
+          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
           // Clean up broken symlinks and fix legacy ignore files before publishing
           let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
           let fixedIgnore = fixLegacyIgnoreFile(
@@ -4326,6 +4327,7 @@ export async function siteCommandDetected(commandRun) {
       case "site:netlify": {
         let netlifyPrepared = false;
         try {
+          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
           // Clean up broken symlinks and fix legacy ignore files before publishing
           let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
           let fixedIgnore = fixLegacyIgnoreFile(
@@ -4428,6 +4430,7 @@ export async function siteCommandDetected(commandRun) {
       case "site:vercel": {
         let vercelPrepared = false;
         try {
+          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
           // Clean up broken symlinks and fix legacy ignore files before publishing
           let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
           let fixedIgnore = fixLegacyIgnoreFile(
@@ -4664,6 +4667,9 @@ export async function siteCommandDetected(commandRun) {
         try {
           if (!commandRun.options.waypoint) {
             throw new Error(t("waypointNeedsAddress"));
+          }
+          if (operation.action !== "site:preview") {
+            remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
           }
           const allowLocal = !!commandRun.options.allowHttpLocalhost;
           const request = waypointLib.transportFor({ safeFetch, allowLocal });
@@ -5523,6 +5529,7 @@ export async function siteCommandDetected(commandRun) {
       }
       case "site:build-static": {
         try {
+          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
           const outDirectory = commandRun.options.outDir
             ? resolveLocalPath(commandRun.options.outDir)
             : path.join(
@@ -6199,6 +6206,46 @@ export function attributionValue(raw) {
     return false;
   }
   throw new Error(t("siteAttributionInvalid"));
+}
+
+// a remix of ShareAlike work (its lineage in the site's public _config,
+// haxtheweb/issues#2743): publishing it is when the license and credit have to
+// go along, so the publishing commands remind, the same way the License field
+// in the editor does. Matches haxcms-nodejs lib/lineage.js shareAlike().
+const SHARE_ALIKE_LICENSE = /(^|-)SA(-|$)/i;
+export function siteIsShareAlikeRemix(siteDirectory) {
+  let lineage = null;
+  try {
+    lineage = JSON.parse(
+      fs.readFileSync(
+        path.join(path.resolve(siteDirectory), "_config", "lineage.json"),
+        "utf8",
+      ),
+    );
+  } catch {
+    return false;
+  }
+  const entries =
+    lineage && Array.isArray(lineage.entries) ? lineage.entries : [];
+  return entries.some(
+    (entry) =>
+      !!entry &&
+      typeof entry === "object" &&
+      !!entry.license &&
+      typeof entry.license === "object" &&
+      SHARE_ALIKE_LICENSE.test(String(entry.license.id || "")),
+  );
+}
+
+// the reminder goes to stderr so --format json output stays clean; it never
+// stops the publish (a reminder, not a lock)
+export function remindShareAlikeOnPublish(siteDirectory, commandRun = {}) {
+  const options = (commandRun && commandRun.options) || {};
+  if (options.quiet || !siteIsShareAlikeRemix(siteDirectory)) {
+    return false;
+  }
+  process.stderr.write(`${t("siteShareAlikePublishReminder")}\n`);
+  return true;
 }
 
 // site:attribution: setAttribution through PATCH /x/api/v1/site/details,
