@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "پوسته",
   "siteNodeOpHideInMenu": "پنهان در منو",
   "siteNodeOpMove": "جابه‌جایی میان هم‌سطح‌ها: بالا، پایین، افزایش یا کاهش تورفتگی",
-  "siteNodeOpLocked": "قفل‌شده (true یا false)؛ صفحه قفل‌شده تا باز نشود قابل تغییر نیست",
+  "siteNodeOpLocked": "قفل‌شده (true یا false)؛ صفحه قفل‌شده تا باز نشود عنوان و محتوای خود را نگه می‌دارد، اما همچنان می‌توان آن را جابه‌جا کرد",
   "siteInvalidSkeletonJson": "ساختار JSON اسکلت نامعتبر است",
   "siteSkeletonPathRequired": "مسیر فایل اسکلت الزامی است",
   "siteSkeletonFileMissing": "فایل اسکلت وجود ندارد: {path}",

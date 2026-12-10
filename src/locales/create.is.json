@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Þema",
   "siteNodeOpHideInMenu": "Fela í valmynd",
   "siteNodeOpMove": "Færa meðal systkinasíðna: upp, niður, inndráttur eða útdráttur",
-  "siteNodeOpLocked": "Læst (true eða false); ekki er hægt að breyta læstri síðu fyrr en hún er aflæst",
+  "siteNodeOpLocked": "Læst (true eða false); læst síða heldur titli sínum og efni þar til hún er aflæst, en það er samt hægt að færa hana",
   "siteInvalidSkeletonJson": "Ógild JSON-uppbygging grindar",
   "siteSkeletonPathRequired": "Slóð grindarskrár er nauðsynleg",
   "siteSkeletonFileMissing": "Grindarskrá er ekki til: {path}",

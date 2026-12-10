@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Menu တွင် ဖျောက်ရန်",
   "siteNodeOpMove": "ညီအစ်ကို စာမျက်နှာများကြား ရွှေ့ရန်: အပေါ်၊ အောက်၊ indent သို့မဟုတ် outdent",
-  "siteNodeOpLocked": "သော့ခတ်ထားသည် (true သို့မဟုတ် false); သော့ခတ်ထားသော စာမျက်နှာကို သော့မဖွင့်မချင်း ပြောင်း၍ မရပါ",
+  "siteNodeOpLocked": "သော့ခတ်ထားသည် (true သို့မဟုတ် false); သော့ခတ်ထားသော စာမျက်နှာသည် သော့မဖွင့်မချင်း ခေါင်းစဉ်နှင့် အကြောင်းအရာကို ထိန်းထားသော်လည်း ရွှေ့နိုင်ပါသေးသည်",
   "siteInvalidSkeletonJson": "မမှန်ကန်သော skeleton JSON ဖွဲ့စည်းပုံ",
   "siteSkeletonPathRequired": "Skeleton ဖိုင် path လိုအပ်သည်",
   "siteSkeletonFileMissing": "Skeleton ဖိုင် မရှိပါ: {path}",

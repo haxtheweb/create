@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Menýuda gizle",
   "siteNodeOpMove": "Doganlar arasynda süýşürmek: ýokary, aşak, içe süýşürmek ýa-da daşa süýşürmek",
-  "siteNodeOpLocked": "Gulplanan (true ýa-da false); gulplanan sahypany gulpy açylýança üýtgedip bolmaýar",
+  "siteNodeOpLocked": "Gulplanan (true ýa-da false); gulplanan sahypa gulpy açylýança adyny we mazmunyny saklaýar, ýöne ony henizem süýşürip bolýar",
   "siteInvalidSkeletonJson": "Nädogry skelet JSON gurluşy",
   "siteSkeletonPathRequired": "Skelet faýlynyň ýoly hökmany",
   "siteSkeletonFileMissing": "Skelet faýly ýok: {path}",

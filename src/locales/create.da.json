@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Skjul i menu",
   "siteNodeOpMove": "Flyt blandt søskende: op, ned, indryk eller udryk",
-  "siteNodeOpLocked": "Låst (true eller false); en låst side kan ikke ændres, før den låses op",
+  "siteNodeOpLocked": "Låst (true eller false); en låst side beholder sin titel og sit indhold, indtil den låses op, men kan stadig flyttes",
   "siteInvalidSkeletonJson": "Ugyldig JSON-struktur i skeleton",
   "siteSkeletonPathRequired": "Sti til skeleton-fil er påkrævet",
   "siteSkeletonFileMissing": "Skeleton-filen findes ikke: {path}",

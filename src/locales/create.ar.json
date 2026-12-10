@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "السمة",
   "siteNodeOpHideInMenu": "إخفاء في القائمة",
   "siteNodeOpMove": "النقل بين الصفحات الشقيقة: لأعلى، لأسفل، زيادة المسافة البادئة أو إنقاصها",
-  "siteNodeOpLocked": "مقفل (true أو false)؛ لا يمكن تغيير الصفحة المقفلة حتى يُلغى قفلها",
+  "siteNodeOpLocked": "مقفل (true أو false)؛ تحتفظ الصفحة المقفلة بعنوانها ومحتواها حتى يُلغى قفلها، لكن يمكن نقلها",
   "siteInvalidSkeletonJson": "بنية JSON للهيكل غير صالحة",
   "siteSkeletonPathRequired": "مسار ملف الهيكل مطلوب",
   "siteSkeletonFileMissing": "ملف الهيكل غير موجود: {path}",

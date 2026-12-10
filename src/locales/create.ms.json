@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Sembunyikan dalam menu",
   "siteNodeOpMove": "Alih antara adik-beradik: atas, bawah, inden atau nyah-inden",
-  "siteNodeOpLocked": "Dikunci (true atau false); halaman yang dikunci tidak boleh diubah sehingga dibuka kuncinya",
+  "siteNodeOpLocked": "Dikunci (true atau false); halaman yang dikunci mengekalkan tajuk dan kandungannya sehingga dibuka kuncinya, tetapi masih boleh dialihkan",
   "siteInvalidSkeletonJson": "Struktur JSON rangka tidak sah",
   "siteSkeletonPathRequired": "Laluan fail rangka diperlukan",
   "siteSkeletonFileMissing": "Fail rangka tidak wujud: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Viga mumenu",
   "siteNodeOpMove": "Fambisa pakati pevakoma nevanin'ina: kumusoro, pasi, pinza mukati kana budisa kunze",
-  "siteNodeOpLocked": "Yakakiyiwa (true kana false); peji yakakiyiwa haigone kuchinjwa kusvikira yavhurwa",
+  "siteNodeOpLocked": "Yakakiyiwa (true kana false); peji yakakiyiwa inochengeta musoro wayo nezviri mukati kusvikira yavhurwa, asi ichiri kugona kufambiswa",
   "siteInvalidSkeletonJson": "Chimiro cheskeleton JSON hachina kunaka",
   "siteSkeletonPathRequired": "Nzira yefaira reskeleton inodiwa",
   "siteSkeletonFileMissing": "Faira reskeleton haripo: {path}",

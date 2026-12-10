@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Temă",
   "siteNodeOpHideInMenu": "Ascunde în meniu",
   "siteNodeOpMove": "Mută printre paginile de același nivel: sus, jos, indentare sau dezindentare",
-  "siteNodeOpLocked": "Blocat (true sau false); o pagină blocată nu poate fi modificată până nu este deblocată",
+  "siteNodeOpLocked": "Blocat (true sau false); o pagină blocată își păstrează titlul și conținutul până este deblocată, dar poate fi totuși mutată",
   "siteInvalidSkeletonJson": "Structură JSON de schelet invalidă",
   "siteSkeletonPathRequired": "Calea fișierului de schelet este obligatorie",
   "siteSkeletonFileMissing": "Fișierul de schelet nu există: {path}",

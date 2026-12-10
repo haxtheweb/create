@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ገጽታ",
   "siteNodeOpHideInMenu": "በምናሌ ውስጥ ደብቅ",
   "siteNodeOpMove": "በእህትማማቾች መካከል ያንቀሳቅሱ፦ ወደ ላይ፣ ወደ ታች፣ ወደ ውስጥ ወይም ወደ ውጭ",
-  "siteNodeOpLocked": "የተቆለፈ (true ወይም false)፤ የተቆለፈ ገጽ እስኪከፈት ድረስ ሊቀየር አይችልም",
+  "siteNodeOpLocked": "የተቆለፈ (true ወይም false)፤ የተቆለፈ ገጽ እስኪከፈት ድረስ ርዕሱንና ይዘቱን ይይዛል፣ ነገር ግን አሁንም ሊንቀሳቀስ ይችላል",
   "siteInvalidSkeletonJson": "ልክ ያልሆነ የአጽም JSON መዋቅር",
   "siteSkeletonPathRequired": "የአጽም ፋይል ዱካ ያስፈልጋል",
   "siteSkeletonFileMissing": "የአጽም ፋይሉ የለም፦ {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тақырып",
   "siteNodeOpHideInMenu": "Мәзірде жасыру",
   "siteNodeOpMove": "Бір деңгейлі беттер арасында жылжыту: жоғары, төмен, шегіну немесе шегінуді азайту",
-  "siteNodeOpLocked": "Құлыпталған (true немесе false); құлыпталған бетті құлпы ашылғанша өзгертуге болмайды",
+  "siteNodeOpLocked": "Құлыпталған (true немесе false); құлыпталған бет құлпы ашылғанша тақырыбы мен мазмұнын сақтайды, бірақ оны әлі де жылжытуға болады",
   "siteInvalidSkeletonJson": "Жарамсыз қаңқа JSON құрылымы",
   "siteSkeletonPathRequired": "Қаңқа файлының жолы міндетті",
   "siteSkeletonFileMissing": "Қаңқа файлы жоқ: {path}",

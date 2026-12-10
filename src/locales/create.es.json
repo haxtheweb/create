@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Ocultar en el menú",
   "siteNodeOpMove": "Mover entre hermanos: subir, bajar, aumentar o reducir sangría",
-  "siteNodeOpLocked": "Bloqueada (true o false); una página bloqueada no se puede cambiar hasta que se desbloquee",
+  "siteNodeOpLocked": "Bloqueada (true o false); una página bloqueada conserva su título y su contenido hasta que se desbloquee, pero aún se puede mover",
   "siteInvalidSkeletonJson": "Estructura JSON de esqueleto no válida",
   "siteSkeletonPathRequired": "La ruta del archivo de esqueleto es obligatoria",
   "siteSkeletonFileMissing": "El archivo de esqueleto no existe: {path}",

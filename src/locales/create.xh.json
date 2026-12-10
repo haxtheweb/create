@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Umxholo",
   "siteNodeOpHideInMenu": "Fihla kwimenyu",
   "siteNodeOpMove": "Hambisa phakathi kwamaphepha angoodade: phezulu, ezantsi, ngena okanye phuma",
-  "siteNodeOpLocked": "Itshixiwe (true okanye false); iphepha elitshixiweyo alinakutshintshwa de livulwe",
+  "siteNodeOpLocked": "Itshixiwe (true okanye false); iphepha elitshixiweyo ligcina isihloko nomxholo walo de livulwe, kodwa lisenokushenxiswa",
   "siteInvalidSkeletonJson": "Ulwakhiwo lwe-JSON yesakhelo alusebenzi",
   "siteSkeletonPathRequired": "Indlela yefayile yesakhelo iyafuneka",
   "siteSkeletonFileMissing": "Ifayile yesakhelo ayikho: {path}",

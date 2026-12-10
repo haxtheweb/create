@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Slėpti meniu",
   "siteNodeOpMove": "Perkelti tarp gretimų: aukštyn, žemyn, įtraukti arba ištraukti",
-  "siteNodeOpLocked": "Užrakintas (true arba false); užrakinto puslapio negalima keisti, kol jis neatrakintas",
+  "siteNodeOpLocked": "Užrakintas (true arba false); užrakintas puslapis išlaiko pavadinimą ir turinį, kol neatrakinamas, bet jį vis tiek galima perkelti",
   "siteInvalidSkeletonJson": "Netinkama šablono JSON struktūra",
   "siteSkeletonPathRequired": "Šablono failo kelias privalomas",
   "siteSkeletonFileMissing": "Šablono failas neegzistuoja: {path}",

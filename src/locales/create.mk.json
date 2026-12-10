@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Скриј во менито",
   "siteNodeOpMove": "Премести меѓу соседните: нагоре, надолу, вовлечи или извлечи",
-  "siteNodeOpLocked": "Заклучена (true или false); заклучена страница не може да се менува додека не се отклучи",
+  "siteNodeOpLocked": "Заклучена (true или false); заклучената страница ги задржува насловот и содржината додека не се отклучи, но сè уште може да се преместува",
   "siteInvalidSkeletonJson": "Неважечка JSON структура на скелетот",
   "siteSkeletonPathRequired": "Патеката до датотеката на скелетот е задолжителна",
   "siteSkeletonFileMissing": "Датотеката на скелетот не постои: {path}",

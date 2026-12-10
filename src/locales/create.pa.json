@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ਥੀਮ",
   "siteNodeOpHideInMenu": "ਮੀਨੂ ਵਿੱਚ ਲੁਕਾਓ",
   "siteNodeOpMove": "ਭੈਣ-ਭਰਾ ਪੰਨਿਆਂ ਵਿੱਚ ਹਿਲਾਓ: ਉੱਪਰ, ਹੇਠਾਂ, ਇੰਡੈਂਟ ਜਾਂ ਆਊਟਡੈਂਟ",
-  "siteNodeOpLocked": "ਲਾਕ (true ਜਾਂ false); ਲਾਕ ਪੰਨਾ ਅਨਲਾਕ ਹੋਣ ਤੱਕ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ",
+  "siteNodeOpLocked": "ਲਾਕ (true ਜਾਂ false); ਲਾਕ ਪੰਨਾ ਅਨਲਾਕ ਹੋਣ ਤੱਕ ਆਪਣਾ ਸਿਰਲੇਖ ਅਤੇ ਸਮੱਗਰੀ ਰੱਖਦਾ ਹੈ, ਪਰ ਇਸਨੂੰ ਅਜੇ ਵੀ ਹਿਲਾਇਆ ਜਾ ਸਕਦਾ ਹੈ",
   "siteInvalidSkeletonJson": "ਅਵੈਧ ਸਕੈਲਟਨ JSON ਢਾਂਚਾ",
   "siteSkeletonPathRequired": "ਸਕੈਲਟਨ ਫਾਈਲ ਪਾਥ ਲੋੜੀਂਦਾ ਹੈ",
   "siteSkeletonFileMissing": "ਸਕੈਲਟਨ ਫਾਈਲ ਮੌਜੂਦ ਨਹੀਂ ਹੈ: {path}",

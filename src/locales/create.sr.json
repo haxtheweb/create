@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Сакриј у менију",
   "siteNodeOpMove": "Помери међу суседним страницама: горе, доле, увуци или извуци",
-  "siteNodeOpLocked": "Закључано (true или false); закључана страница се не може мењати док се не откључа",
+  "siteNodeOpLocked": "Закључано (true или false); закључана страница задржава наслов и садржај док се не откључа, али се и даље може премештати",
   "siteInvalidSkeletonJson": "Неважећа JSON структура шаблона",
   "siteSkeletonPathRequired": "Путања до датотеке шаблона је обавезна",
   "siteSkeletonFileMissing": "Датотека шаблона не постоји: {path}",

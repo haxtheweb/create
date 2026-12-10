@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "په مینو کې پټ کړئ",
   "siteNodeOpMove": "د خویندو پاڼو ترمنځ لېږدول: up، down، indent یا outdent",
-  "siteNodeOpLocked": "قلف شوی (true یا false)؛ قلف شوې پاڼه تر هغه نشي بدلېدای چې قلف یې خلاص شي",
+  "siteNodeOpLocked": "قلف شوی (true یا false)؛ قلف شوې پاڼه تر هغه خپل سرلیک او منځپانګه ساتي چې قلف یې خلاص شي، خو بیا هم لېږدول کېدای شي",
   "siteInvalidSkeletonJson": "د skeleton JSON ناسم جوړښت",
   "siteSkeletonPathRequired": "د skeleton فایل لار اړینه ده",
   "siteSkeletonFileMissing": "د skeleton فایل شتون نه لري: {path}",

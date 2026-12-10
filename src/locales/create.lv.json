@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tēma",
   "siteNodeOpHideInMenu": "Paslēpt izvēlnē",
   "siteNodeOpMove": "Pārvietot starp blakus lapām: uz augšu, uz leju, ievilkt vai izvilkt",
-  "siteNodeOpLocked": "Bloķēta (true vai false); bloķētu lapu nevar mainīt, kamēr tā nav atbloķēta",
+  "siteNodeOpLocked": "Bloķēta (true vai false); bloķēta lapa saglabā virsrakstu un saturu, līdz tā tiek atbloķēta, bet to joprojām var pārvietot",
   "siteInvalidSkeletonJson": "Nederīga sagataves JSON struktūra",
   "siteSkeletonPathRequired": "Sagataves faila ceļš ir obligāts",
   "siteSkeletonFileMissing": "Sagataves fails neeksistē: {path}",

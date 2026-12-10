@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Amaga al menú",
   "siteNodeOpMove": "Mou entre germans: amunt, avall, sagna o treu el sagnat",
-  "siteNodeOpLocked": "Bloquejada (true o false); una pàgina bloquejada no es pot canviar fins que es desbloqueja",
+  "siteNodeOpLocked": "Bloquejada (true o false); una pàgina bloquejada conserva el títol i el contingut fins que es desbloqueja, però encara es pot moure",
   "siteInvalidSkeletonJson": "Estructura JSON d'esquelet no vàlida",
   "siteSkeletonPathRequired": "El camí del fitxer d'esquelet és obligatori",
   "siteSkeletonFileMissing": "El fitxer d'esquelet no existeix: {path}",

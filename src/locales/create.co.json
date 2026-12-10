@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Piattà in u menu",
   "siteNodeOpMove": "Move trà fratelli: up, down, indent o outdent",
-  "siteNodeOpLocked": "Chjosu (true o false); una pagina chjosa ùn si pò cambià finu à ch'ella ùn sia sbluccata",
+  "siteNodeOpLocked": "Chjosu (true o false); una pagina chjosa tene u so titulu è u so cuntenutu finu à ch'ella ùn sia sbluccata, ma si pò sempre move",
   "siteInvalidSkeletonJson": "Struttura JSON di scheletru invalida",
   "siteSkeletonPathRequired": "U percorsu di u schedariu di scheletru hè ubligatoriu",
   "siteSkeletonFileMissing": "U schedariu di scheletru ùn esiste micca: {path}",

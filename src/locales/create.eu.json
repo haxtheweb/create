@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Gaia",
   "siteNodeOpHideInMenu": "Ezkutatu menuan",
   "siteNodeOpMove": "Mugitu anai-arreben artean: gora, behera, koska gehitu edo koska kendu",
-  "siteNodeOpLocked": "Blokeatuta (true edo false); orri blokeatu bat ezin da aldatu desblokeatu arte",
+  "siteNodeOpLocked": "Blokeatuta (true edo false); orri blokeatu batek bere izenburua eta edukia gordetzen ditu desblokeatu arte, baina oraindik mugi daiteke",
   "siteInvalidSkeletonJson": "Eskeletoaren JSON egitura baliogabea",
   "siteSkeletonPathRequired": "Eskeleto-fitxategiaren bidea beharrezkoa da",
   "siteSkeletonFileMissing": "Eskeleto-fitxategia ez da existitzen: {path}",

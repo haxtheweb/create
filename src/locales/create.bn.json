@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "থিম",
   "siteNodeOpHideInMenu": "মেনুতে লুকান",
   "siteNodeOpMove": "সহোদর পেজগুলোর মধ্যে সরান: উপরে, নিচে, ইনডেন্ট বা আউটডেন্ট",
-  "siteNodeOpLocked": "লক করা (true বা false); লক করা পেজ আনলক না করা পর্যন্ত পরিবর্তন করা যায় না",
+  "siteNodeOpLocked": "লক করা (true বা false); লক করা পেজ আনলক না করা পর্যন্ত এর শিরোনাম ও বিষয়বস্তু অপরিবর্তিত থাকে, তবে এটি সরানো যায়",
   "siteInvalidSkeletonJson": "অবৈধ স্কেলেটন JSON কাঠামো",
   "siteSkeletonPathRequired": "স্কেলেটন ফাইলের পাথ আবশ্যক",
   "siteSkeletonFileMissing": "স্কেলেটন ফাইল বিদ্যমান নেই: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Giao diện",
   "siteNodeOpHideInMenu": "Ẩn khỏi menu",
   "siteNodeOpMove": "Di chuyển giữa các mục cùng cấp: lên, xuống, thụt vào hoặc thụt ra",
-  "siteNodeOpLocked": "Đã khóa (true hoặc false); trang bị khóa không thể thay đổi cho đến khi được mở khóa",
+  "siteNodeOpLocked": "Đã khóa (true hoặc false); trang bị khóa giữ nguyên tiêu đề và nội dung cho đến khi được mở khóa, nhưng vẫn có thể di chuyển",
   "siteInvalidSkeletonJson": "Cấu trúc JSON skeleton không hợp lệ",
   "siteSkeletonPathRequired": "Cần nhập đường dẫn tệp skeleton",
   "siteSkeletonFileMissing": "Tệp skeleton không tồn tại: {path}",

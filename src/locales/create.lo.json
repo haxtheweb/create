@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ທີມ",
   "siteNodeOpHideInMenu": "ເຊື່ອງໃນເມນູ",
   "siteNodeOpMove": "ຍ້າຍລະຫວ່າງລາຍການລະດັບດຽວກັນ: ຂຶ້ນ, ລົງ, ຍໍ້ໜ້າເຂົ້າ ຫຼື ຍໍ້ໜ້າອອກ",
-  "siteNodeOpLocked": "ລັອກ (true ຫຼື false); ໜ້າທີ່ລັອກບໍ່ສາມາດປ່ຽນແປງໄດ້ຈົນກວ່າຈະປົດລັອກ",
+  "siteNodeOpLocked": "ລັອກ (true ຫຼື false); ໜ້າທີ່ລັອກຈະຮັກສາຫົວຂໍ້ ແລະ ເນື້ອຫາໄວ້ຈົນກວ່າຈະປົດລັອກ, ແຕ່ຍັງສາມາດຍ້າຍໄດ້",
   "siteInvalidSkeletonJson": "ໂຄງສ້າງ JSON ຂອງໂຄງຮ່າງບໍ່ຖືກຕ້ອງ",
   "siteSkeletonPathRequired": "ຕ້ອງລະບຸເສັ້ນທາງໄຟລ໌ໂຄງຮ່າງ",
   "siteSkeletonFileMissing": "ໄຟລ໌ໂຄງຮ່າງບໍ່ມີຢູ່: {path}",

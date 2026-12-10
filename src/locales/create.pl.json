@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Motyw",
   "siteNodeOpHideInMenu": "Ukryj w menu",
   "siteNodeOpMove": "Przenieś wśród stron równorzędnych: w górę, w dół, zwiększ lub zmniejsz wcięcie",
-  "siteNodeOpLocked": "Zablokowana (true lub false); zablokowanej strony nie można zmienić, dopóki nie zostanie odblokowana",
+  "siteNodeOpLocked": "Zablokowana (true lub false); zablokowana strona zachowuje tytuł i treść, dopóki nie zostanie odblokowana, ale nadal można ją przenosić",
   "siteInvalidSkeletonJson": "Nieprawidłowa struktura JSON szkieletu",
   "siteSkeletonPathRequired": "Ścieżka do pliku szkieletu jest wymagana",
   "siteSkeletonFileMissing": "Plik szkieletu nie istnieje: {path}",

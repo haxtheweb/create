@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Bisani mu menyu",
   "siteNodeOpMove": "Sunthani pakati pa abale: mmwamba, pansi, lowetsani kapena tulutsani",
-  "siteNodeOpLocked": "Yotsekedwa (true kapena false); tsamba lotsekedwa silingasinthidwe mpaka litatsegulidwa",
+  "siteNodeOpLocked": "Yotsekedwa (true kapena false); tsamba lotsekedwa limasunga mutu wake ndi zomwe zili mkati mpaka litatsegulidwa, koma likhoza kusunthidwabe",
   "siteInvalidSkeletonJson": "Kapangidwe ka JSON ya skeleton sikoyenera",
   "siteSkeletonPathRequired": "Njira ya fayilo ya skeleton ikufunika",
   "siteSkeletonFileMissing": "Fayilo ya skeleton kulibe: {path}",

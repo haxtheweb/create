@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Sembunyikan di menu",
   "siteNodeOpMove": "Pindahkan di antara saudara: naik, turun, menjorok, atau kurangi jorok",
-  "siteNodeOpLocked": "Terkunci (true atau false); halaman yang terkunci tidak dapat diubah sampai dibuka kuncinya",
+  "siteNodeOpLocked": "Terkunci (true atau false); halaman yang terkunci mempertahankan judul dan isinya sampai dibuka kuncinya, tetapi masih dapat dipindahkan",
   "siteInvalidSkeletonJson": "Struktur JSON skeleton tidak valid",
   "siteSkeletonPathRequired": "Path file skeleton wajib diisi",
   "siteSkeletonFileMissing": "File skeleton tidak ada: {path}",

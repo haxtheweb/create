@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Thema",
   "siteNodeOpHideInMenu": "Verbergen in menu",
   "siteNodeOpMove": "Verplaatsen tussen broers en zussen: omhoog, omlaag, inspringen of uitspringen",
-  "siteNodeOpLocked": "Vergrendeld (true of false); een vergrendelde pagina kan pas worden gewijzigd als hij is ontgrendeld",
+  "siteNodeOpLocked": "Vergrendeld (true of false); een vergrendelde pagina behoudt zijn titel en inhoud tot hij is ontgrendeld, maar kan nog steeds worden verplaatst",
   "siteInvalidSkeletonJson": "Ongeldige JSON-structuur van skelet",
   "siteSkeletonPathRequired": "Pad naar skeletbestand is verplicht",
   "siteSkeletonFileMissing": "Skeletbestand bestaat niet: {path}",

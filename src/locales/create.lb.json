@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Am Menü verstoppen",
   "siteNodeOpMove": "Ënner Geschwëster réckelen: erop, erof, aréckelen oder erausréckelen",
-  "siteNodeOpLocked": "Gespaart (true oder false); eng gespaart Säit kann net geännert ginn, bis se entspaart ass",
+  "siteNodeOpLocked": "Gespaart (true oder false); eng gespaart Säit behält hiren Titel an hiren Inhalt, bis se entspaart ass, ka mee nach ëmmer verréckelt ginn",
   "siteInvalidSkeletonJson": "Ongülteg Skelett-JSON-Struktur",
   "siteSkeletonPathRequired": "Pfad zum Skelett-Fichier ass obligatoresch",
   "siteSkeletonFileMissing": "Skelett-Fichier gëtt et net: {path}",

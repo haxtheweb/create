@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Menüde gizle",
   "siteNodeOpMove": "Kardeşler arasında taşı: yukarı, aşağı, girinti artır veya girinti azalt",
-  "siteNodeOpLocked": "Kilitli (true veya false); kilitli bir sayfa kilidi açılana kadar değiştirilemez",
+  "siteNodeOpLocked": "Kilitli (true veya false); kilitli bir sayfa kilidi açılana kadar başlığını ve içeriğini korur, ancak yine de taşınabilir",
   "siteInvalidSkeletonJson": "Geçersiz iskelet JSON yapısı",
   "siteSkeletonPathRequired": "İskelet dosyası yolu gerekli",
   "siteSkeletonFileMissing": "İskelet dosyası mevcut değil: {path}",

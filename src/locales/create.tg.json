@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Мавзӯъ",
   "siteNodeOpHideInMenu": "Пинҳон кардан дар меню",
   "siteNodeOpMove": "Ҷойивазкунӣ байни ҳамсатҳҳо: боло, поён, ба дарун ё ба берун",
-  "siteNodeOpLocked": "Қулфшуда (true ё false); саҳифаи қулфшударо то кушода нашуданаш тағйир додан мумкин нест",
+  "siteNodeOpLocked": "Қулфшуда (true ё false); саҳифаи қулфшуда то кушода шуданаш сарлавҳа ва мундариҷаашро нигоҳ медорад, вале онро ҳоло ҳам ҷойиваз кардан мумкин аст",
   "siteInvalidSkeletonJson": "Сохтори JSON-и скелет нодуруст аст",
   "siteSkeletonPathRequired": "Роҳи файли скелет ҳатмист",
   "siteSkeletonFileMissing": "Файли скелет вуҷуд надорад: {path}",

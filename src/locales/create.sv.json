@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Dölj i menyn",
   "siteNodeOpMove": "Flytta bland syskon: upp, ner, indrag eller utdrag",
-  "siteNodeOpLocked": "Låst (true eller false); en låst sida kan inte ändras förrän den låses upp",
+  "siteNodeOpLocked": "Låst (true eller false); en låst sida behåller sin titel och sitt innehåll tills den låses upp, men kan fortfarande flyttas",
   "siteInvalidSkeletonJson": "Ogiltig JSON-struktur för webbplatsmall",
   "siteSkeletonPathRequired": "Sökväg till mallfil krävs",
   "siteSkeletonFileMissing": "Mallfilen finns inte: {path}",

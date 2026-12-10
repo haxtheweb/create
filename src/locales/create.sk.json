@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Téma",
   "siteNodeOpHideInMenu": "Skryť v ponuke",
   "siteNodeOpMove": "Presunúť medzi súrodencami: nahor, nadol, odsadiť alebo zrušiť odsadenie",
-  "siteNodeOpLocked": "Zamknutá (true alebo false); zamknutú stránku nemožno meniť, kým sa neodomkne",
+  "siteNodeOpLocked": "Zamknutá (true alebo false); zamknutá stránka si ponechá názov a obsah, kým sa neodomkne, ale stále sa dá presúvať",
   "siteInvalidSkeletonJson": "Neplatná štruktúra JSON kostry",
   "siteSkeletonPathRequired": "Cesta k súboru kostry je povinná",
   "siteSkeletonFileMissing": "Súbor kostry neexistuje: {path}",

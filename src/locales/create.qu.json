@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Menupi pakay",
   "siteNodeOpMove": "Kikin nivelpi raphikuna ukhupi kuyuchiy: hanaqman, uraman, ukhuman utaq hawaman",
-  "siteNodeOpLocked": "Wichq'asqa (true utaq false); wichq'asqa raphiqa mana tikrakuyta atinchu kicharikunankama",
+  "siteNodeOpLocked": "Wichq'asqa (true utaq false); wichq'asqa raphiqa sutinta, ukhunta ima waqaychan kicharikunankama, ichaqa kuyuchikullanmi",
   "siteInvalidSkeletonJson": "Mana allin tullu JSON estructura",
   "siteSkeletonPathRequired": "Tullu willayqi ñan kananmi",
   "siteSkeletonFileMissing": "Tullu willayqi mana kanchu: {path}",

@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Fjal í valmynd",
   "siteNodeOpMove": "Flyt millum systkinsíður: upp, niður, inndrátt ella útdrátt",
-  "siteNodeOpLocked": "Læst (true ella false); ein læst síða kann ikki broytast, fyrr enn hon er læst upp",
+  "siteNodeOpLocked": "Læst (true ella false); ein læst síða varðveitir heiti og innihald, til hon er læst upp, men kann enn flytast",
   "siteInvalidSkeletonJson": "Ógildur JSON-bygnaður í grind",
   "siteSkeletonPathRequired": "Leið til grindarfílu er kravd",
   "siteSkeletonFileMissing": "Grindarfílan finst ikki: {path}",

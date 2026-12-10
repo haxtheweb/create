@@ -648,7 +648,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Hide in menu",
   "siteNodeOpMove": "Move among siblings: up, down, indent or outdent",
-  "siteNodeOpLocked": "Locked (true or false); a locked page can't be changed until it is unlocked",
+  "siteNodeOpLocked": "Locked (true or false); a locked page keeps its title and content until it is unlocked, but can still be moved",
   "siteInvalidSkeletonJson": "Invalid Kit JSON structure",
   "siteSkeletonPathRequired": "Kit file path is required",
   "siteSkeletonFileMissing": "Kit file does not exist: {path}",

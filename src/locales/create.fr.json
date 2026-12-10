@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Thème",
   "siteNodeOpHideInMenu": "Masquer dans le menu",
   "siteNodeOpMove": "Déplacer parmi les pages sœurs : monter, descendre, indenter ou désindenter",
-  "siteNodeOpLocked": "Verrouillée (true ou false) ; une page verrouillée ne peut pas être modifiée tant qu'elle n'est pas déverrouillée",
+  "siteNodeOpLocked": "Verrouillée (true ou false) ; une page verrouillée garde son titre et son contenu tant qu'elle n'est pas déverrouillée, mais peut toujours être déplacée",
   "siteInvalidSkeletonJson": "Structure JSON du squelette invalide",
   "siteSkeletonPathRequired": "Le chemin du fichier de squelette est requis",
   "siteSkeletonFileMissing": "Le fichier de squelette n'existe pas : {path}",

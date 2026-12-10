@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Mavzu",
   "siteNodeOpHideInMenu": "Menyuda yashirish",
   "siteNodeOpMove": "Qoʻshnilar orasida koʻchirish: yuqoriga, pastga, ichkariga yoki tashqariga surish",
-  "siteNodeOpLocked": "Qulflangan (true yoki false); qulflangan sahifani qulfdan chiqarilmaguncha oʻzgartirib boʻlmaydi",
+  "siteNodeOpLocked": "Qulflangan (true yoki false); qulflangan sahifa qulfdan chiqarilmaguncha sarlavhasi va mazmunini saqlaydi, lekin uni baribir koʻchirish mumkin",
   "siteInvalidSkeletonJson": "Skeleton JSON tuzilmasi notoʻgʻri",
   "siteSkeletonPathRequired": "Skeleton fayli yoʻli kiritilishi shart",
   "siteSkeletonFileMissing": "Skeleton fayli mavjud emas: {path}",

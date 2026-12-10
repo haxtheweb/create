@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "テーマ",
   "siteNodeOpHideInMenu": "メニューに表示しない",
   "siteNodeOpMove": "兄弟ページ間で移動: up、down、indent、outdent",
-  "siteNodeOpLocked": "ロック (true または false)。ロックされたページはロック解除されるまで変更できません",
+  "siteNodeOpLocked": "ロック (true または false)。ロックされたページはロック解除されるまでタイトルと内容が保持されますが、移動はできます",
   "siteInvalidSkeletonJson": "スケルトン JSON の構造が無効です",
   "siteSkeletonPathRequired": "スケルトンファイルのパスは必須です",
   "siteSkeletonFileMissing": "スケルトンファイルが存在しません: {path}",

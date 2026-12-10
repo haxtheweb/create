@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Theme",
   "siteNodeOpHideInMenu": "Itago sa menu",
   "siteNodeOpMove": "Ilipat sa mga kapatid: pataas, pababa, i-indent o i-outdent",
-  "siteNodeOpLocked": "Naka-lock (true o false); hindi mababago ang naka-lock na pahina hangga't hindi ito ina-unlock",
+  "siteNodeOpLocked": "Naka-lock (true o false); pinananatili ng naka-lock na pahina ang pamagat at nilalaman nito hangga't hindi ito ina-unlock, pero maaari pa rin itong ilipat",
   "siteInvalidSkeletonJson": "Hindi wastong istruktura ng skeleton JSON",
   "siteSkeletonPathRequired": "Kailangan ang path ng skeleton file",
   "siteSkeletonFileMissing": "Hindi umiiral ang skeleton file: {path}",

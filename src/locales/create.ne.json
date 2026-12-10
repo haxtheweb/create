@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "थिम",
   "siteNodeOpHideInMenu": "मेनुमा लुकाउनुहोस्",
   "siteNodeOpMove": "दाजुभाइ नोडहरूबीच सार्नुहोस्: माथि, तल, इन्डेन्ट वा आउटडेन्ट",
-  "siteNodeOpLocked": "लक (true वा false); लक गरिएको पेज अनलक नभएसम्म परिवर्तन गर्न सकिँदैन",
+  "siteNodeOpLocked": "लक (true वा false); लक गरिएको पेजले अनलक नभएसम्म आफ्नो शीर्षक र सामग्री राख्छ, तर यसलाई अझै सार्न सकिन्छ",
   "siteInvalidSkeletonJson": "अमान्य स्केलेटन JSON संरचना",
   "siteSkeletonPathRequired": "स्केलेटन फाइलको पथ आवश्यक छ",
   "siteSkeletonFileMissing": "स्केलेटन फाइल अवस्थित छैन: {path}",

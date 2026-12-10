@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "ٿيم",
   "siteNodeOpHideInMenu": "مينيو ۾ لڪايو",
   "siteNodeOpMove": "ڀائر صفحن ۾ منتقل ڪريو: مٿي، هيٺ، انڊينٽ يا آئوٽ ڊينٽ",
-  "siteNodeOpLocked": "لاڪ ٿيل (true يا false)؛ لاڪ ٿيل صفحو تيستائين بدلائي نٿو سگهجي جيستائين ان کي انلاڪ نه ڪيو وڃي",
+  "siteNodeOpLocked": "لاڪ ٿيل (true يا false)؛ لاڪ ٿيل صفحو انلاڪ ٿيڻ تائين پنهنجو عنوان ۽ مواد رکي ٿو، پر ان کي اڃا به منتقل ڪري سگهجي ٿو",
   "siteInvalidSkeletonJson": "غلط اسڪيليٽن JSON ڍانچو",
   "siteSkeletonPathRequired": "اسڪيليٽن فائل جو رستو گهربل آهي",
   "siteSkeletonFileMissing": "اسڪيليٽن فائل موجود ناهي: {path}",

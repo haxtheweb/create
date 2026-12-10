@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Aħbi fil-menu",
   "siteNodeOpMove": "Ċaqlaq fost l-aħwa: 'il fuq, 'l isfel, daħħal jew oħroġ l-indentazzjoni",
-  "siteNodeOpLocked": "Imsakkar (true jew false); paġna msakkra ma tistax tinbidel sakemm tinfetaħ",
+  "siteNodeOpLocked": "Imsakkar (true jew false); paġna msakkra żżomm it-titlu u l-kontenut tagħha sakemm tinfetaħ, iżda xorta tista' tiġi mċaqalqa",
   "siteInvalidSkeletonJson": "Struttura JSON tal-iskeletru invalida",
   "siteSkeletonPathRequired": "Il-mogħdija tal-fajl tal-iskeletru hija meħtieġa",
   "siteSkeletonFileMissing": "Il-fajl tal-iskeletru ma jeżistix: {path}",

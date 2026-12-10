@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Sakrij u izborniku",
   "siteNodeOpMove": "Premjesti među susjednima: gore, dolje, uvuci ili izvuci",
-  "siteNodeOpLocked": "Zaključano (true ili false); zaključana stranica ne može se mijenjati dok se ne otključa",
+  "siteNodeOpLocked": "Zaključano (true ili false); zaključana stranica zadržava naslov i sadržaj dok se ne otključa, ali se i dalje može premještati",
   "siteInvalidSkeletonJson": "Nevaljana JSON struktura kostura",
   "siteSkeletonPathRequired": "Putanja datoteke kostura je obavezna",
   "siteSkeletonFileMissing": "Datoteka kostura ne postoji: {path}",

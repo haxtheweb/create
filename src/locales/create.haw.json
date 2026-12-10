@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Kumuhana",
   "siteNodeOpHideInMenu": "Hūnā ma ka papa kuhikuhi",
   "siteNodeOpMove": "E neʻe ma waena o nā hoahānau: i luna, i lalo, hoʻokomo a i ʻole hoʻopuka",
-  "siteNodeOpLocked": "Laka ʻia (true a i ʻole false); ʻaʻole hiki ke hoʻololi i kahi ʻaoʻao laka ʻia a wehe ʻia ka laka",
+  "siteNodeOpLocked": "Laka ʻia (true a i ʻole false); mālama ka ʻaoʻao laka ʻia i kona poʻo inoa a me kona ʻike a wehe ʻia ka laka, akā hiki nō ke hoʻoneʻe ʻia",
   "siteInvalidSkeletonJson": "ʻAno JSON iwi kūpono ʻole",
   "siteSkeletonPathRequired": "Pono ke ala faila iwi",
   "siteSkeletonFileMissing": "ʻAʻole i loaʻa ka faila iwi: {path}",

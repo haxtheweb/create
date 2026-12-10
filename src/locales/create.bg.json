@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Тема",
   "siteNodeOpHideInMenu": "Скриване в менюто",
   "siteNodeOpMove": "Преместване сред съседните: нагоре, надолу, отстъп навътре или навън",
-  "siteNodeOpLocked": "Заключена (true или false); заключена страница не може да се променя, докато не бъде отключена",
+  "siteNodeOpLocked": "Заключена (true или false); заключената страница запазва заглавието и съдържанието си, докато не бъде отключена, но може да се мести",
   "siteInvalidSkeletonJson": "Невалидна JSON структура на скелета",
   "siteSkeletonPathRequired": "Пътят до файла със скелет е задължителен",
   "siteSkeletonFileMissing": "Файлът със скелет не съществува: {path}",

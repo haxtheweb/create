@@ -644,7 +644,7 @@
   "siteNodeOpTheme": "Tema",
   "siteNodeOpHideInMenu": "Nascondi nel menu",
   "siteNodeOpMove": "Sposta tra elementi fratelli: su, giù, rientra o riduci rientro",
-  "siteNodeOpLocked": "Bloccata (true o false); una pagina bloccata non può essere modificata finché non viene sbloccata",
+  "siteNodeOpLocked": "Bloccata (true o false); una pagina bloccata mantiene titolo e contenuto finché non viene sbloccata, ma può comunque essere spostata",
   "siteInvalidSkeletonJson": "Struttura JSON dello skeleton non valida",
   "siteSkeletonPathRequired": "Il percorso del file skeleton è obbligatorio",
   "siteSkeletonFileMissing": "Il file skeleton non esiste: {path}",
