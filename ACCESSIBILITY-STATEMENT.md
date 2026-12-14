@@ -1,8 +1,8 @@
 # Accessibility Statement — haxtheweb/create
 
-**Last updated:** November 2026  
+**Last updated:** December 2026  
 **Contact:** hax@psu.edu  
-**Standard:** WCAG 2.1 AA (with WCAG 2.0 AA baseline), applied to a command-line tool where its principles fit
+**Standard:** WCAG 2.2 AA (since December 2026; previously WCAG 2.1 AA), applied to a command-line tool where its principles fit
 
 ## Our Commitment
 
@@ -24,6 +24,7 @@
 
 ## Known Limitations
 
+- **WCAG 2.2's new criteria mostly concern web pages** (target size, focus not obscured, dragging, consistent help, redundant entry, accessible authentication). For the CLI, the ones that fit are covered above: nothing needs dragging or pointing, and `--y` / `--no-i` mean no command has to ask twice for the same thing. What it generates is held to WCAG 2.2 AA in `haxtheweb/webcomponents` ([haxtheweb/issues#3522](https://github.com/haxtheweb/issues/issues/3522)).
 - **There are no automated accessibility tests for the CLI's interactive prompts.** The arrow-key menus come from `@clack/prompts`; how well screen readers announce them depends on the terminal and screen reader.
 - **Screen reader testing has not been recorded.** Reports from NVDA, JAWS, VoiceOver and Orca users are welcome.
 
