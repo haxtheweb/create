@@ -119,8 +119,16 @@ export function htmlUnescape(value) {
   });
 }
 
+// text only, for comparing and labels: strip tags until none are left
+// (a single pass can leave "<scr<b>ipt" as "<script"), then any stray "<"
 function stripTags(value) {
-  return String(value).replace(/<[^>]+>/g, "");
+  let text = String(value);
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/<[^<>]*>/g, "");
+  } while (text !== prev);
+  return text.replace(/</g, "");
 }
 
 /** an address as it can be requested: entities decoded, // given https: */

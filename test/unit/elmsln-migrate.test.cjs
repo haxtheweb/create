@@ -399,3 +399,10 @@ test("the H5P embed address is found without regex backtracking", () => {
   assert.equal(h5pEmbedAddress(big), null);
   assert.ok(Date.now() - start < 1000);
 });
+
+test("reading-box headings are plain text, whatever markup they held", () => {
+  const r = convertReadings(
+    '<div class="textbook_box textbook_box_required"><h3>Req<scr<b>ipt>uired</h3><ol><li>A</li></ol></div>',
+  );
+  assert.equal(r.results[0].heading.includes("<"), false);
+});
