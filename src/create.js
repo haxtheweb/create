@@ -791,7 +791,9 @@ async function main() {
     .option("--all", t("cliOptElmslnAll"))
     .option("--sites-in <char>", t("cliOptElmslnSitesIn"))
     .option("--apply", t("cliOptElmslnApply"))
+    .option("--local-root <char>", t("cliOptElmslnLocalRoot"))
     .option("--staging <char>", t("cliOptElmslnStaging"))
+    .option("--only <char>", t("cliOptElmslnOnly"))
     .option("--no-download", t("cliOptElmslnNoDownload"))
     .option("--check", t("cliOptElmslnCheck"))
     .option("--root-host <char>", t("cliOptElmslnRootHost"))
@@ -1245,6 +1247,8 @@ async function main() {
     let body = result.lines.join("\n") + "\n";
     if (format === "md") {
       body = result.markdown;
+    } else if (format === "html" && result.html) {
+      body = result.html;
     } else if (isStructuredFormat(format)) {
       body =
         format === "yaml"

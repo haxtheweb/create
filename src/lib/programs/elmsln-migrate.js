@@ -15,9 +15,17 @@
 // writes a site file directly. Safe to re-run: what was fixed no longer
 // matches, and a file already in the site is reused, not uploaded again.
 //
-// Files come from --staging (a folder laid out <host>/<path>, e.g. a
-// targeted rsync from the old server) first, then over HTTP unless
-// --no-download is set.
+// Files come from --local-root first (the old server's files folder mounted
+// read-only on this machine, mapped as host[/path]=folder, so only the files
+// a site still uses are copied and the rest stay behind to be archived),
+// then --staging (a folder laid out <host>/<path>, e.g. a targeted rsync
+// from the old server), then over HTTP unless --no-download is set.
+//
+// --only images,documents,... limits a run to those kinds of files and
+// changes nothing else, so a course can be moved in stages and each stage
+// checked before the next. --format html writes a review page with the old
+// and new address of every changed page and file (--sites-base makes the
+// new addresses clickable) and every file that could not be brought in.
 //
 // Ported: files (1, 4), node/N links (2), H5P embeds (3), malformed links
 // and missing local files (5), reading boxes (6), root-relative paths made
@@ -39,6 +47,7 @@ import {
   ONE_ATTR_RE,
   PAGE_EXTS,
   UNSUPPORTED_EXTS,
+  UPLOAD_GROUPS,
   URL_RE,
   extOf,
   findSites,
@@ -658,6 +667,80 @@ export function safeFileName(url) {
   return stem.substring(0, 120) + (ext ? `.${ext}` : "");
 }
 
+/**
+ * --local-root: "host[/path]=folder" entries, comma separated. A file at
+ * https://host/path/rest is read from folder/rest. The longest path wins.
+ */
+export function parseLocalRoots(value, cwd = process.cwd()) {
+  const roots = [];
+  for (const part of String(value || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const eq = part.indexOf("=");
+    if (eq < 1) {
+      throw new ElmslnMigrateError(t("elmslnMigBadLocalRoot", { entry: part }));
+    }
+    const spec = part
+      .substring(0, eq)
+      .trim()
+      .replace(/^https?:\/\//i, "");
+    const folder = path.resolve(cwd, part.substring(eq + 1).trim());
+    const slash = spec.indexOf("/");
+    const host = (slash < 0 ? spec : spec.substring(0, slash)).toLowerCase();
+    const prefix = (slash < 0 ? "" : spec.substring(slash))
+      .replace(/\/+$/, "")
+      .replace(/\/{2,}/g, "/");
+    if (!host || !/^[a-z0-9.-]+(?::\d+)?$/.test(host)) {
+      throw new ElmslnMigrateError(t("elmslnMigBadLocalRoot", { entry: part }));
+    }
+    if (!fs.existsSync(folder) || !fs.statSync(folder).isDirectory()) {
+      throw new ElmslnMigrateError(t("elmslnAuditNoFolder", { path: folder }));
+    }
+    roots.push({ host, prefix, folder, real: fs.realpathSync(folder) });
+  }
+  return roots.sort((a, b) => b.prefix.length - a.prefix.length);
+}
+
+/**
+ * Where a URL's file is under a --local-root folder, or null. Never a path
+ * outside the folder, even through a link inside it.
+ */
+export function localRootPath(roots, url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
+  let p = u.pathname;
+  try {
+    p = decodeURIComponent(p);
+  } catch {
+    // keep it encoded
+  }
+  p = path.posix.normalize(`/${p}`);
+  const host = u.host.toLowerCase();
+  for (const r of roots || []) {
+    if (r.host !== host && r.host !== u.hostname.toLowerCase()) continue;
+    if (r.prefix && p !== r.prefix && !p.startsWith(`${r.prefix}/`)) continue;
+    const rest = p.substring(r.prefix.length);
+    const full = path.resolve(r.folder, `.${path.posix.normalize(`/${rest}`)}`);
+    if (!full.startsWith(r.folder + path.sep)) continue;
+    if (!fs.existsSync(full)) continue;
+    let real;
+    try {
+      real = fs.realpathSync(full);
+    } catch {
+      continue;
+    }
+    if (!real.startsWith(r.real + path.sep)) continue;
+    if (!fs.statSync(real).isFile()) continue;
+    return real;
+  }
+  return null;
+}
+
 /** where a URL's file would sit in a --staging folder laid out <host>/<path> */
 export function stagingPath(staging, url) {
   let u;
@@ -734,11 +817,25 @@ async function downloadOne(url, dest, options) {
   throw last;
 }
 
-/** get a file into workdir: --staging first, else download */
+/** get a file into workdir: --local-root, then --staging, else download */
 async function fetchFile(urls, workdir, options) {
   let last = null;
   for (const url of urls) {
     const dest = path.join(workdir, safeFileName(url));
+    const local = localRootPath(options.localRoots, url);
+    if (local) {
+      const size = fs.statSync(local).size;
+      if (size > options.maxBytes) {
+        last = new DownloadError(t("elmslnMigOverMax"));
+        continue;
+      }
+      if (size === 0) {
+        last = new DownloadError(t("elmslnMigEmpty"));
+        continue;
+      }
+      fs.copyFileSync(local, dest);
+      return { file: dest, from: "local" };
+    }
     if (options.staging) {
       const staged = stagingPath(options.staging, url);
       if (staged && fs.existsSync(staged) && fs.statSync(staged).isFile()) {
@@ -747,7 +844,13 @@ async function fetchFile(urls, workdir, options) {
       }
     }
     if (options.noDownload) {
-      last = new DownloadError(t("elmslnMigNotStaged"));
+      last = new DownloadError(
+        t(
+          options.localRoots && options.localRoots.length > 0
+            ? "elmslnMigNotLocal"
+            : "elmslnMigNotStaged",
+        ),
+      );
       continue;
     }
     try {
@@ -1349,7 +1452,15 @@ export async function migrateSite(site, scan, ctx) {
   const ops = ctx.ops || makeSiteOps(site, ctx.cliEntry);
   const actions = [];
   // pages are named by slug in the report (site.json is named as itself)
-  const act = (outcome, category, item, key, vars = {}, pages = []) => {
+  const act = (
+    outcome,
+    category,
+    item,
+    key,
+    vars = {},
+    pages = [],
+    extra = {},
+  ) => {
     const named = [...new Set(pages)].map((p) => scan.pageSlugs.get(p) || p);
     actions.push({
       outcome,
@@ -1357,12 +1468,14 @@ export async function migrateSite(site, scan, ctx) {
       item,
       detail: t(key, vars),
       pages: sorted(new Set(named)),
+      ...extra,
     });
   };
   const handledAttr = new Set();
   const byHash = new Map();
   const fetchOpts = {
     hosts: options.hosts,
+    localRoots: options.localRoots || [],
     staging: options.staging,
     noDownload: !!options.noDownload,
     timeoutMs: ctx.timeoutMs,
@@ -1415,7 +1528,9 @@ export async function migrateSite(site, scan, ctx) {
       urls.push(...e.alts);
       if (!apply) {
         let staged = "";
-        if (
+        if (urls.some((u) => localRootPath(options.localRoots, u))) {
+          staged = "local";
+        } else if (
           options.staging &&
           urls.some((u) => {
             const sp = stagingPath(options.staging, u);
@@ -1429,9 +1544,14 @@ export async function migrateSite(site, scan, ctx) {
           "fix",
           category,
           item,
-          staged ? "elmslnMigBringInStaged" : "elmslnMigBringIn",
+          staged === "local"
+            ? "elmslnMigBringInLocal"
+            : staged
+              ? "elmslnMigBringInStaged"
+              : "elmslnMigBringIn",
           { folder },
           e.pages,
+          { source: staged || "download" },
         );
         continue;
       }
@@ -1455,6 +1575,7 @@ export async function migrateSite(site, scan, ctx) {
               : "elmslnMigBroughtIn",
           { saved: r.saved, from: r.renamedFrom, ext: r.ext },
           e.pages,
+          { saved: r.saved, source: r.reused ? "site" : r.from, oldUrl: url },
         );
       } catch (err) {
         if (category !== "root_relative") {
@@ -1465,6 +1586,7 @@ export async function migrateSite(site, scan, ctx) {
             "elmslnMigCantBringIn",
             { reason: err.message },
             e.pages,
+            { oldUrl: url },
           );
         }
       }
@@ -1940,6 +2062,213 @@ export async function withUploadLimit(site, mb, fn, home = os.homedir()) {
 // report and command
 // ---------------------------------------------------------------------------
 
+export const ONLY_GROUPS = Object.keys(UPLOAD_GROUPS);
+
+/** --only: the file groups to bring in this run, or null for everything */
+export function parseOnly(value) {
+  if (value === undefined || value === null || value === "") return null;
+  const groups = String(value)
+    .split(",")
+    .map((g) => g.trim().toLowerCase())
+    .filter(Boolean);
+  const bad = groups.filter((g) => !ONLY_GROUPS.includes(g));
+  if (groups.length === 0 || bad.length > 0) {
+    throw new ElmslnMigrateError(
+      t("elmslnMigBadOnly", {
+        bad: bad.join(", ") || String(value),
+        groups: ONLY_GROUPS.join(", "),
+      }),
+    );
+  }
+  return new Set(groups);
+}
+
+/**
+ * Narrow a scan to the --only file groups: everything else (other files,
+ * links, embeds that aren't H5P, reading boxes) is left untouched for a
+ * later run. Returns how many items were left.
+ */
+export function limitScan(scan, only) {
+  if (!only) return 0;
+  let left = 0;
+  for (const [url, e] of [...scan.media.entries()]) {
+    if (!only.has(e.folder)) {
+      scan.media.delete(url);
+      left += 1;
+    }
+  }
+  for (const key of [
+    "unsupported",
+    "nodeLinks",
+    "links",
+    "malformed",
+    "missing",
+    "rootRel",
+    "readings",
+  ]) {
+    left += scan[key].size;
+    scan[key].clear();
+  }
+  if (!only.has("h5p")) {
+    left += scan.embeds.length;
+    scan.embeds = [];
+  }
+  left += scan.outside.length;
+  scan.outside = [];
+  return left;
+}
+
+/**
+ * Each page's address on the old system (from the importer's metadata) and
+ * in the migrated site (when --sites-base says where the sites live), by
+ * the slug the report names pages with.
+ */
+export function pageLinksFor(site, sitesBase = "") {
+  const links = {};
+  let sj = { items: [] };
+  try {
+    sj = readSiteJson(site);
+  } catch {
+    return links;
+  }
+  const base = sitesBase
+    ? `${sitesBase.replace(/\/+$/, "")}/${siteName(site)}`
+    : "";
+  for (const it of sj.items || []) {
+    if (!it || !it.id) continue;
+    const slug = it.slug || it.id;
+    const loc = elmslnMeta(it).location;
+    links[slug] = {
+      before: typeof loc === "string" && /^https?:\/\//i.test(loc) ? loc : "",
+      after: base ? `${base}/${slug}` : "",
+    };
+  }
+  links["site.json"] = { before: "", after: base ? `${base}/` : "" };
+  return links;
+}
+
+function countSources(sites) {
+  const c = { local: 0, staging: 0, download: 0, site: 0 };
+  for (const s of sites) {
+    for (const a of s.actions) {
+      if (a.outcome === "fixed" && a.source && a.source in c) {
+        c[a.source] += 1;
+      }
+    }
+  }
+  return c;
+}
+
+function esc(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** a link when the address is http(s), else the text alone */
+function linkOrText(url, text = url) {
+  if (typeof url === "string" && /^https?:\/\//i.test(url)) {
+    return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+  }
+  return esc(text || "");
+}
+
+/**
+ * --format html: a review page. For every page this run changed, its old
+ * and new address side by side with each file's old and new address, so a
+ * person can click through and look; then everything still on the old
+ * system or that failed.
+ */
+export function migrateHtml(data) {
+  const out = [];
+  out.push(
+    "<!DOCTYPE html>",
+    '<html lang="en"><head><meta charset="utf-8">',
+    `<title>${esc(t("elmslnMigReviewTitle"))}</title>`,
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    "<style>",
+    "body{font-family:system-ui,sans-serif;margin:0 auto;max-width:72rem;padding:1rem 1.5rem;line-height:1.5;color:#1d1d1d;background:#fff}",
+    "h1{font-size:1.6rem}h2{font-size:1.3rem;margin-top:2rem;border-bottom:2px solid #1e407c}h3{font-size:1.05rem;margin:1.25rem 0 .25rem}",
+    "table{border-collapse:collapse;width:100%;margin:.25rem 0 1rem}th,td{border:1px solid #6c6c6c;padding:.35rem .5rem;text-align:left;vertical-align:top;word-break:break-all}",
+    "th{background:#e4e5e7}a{color:#005fa9}a:focus{outline:3px solid #001e44;outline-offset:2px}",
+    ".pages a{margin-right:1rem;font-weight:600}.note{background:#fff8e1;border-left:4px solid #b06d00;padding:.5rem .75rem}",
+    "@media (prefers-color-scheme:dark){body{background:#121212;color:#eee}th{background:#2b2b2b}a{color:#8ec5ff}a:focus{outline-color:#fff}.note{background:#2b2410;border-left-color:#ffc35a}}",
+    "</style></head><body><main>",
+    `<h1>${esc(t("elmslnMigReviewTitle"))}</h1>`,
+    `<p>${esc(data.summary)}</p>`,
+  );
+  if (data.sources) {
+    out.push(`<p>${esc(t("elmslnMigSources", data.sources))}</p>`);
+  }
+  if (data.only) {
+    out.push(
+      `<p>${esc(t("elmslnMigOnlyNote", { groups: data.only.join(", "), left: data.leftForLater }))}</p>`,
+    );
+  }
+  if (!data.sitesBase) {
+    out.push(`<p class="note">${esc(t("elmslnMigReviewNoBase"))}</p>`);
+  }
+  const fileish = new Set(["files", "root_relative", "missing_local"]);
+  for (const s of data.sites) {
+    if (s.actions.length === 0) continue;
+    const links = s.pageLinks || {};
+    out.push(`<h2>${esc(s.site)}</h2>`);
+    const done = s.actions.filter(
+      (a) => a.outcome === "fixed" || a.outcome === "fix",
+    );
+    const byPage = new Map();
+    for (const a of done) {
+      for (const pg of a.pages.length ? a.pages : ["site.json"]) {
+        if (!byPage.has(pg)) byPage.set(pg, []);
+        byPage.get(pg).push(a);
+      }
+    }
+    for (const [pg, acts] of [...byPage.entries()].sort()) {
+      const l = links[pg] || {};
+      out.push(
+        `<h3>${esc(pg)}</h3>`,
+        `<p class="pages">${l.before ? linkOrText(l.before, t("elmslnMigReviewBefore")) : esc(t("elmslnMigReviewNoBefore"))}${l.after ? linkOrText(l.after, t("elmslnMigReviewAfter")) : ""}</p>`,
+        `<table><thead><tr><th scope="col">${esc(t("elmslnMigReviewOld"))}</th><th scope="col">${esc(t("elmslnMigReviewNew"))}</th><th scope="col">${esc(t("elmslnMigReviewSource"))}</th></tr></thead><tbody>`,
+      );
+      for (const a of acts) {
+        const oldUrl = a.oldUrl || a.item;
+        let newCell = esc(a.detail);
+        if (a.saved && fileish.has(a.category)) {
+          const base = l.after ? l.after.replace(/\/[^/]*$/, "/") : "";
+          newCell = base ? linkOrText(base + a.saved, a.saved) : esc(a.saved);
+        }
+        out.push(
+          `<tr><td>${linkOrText(oldUrl)}</td><td>${newCell}</td><td>${esc(a.source || "")}</td></tr>`,
+        );
+      }
+      out.push("</tbody></table>");
+    }
+    const left = s.actions.filter(
+      (a) => a.outcome === "person" || a.outcome === "failed",
+    );
+    if (left.length > 0) {
+      out.push(
+        `<h3>${esc(t("elmslnMigReviewLeft"))} (${left.length})</h3>`,
+        `<table><thead><tr><th scope="col">${esc(t("elmslnMigReviewOld"))}</th><th scope="col">${esc(t("elmslnMigReviewWhy"))}</th><th scope="col">${esc(t("elmslnMigReviewPages"))}</th></tr></thead><tbody>`,
+      );
+      for (const a of left) {
+        const pagesCell = a.pages
+          .map((pg) => linkOrText((links[pg] || {}).after, pg))
+          .join(", ");
+        out.push(
+          `<tr><td>${linkOrText(a.oldUrl || a.item)}</td><td>${esc(a.detail)}</td><td>${pagesCell}</td></tr>`,
+        );
+      }
+      out.push("</tbody></table>");
+    }
+  }
+  out.push("</main></body></html>");
+  return out.join("\n") + "\n";
+}
+
 function countOutcomes(sites) {
   const c = { fix: 0, fixed: 0, failed: 0, person: 0 };
   for (const s of sites) for (const a of s.actions) c[a.outcome] += 1;
@@ -2004,6 +2333,10 @@ export async function runElmslnMigrate(
       );
     }
   }
+  options.localRoots = options.localRoot
+    ? parseLocalRoots(options.localRoot, cwd)
+    : [];
+  const only = parseOnly(options.only);
   if (options.rootHost && !/^https?:\/\/[^/]+/i.test(options.rootHost)) {
     throw new ElmslnMigrateError(t("elmslnMigBadRootHost"));
   }
@@ -2044,8 +2377,10 @@ export async function runElmslnMigrate(
   const results = [];
   const limitFiles = new Set();
   let hiddenSites = 0;
+  let leftForLater = 0;
   for (const site of sites) {
     const scan = scanSite(site, options);
+    leftForLater += limitScan(scan, only);
     if (scan.hidden > 0) {
       hiddenSites += 1;
     }
@@ -2086,7 +2421,11 @@ export async function runElmslnMigrate(
       results.push(await migrateSite(site, scan, siteCtx));
     }
   }
+  for (const r of results) {
+    r.pageLinks = pageLinksFor(r.path, options.sitesBase);
+  }
   const c = countOutcomes(results);
+  const sources = countSources(results);
   const summary = options.apply
     ? t("elmslnMigSummaryApply", c)
     : t("elmslnMigSummaryDry", c);
@@ -2097,9 +2436,24 @@ export async function runElmslnMigrate(
     summary,
     uploadLimitMb: limitFiles.size > 0 ? uploadMb : null,
     sitesHidden: hiddenSites,
+    sitesBase: options.sitesBase || "",
+    sources,
+    only: only ? [...only] : null,
+    leftForLater: only ? leftForLater : 0,
     sites: results,
   };
   const lines = [summary];
+  if (options.apply) {
+    lines.push(t("elmslnMigSources", sources));
+  }
+  if (only) {
+    lines.push(
+      t("elmslnMigOnlyNote", {
+        groups: [...only].join(", "),
+        left: leftForLater,
+      }),
+    );
+  }
   if (limitFiles.size > 0) {
     lines.push(
       t("elmslnMigUploadLimitNote", {
@@ -2120,5 +2474,11 @@ export async function runElmslnMigrate(
   if (c.fix === 0 && c.failed === 0) {
     lines.push(t("elmslnMigAllClear", { person: c.person }));
   }
-  return { ok: c.failed === 0, data, lines, markdown: migrateMarkdown(data) };
+  return {
+    ok: c.failed === 0,
+    data,
+    lines,
+    markdown: migrateMarkdown(data),
+    html: migrateHtml(data),
+  };
 }
