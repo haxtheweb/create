@@ -34,7 +34,7 @@ export const AUDIT_KINDS = [
 
 // file extension -> group, exactly the formats HAXcms accepts for upload
 // (SAFE_UPLOAD_FORMATS in haxcms-nodejs src/lib/mediaSettings.js)
-const UPLOAD_GROUPS = {
+export const UPLOAD_GROUPS = {
   video: ["mp4", "mov", "webm"],
   audio: ["mp3"],
   images: ["jpg", "jpeg", "png", "gif", "webp"],
@@ -43,27 +43,35 @@ const UPLOAD_GROUPS = {
   h5p: ["h5p"],
   maps: ["kmz"],
 };
-const EXT_GROUP = Object.fromEntries(
+export const EXT_GROUP = Object.fromEntries(
   Object.entries(UPLOAD_GROUPS).flatMap(([group, exts]) =>
     exts.map((ext) => [ext, group]),
   ),
 );
-const UNSUPPORTED_EXTS = new Set(
+export const UNSUPPORTED_EXTS = new Set(
   "svg m4a m4v wav ogg oga ogv aac flac srt zip avi wmv flv tif tiff bmp heic key pages numbers odt odp ods epub swf kml mpg mpeg psd ai dwg skp 3dm".split(
     " ",
   ),
 );
 
 // name="value" attributes (HAX stores attributes double-quoted)
-const ONE_ATTR_RE = /\s([a-zA-Z_:][-a-zA-Z0-9_:.]*)="([^"]*)"/g;
-const URL_RE = /(?:https?:)?\/\/[^\s"'<>()`\\]+/gi;
+export const ONE_ATTR_RE = /\s([a-zA-Z_:][-a-zA-Z0-9_:.]*)="([^"]*)"/g;
+export const URL_RE = /(?:https?:)?\/\/[^\s"'<>()`\\]+/gi;
 const TRAILING_JUNK = ".,;:!?]}";
 // extensions that mean "a web page" rather than a file
-const PAGE_EXTS = new Set(["html", "htm", "php", "asp", "aspx", "jsp", "cfm"]);
-const NODE_RE =
+export const PAGE_EXTS = new Set([
+  "html",
+  "htm",
+  "php",
+  "asp",
+  "aspx",
+  "jsp",
+  "cfm",
+]);
+export const NODE_RE =
   /^(?:(?:https?:)?\/\/([^/]+))?\/?(?:\.\/)?(?:([a-z0-9_.-]+)\/)?node\/(\d+)(?:\/[^?#]*)?([?#].*)?$/i;
 // attribute names that never hold a link
-const NON_LINK_ATTRS = new Set([
+export const NON_LINK_ATTRS = new Set([
   "style",
   "class",
   "id",
@@ -81,7 +89,7 @@ const NON_LINK_ATTRS = new Set([
   "viewbox",
 ]);
 // attributes whose files/... value must exist in the site
-const FILE_ATTRS = new Set([
+export const FILE_ATTRS = new Set([
   "href",
   "src",
   "source",
@@ -112,13 +120,13 @@ export function parseHosts(value) {
     .filter((h) => h.length > 0);
 }
 
-function extOf(pathname) {
+export function extOf(pathname) {
   const base = pathname.split("/").pop() || "";
   const dot = base.lastIndexOf(".");
   return dot > 0 ? base.substring(dot + 1).toLowerCase() : "";
 }
 
-function parseUrl(value) {
+export function parseUrl(value) {
   try {
     return new URL(value.startsWith("//") ? `https:${value}` : value);
   } catch {
@@ -188,20 +196,30 @@ export function malformedReason(value) {
   return null;
 }
 
+/** The address inside a "second-address" link (what --fix-malformed uses), else null. */
+export function malformedFix(value) {
+  const s = decodeEntities(String(value)).trim();
+  if (malformedReason(s) !== "second-address") {
+    return null;
+  }
+  const inner = /(?<![=?&%])https?:\/\//.exec(s.substring(1));
+  return s.substring(1 + inner.index).split(/\s/)[0];
+}
+
 /** true when malformedReason finds something */
 export function isMalformed(value) {
   return malformedReason(value) !== null;
 }
 
 // one pass, so "&amp;quot;" stays "&quot;" rather than becoming '"'
-function decodeEntities(value) {
+export function decodeEntities(value) {
   return String(value).replace(/&(amp|quot|#39|lt|gt);/g, (m, name) => {
     const map = { amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" };
     return map[name];
   });
 }
 
-function trimJunk(url) {
+export function trimJunk(url) {
   let u = url;
   while (u.length > 0 && TRAILING_JUNK.includes(u[u.length - 1])) {
     u = u.substring(0, u.length - 1);
@@ -209,7 +227,7 @@ function trimJunk(url) {
   return u;
 }
 
-function isRootRelative(v) {
+export function isRootRelative(v) {
   return (
     v.startsWith("/") && !v.startsWith("//") && v.length > 1 && !/\s/.test(v)
   );
@@ -363,7 +381,7 @@ export function findSites(root, maxDepth = 6) {
 }
 
 // every .html/.htm file under pages/, as hax_media_localize.py reads them
-function pageFiles(siteDir) {
+export function pageFiles(siteDir) {
   const out = [];
   const walk = (dir) => {
     let entries = [];
