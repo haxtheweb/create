@@ -214,9 +214,9 @@ export function auditHtml(html, hosts, siteDir = null) {
     const tag = tagMatch[1].toLowerCase();
     for (const attrMatch of tagMatch[2].matchAll(ONE_ATTR_RE)) {
       const attr = attrMatch[1].toLowerCase();
+      // one pass, so "&amp;quot;" stays "&quot;" rather than becoming '"'
       const raw = attrMatch[2]
-        .replace(/&amp;/g, "&")
-        .replace(/&quot;/g, '"')
+        .replace(/&(amp|quot);/g, (m, name) => (name === "amp" ? "&" : '"'))
         .trim();
       if (NON_LINK_ATTRS.has(attr) || raw.length === 0) {
         if (attr === "class" && /\btextbook_box\b/.test(raw)) {
@@ -375,6 +375,14 @@ function countKinds(sites) {
   return counts;
 }
 
+/** text safe inside a Markdown table cell: backslashes, pipes, no line breaks */
+export function markdownCell(value) {
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ");
+}
+
 /** The report as Markdown: totals, then each affected site, page by page. */
 export function auditMarkdown(data) {
   const lines = [
@@ -407,7 +415,7 @@ export function auditMarkdown(data) {
     for (const p of s.pages) {
       for (const f of p.findings) {
         const where = f.tag ? `${f.tag}${f.attr ? "@" + f.attr : ""}` : "text";
-        const link = f.value.replace(/\|/g, "\\|");
+        const link = markdownCell(f.value);
         lines.push(`| ${p.slug || p.id} | ${f.kind} | ${where} | ${link} |`);
       }
     }

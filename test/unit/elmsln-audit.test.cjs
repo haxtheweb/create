@@ -18,6 +18,7 @@ const {
   findSites,
   hostMatches,
   isMalformed,
+  markdownCell,
   parseHosts,
   runElmslnAudit,
   ElmslnAuditError,
@@ -205,4 +206,16 @@ test("runElmslnAudit: hosts are required; a non-site folder is refused", () => {
   );
   assert.equal(result.data.sitesAffected, 0);
   assert.match(result.lines.join("\n"), /All clear/);
+});
+
+test("entities are decoded once; table cells are escaped", () => {
+  const f = auditHtml(
+    '<a href="https://media.aanda.psu.edu/f/a.pdf?x=1&amp;amp;quot;y">x</a>',
+    HOSTS,
+  );
+  assert.equal(
+    f[0].value,
+    "https://media.aanda.psu.edu/f/a.pdf?x=1&amp;quot;y",
+  );
+  assert.equal(markdownCell("a\\b|c\nd"), "a\\\\b\\|c d");
 });
