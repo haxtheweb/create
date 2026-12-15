@@ -494,15 +494,42 @@ export function loadPluginSystem() {
 }
 
 /**
+ * @description The enable choices given as `--option key=value` (repeatable), as the plugin declares them (spec/03,
+ * Enable choices): a choice its entry says is boolean takes true or false; anything else stays text. The engine checks
+ * them (unknown keys and wrong kinds are refused), so nothing else is checked here.
+ * @param list the --option values
+ * @param fields the plugin's enable choices (a registry entry's enableOptions, or the manifest's)
+ * @returns {object|undefined}
+ */
+export function enableChoicesFrom(list, fields = []) {
+  if (!Array.isArray(list) || !list.length) return undefined;
+  const out = {};
+  for (const item of list) {
+    const at = String(item).indexOf("=");
+    const key = at > 0 ? String(item).slice(0, at) : String(item);
+    let value = at > 0 ? String(item).slice(at + 1) : "true";
+    const field = (fields || []).find((f) => f && f.property === key);
+    if (field && field.inputMethod === "boolean") {
+      if (value === "true") value = true;
+      else if (value === "false") value = false;
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
  * @description Enable a plugin and, first, what it depends on (as the Plugins screen does).
  * @param system the plugin system (loadPluginSystem)
  * @param id plugin id
+ * @param opts options (its enable choices) and everySite: passed for the plugin itself, not its dependencies
  * @returns {Promise<{status: number, enabled: string[], body: any}>}
  */
-export async function enableWithDependencies(system, id) {
+export async function enableWithDependencies(system, id, opts = {}) {
   const entries = await system.registry(null, {});
   const byId = new Map(entries.map((e) => [e.id, e]));
   const order = [];
+  let last = null;
   const visit = (pid, seen) => {
     if (seen.has(pid)) return;
     seen.add(pid);
@@ -514,13 +541,15 @@ export async function enableWithDependencies(system, id) {
   const enabled = [];
   for (const pid of order) {
     const e = byId.get(pid);
-    if (e && e.enabled) continue;
-    const r = await system.enable(null, pid, {});
+    // turned on for every site, the plugin itself is never "enabled" for the system, so it always runs
+    if (e && e.enabled && !(pid === id && opts.everySite)) continue;
+    const r = await system.enable(null, pid, pid === id ? opts : {});
     if (r.status !== 200)
       return { status: r.status, enabled, body: r.body, id: pid };
     enabled.push(pid);
+    if (pid === id) last = r.body;
   }
-  return { status: 200, enabled, body: null, id };
+  return { status: 200, enabled, body: last, id };
 }
 
 async function pluginRegistryCommand(commandRun, action) {
@@ -561,9 +590,29 @@ async function pluginRegistryCommand(commandRun, action) {
     return entries;
   }
   if (!id) throw new Error(t("pluginNeedsId", { action }));
+  // --all-sites turns it on site by site (spec/03, Every site); --option key=value are its enable choices
+  let enableOpts = {};
+  if (action === "enable") {
+    const entry = (await system.registry(null, {})).find((e) => e.id === id);
+    // the choices asked where it is turned on: each site's (the manifest's, scoped to site) with --all-sites, else
+    // the system's (its registry entry)
+    let fields = (entry && entry.enableOptions) || [];
+    if (commandRun.options.allSites && system.systemHost) {
+      const h = await system.systemHost({});
+      const plugin = h && h.get(id);
+      fields = ((plugin && plugin.manifest.enableOptions) || []).filter(
+        (f) => !f.scopes || f.scopes.includes("site"),
+      );
+    }
+    const options = enableChoicesFrom(commandRun.options.option, fields);
+    enableOpts = {
+      ...(options ? { options } : {}),
+      ...(commandRun.options.allSites ? { everySite: true } : {}),
+    };
+  }
   const r =
     action === "enable"
-      ? await enableWithDependencies(system, id)
+      ? await enableWithDependencies(system, id, enableOpts)
       : await system.disable(null, id, {});
   if (r.status !== 200) {
     const reason =
@@ -577,9 +626,29 @@ async function pluginRegistryCommand(commandRun, action) {
       }),
     );
   }
+  const siteResults =
+    r.body && Array.isArray(r.body.siteResults) ? r.body.siteResults : null;
   if (structured) {
     writeData(
-      JSON.stringify({ id, action, enabled: r.enabled || [] }, null, 2),
+      JSON.stringify(
+        {
+          id,
+          action,
+          enabled: r.enabled || [],
+          ...(siteResults ? { siteResults } : {}),
+        },
+        null,
+        2,
+      ),
+    );
+  } else if (siteResults) {
+    for (const s of siteResults)
+      p.log.message(
+        `${s.status === 200 ? color.green("●") : color.red("✕")} ${color.cyan(s.site)}${s.error ? ` ${color.dim(s.error)}` : ""}`,
+      );
+    const on = siteResults.filter((s) => s.status === 200).length;
+    p.log.success(
+      t("pluginEnabledEverySite", { id, on, total: siteResults.length }),
     );
   } else if (action === "enable") {
     p.log.success(

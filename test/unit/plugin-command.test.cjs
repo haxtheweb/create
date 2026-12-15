@@ -317,6 +317,62 @@ test("enable turns on dependencies first, skips what is on, and stops at a refus
   assert.deepEqual(no.enabled, []);
 });
 
+// spec/03: `--option key=value` are the plugin's enable choices (booleans where it declares one), and `--all-sites`
+// turns it on site by site; both go to the plugin itself, never to its dependencies
+test("enable choices from --option, and --all-sites, reach only the plugin itself", async () => {
+  assert.equal(plugin.enableChoicesFrom(undefined), undefined);
+  assert.deepEqual(
+    plugin.enableChoicesFrom(
+      ["region=footerSecondary", "place=false", "note=a=b"],
+      [
+        { property: "place", inputMethod: "boolean" },
+        { property: "region", inputMethod: "select" },
+      ],
+    ),
+    { region: "footerSecondary", place: false, note: "a=b" },
+  );
+  // a text choice keeps "true" as text
+  assert.deepEqual(
+    plugin.enableChoicesFrom(
+      ["note=true"],
+      [{ property: "note", inputMethod: "textfield" }],
+    ),
+    { note: "true" },
+  );
+  const calls = [];
+  const registry = [
+    { id: "remix-button", enabled: false, dependencies: ["helper"] },
+    { id: "helper", enabled: false, dependencies: [] },
+  ];
+  const system = {
+    registry: async () => registry,
+    enable: async (site, id, opts) => {
+      calls.push([id, opts]);
+      return {
+        status: 200,
+        body:
+          id === "remix-button"
+            ? { siteResults: [{ site: "a", status: 200 }] }
+            : {},
+      };
+    },
+  };
+  const opts = { options: { region: "footerSecondary" }, everySite: true };
+  const r = await plugin.enableWithDependencies(system, "remix-button", opts);
+  assert.equal(r.status, 200);
+  assert.deepEqual(calls, [
+    ["helper", {}],
+    ["remix-button", opts],
+  ]);
+  assert.deepEqual(r.body.siteResults, [{ site: "a", status: 200 }]);
+  // already on for some sites: --all-sites still runs (a site by site plugin is never on for the system)
+  registry[0].enabled = true;
+  registry[1].enabled = true;
+  calls.length = 0;
+  await plugin.enableWithDependencies(system, "remix-button", opts);
+  assert.deepEqual(calls, [["remix-button", opts]]);
+});
+
 test("list, enable and disable are plugin actions", () => {
   const values = plugin.pluginActions().map((a) => a.value);
   for (const v of ["list", "enable", "disable"])
