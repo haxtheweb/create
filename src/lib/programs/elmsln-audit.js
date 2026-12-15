@@ -227,6 +227,11 @@ export function trimJunk(url) {
   return u;
 }
 
+/** an ELMS:LN embed path: entity_iframe/... or h5p/embed/N */
+export function isElmsEmbedPath(src) {
+  return /entity_iframe|\/h5p\/embed\/\d+/.test(String(src));
+}
+
 export function isRootRelative(v) {
   return (
     v.startsWith("/") && !v.startsWith("//") && v.length > 1 && !/\s/.test(v)
@@ -259,7 +264,13 @@ export function auditHtml(html, hosts, siteDir = null) {
     const src = decodeEntities(m[1]);
     const url = parseUrl(src);
     const onHost = url && hostMatches(url.hostname, hosts);
-    if (src.includes("entity_iframe") || onHost || isRootRelative(src)) {
+    // a root-relative iframe is an ELMS embed only when it says so; anything
+    // else (a site's own /user/sites/x/files/a.pdf) is just a broken path
+    if (
+      src.includes("entity_iframe") ||
+      onHost ||
+      (isRootRelative(src) && isElmsEmbedPath(src))
+    ) {
       add(
         classifyUrl(src, hosts, true) === "h5p" ? "h5p" : "embed",
         "iframe",

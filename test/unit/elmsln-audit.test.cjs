@@ -301,3 +301,21 @@ test("sites with no sign of ELMS:LN don't count, unless --include-unrelated", ()
   assert.equal(all.data.sitesAffected, 2);
   assert.equal(all.data.sitesHidden, 0);
 });
+
+test("a site's own root-relative iframe isn't an ELMS embed", () => {
+  const f = auditHtml(
+    '<iframe src="/afg6036/sites/andrew-grabowy/files/Resume.pdf"></iframe><iframe src="/x/entity_iframe/node/3"></iframe>',
+    HOSTS,
+  );
+  assert.deepEqual(f.map((x) => x.kind).sort(), ["embed", "root-relative"]);
+  const root = tmp("elmsln-audit-resume-");
+  makeSite(path.join(root, "andrew-grabowy"), [
+    '<iframe src="/afg6036/sites/andrew-grabowy/files/Resume.pdf"></iframe>',
+  ]);
+  const r = runElmslnAudit(
+    { options: { hosts: HOSTS.join(","), all: true, sitesIn: root } },
+    root,
+  );
+  assert.equal(r.data.sitesAffected, 0);
+  assert.equal(r.data.sitesHidden, 1);
+});

@@ -645,3 +645,83 @@ test("--max-upload-mb raises the site's limit for its run and puts it back", asy
     ElmslnMigrateError,
   );
 });
+
+// ---- round 3: course-name matching, root-relative iframes, unwritable sites
+
+const {
+  courseKey,
+  unwritable,
+} = require("../../src/lib/programs/elmsln-migrate.js");
+
+test("node/N links name the course loosely: art030 is the art0030 site", () => {
+  assert.equal(courseKey("art030"), courseKey("art0030"));
+  assert.equal(courseKey("ART030"), "art30");
+  assert.notEqual(courseKey("art030"), courseKey("art300"));
+  const root = tmp("elmsln-mig-course-");
+  const site = makeSite(path.join(root, "art0030"), [
+    { html: "", slug: "critique", elmsln: { id: "node/124" } },
+  ]);
+  const index = buildPageIndex([site]);
+  assert.equal(
+    resolveNode({ course: "art030", nid: "124", rest: "" }, site, index).link,
+    "critique",
+  );
+  // another course stays another course
+  assert.equal(
+    resolveNode({ course: "art031", nid: "124", rest: "" }, site, index).why,
+    "other-course",
+  );
+});
+
+test("a root-relative iframe is an ELMS embed only when it says so", () => {
+  const site = makeSite(tmp("elmsln-mig-ifr-"), [
+    [
+      '<iframe src="/afg6036/sites/andrew-grabowy/files/Resume.pdf"></iframe>',
+      '<iframe src="/media/entity_iframe/node/12"></iframe>',
+    ].join(""),
+  ]);
+  const scan = scanSite(site, {
+    hosts: ["*.aanda.psu.edu"],
+    rootHost: "https://media.aanda.psu.edu",
+    includeUnrelated: true,
+  });
+  assert.deepEqual(
+    scan.embeds.map((e) => e.src),
+    ["/media/entity_iframe/node/12"],
+  );
+  assert.ok(scan.rootRel.has("/afg6036/sites/andrew-grabowy/files/Resume.pdf"));
+});
+
+test("--apply on a site this user can't write: one clear failure, no downloads", async (t) => {
+  if (process.getuid && process.getuid() === 0) {
+    t.skip("root can write anywhere");
+    return;
+  }
+  const root = tmp("elmsln-mig-ro-");
+  const site = makeSite(path.join(root, "c"), [
+    '<img src="https://media.aanda.psu.edu/f/a.png">',
+  ]);
+  fs.chmodSync(path.join(site, "pages"), 0o555);
+  try {
+    assert.deepEqual(unwritable(site), ["pages/"]);
+    let ops = null;
+    const r = await runElmslnMigrate(
+      {
+        options: {
+          hosts: "*.aanda.psu.edu",
+          site,
+          apply: true,
+          noDownload: true,
+        },
+      },
+      root,
+      { opsFor: (s) => (ops = fakeOps(s)) },
+    );
+    assert.equal(r.data.counts.failed, 1);
+    assert.equal(r.data.sites[0].actions[0].category, "site");
+    assert.match(r.markdown, /can't write to pages\//);
+    assert.deepEqual(ops.calls, []);
+  } finally {
+    fs.chmodSync(path.join(site, "pages"), 0o755);
+  }
+});

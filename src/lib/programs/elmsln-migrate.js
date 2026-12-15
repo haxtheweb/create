@@ -44,6 +44,7 @@ import {
   findSites,
   hasElmslnMetadata,
   hostMatches,
+  isElmsEmbedPath,
   isRootRelative,
   isSiteDir,
   malformedFix,
@@ -58,6 +59,7 @@ class DownloadError extends Error {}
 
 // report categories, in report order
 export const MIGRATE_CATEGORIES = [
+  "site",
   "files",
   "root_relative",
   "missing_local",
@@ -70,6 +72,7 @@ export const MIGRATE_CATEGORIES = [
   "site_json",
 ];
 const CATEGORY_LABEL = {
+  site: "elmslnMigCatSite",
   files: "elmslnMigCatFiles",
   root_relative: "elmslnMigCatRootRelative",
   missing_local: "elmslnMigCatMissing",
@@ -274,7 +277,13 @@ export function buildPageIndex(sites) {
       keys.delete("");
       items.push({ slug, title: it.title || "", keys });
     }
-    index.push({ site, names, items, nodes });
+    index.push({
+      site,
+      names,
+      keys: new Set([...names].map(courseKey)),
+      items,
+      nodes,
+    });
   }
   return index;
 }
@@ -290,11 +299,24 @@ function linkTo(targetSite, slug, thisSite, sitesBase) {
   return { link: slug ? `${base}/${slug}` : `${base}/` };
 }
 
+/**
+ * A course name compared loosely: lower case, leading zeros dropped from its
+ * number, so the old system's art030 matches a site folder named art0030.
+ */
+export function courseKey(name) {
+  return String(name || "")
+    .toLowerCase()
+    .replace(/(^|\D)0+(?=\d)/g, "$1");
+}
+
 /** Where node/N now lives: in the course the link names, else its own site. */
 export function resolveNode(link, thisSite, index, sitesBase = "") {
   let target = null;
   if (link.course) {
-    target = index.find((e) => e.names.has(link.course)) || null;
+    target =
+      index.find((e) => e.names.has(link.course)) ||
+      index.find((e) => e.keys && e.keys.has(courseKey(link.course))) ||
+      null;
     if (!target) {
       return { link: "", why: "other-course", course: link.course };
     }
@@ -323,8 +345,10 @@ export function suggestLink(urlKey, thisSite, index, sitesBase = "") {
   const segs = p ? p.split("/") : [];
   let matches = [];
   for (const entry of index) {
-    const named = segs.some((s) => entry.names.has(s));
-    if (segs.length > 0 && entry.names.has(segs[segs.length - 1])) {
+    const isName = (seg) =>
+      entry.names.has(seg) || (entry.keys && entry.keys.has(courseKey(seg)));
+    const named = segs.some(isName);
+    if (segs.length > 0 && isName(segs[segs.length - 1])) {
       matches.push({ named, entry, slug: "" });
       continue;
     }
@@ -1105,8 +1129,13 @@ export function scanSite(site, options) {
     }
     for (const m of text.matchAll(/<iframe\b[^>]*?\ssrc="([^"]+)"/gi)) {
       const src = htmlUnescape(m[1]);
-      const url =
-        isRootRelative(src) && rootHost ? rootHost + src : urlForDownload(src);
+      const rootRel = isRootRelative(src);
+      if (rootRel && !isElmsEmbedPath(src)) {
+        // a site's own path (a PDF in an iframe): not an ELMS embed; the
+        // attribute pass reports it as root-relative
+        continue;
+      }
+      const url = rootRel && rootHost ? rootHost + src : urlForDownload(src);
       if (src.includes("entity_iframe") || hostMatches(hostOf(url), hosts)) {
         scan.embeds.push({ page, raw: m[1], src, url });
       }
@@ -1806,6 +1835,32 @@ export async function migrateSite(site, scan, ctx) {
   return { site: siteName(site), path: site, actions };
 }
 
+/**
+ * The folders --apply writes to that this user can't, or [] when it can
+ * write them all (the site, pages/, files/ and .git/ where they exist).
+ */
+export function unwritable(site) {
+  const out = [];
+  for (const rel of [".", "pages", "files", ".git"]) {
+    const dir = path.join(site, rel);
+    if (rel !== "." && !fs.existsSync(dir)) continue;
+    try {
+      fs.accessSync(dir, fs.constants.W_OK);
+    } catch {
+      out.push(rel === "." ? "the site folder" : `${rel}/`);
+    }
+  }
+  return out;
+}
+
+function whoami() {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return String(process.getuid ? process.getuid() : "");
+  }
+}
+
 // ---------------------------------------------------------------------------
 // HAXcms upload limit, raised for a run and put back
 // ---------------------------------------------------------------------------
@@ -1995,6 +2050,27 @@ export async function runElmslnMigrate(
       hiddenSites += 1;
     }
     const siteCtx = deps.opsFor ? { ...ctx, ops: deps.opsFor(site) } : ctx;
+    // one clear failure, not one per file, when this user can't write here
+    const blocked = options.apply ? unwritable(site) : [];
+    if (blocked.length > 0) {
+      results.push({
+        site: path.basename(site),
+        path: site,
+        actions: [
+          {
+            outcome: "failed",
+            category: "site",
+            item: site,
+            detail: t("elmslnMigCantWrite", {
+              user: whoami(),
+              folders: blocked.join(", "),
+            }),
+            pages: [],
+          },
+        ],
+      });
+      continue;
+    }
     // sites run one after another, so a raised limit is only ever one
     // run's, and is put back before the next site starts
     if (uploadMb && options.apply) {

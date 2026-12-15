@@ -1148,5 +1148,7 @@
   "elmslnMigUploadLimitNote": "Upload limit raised to {mb} MB for each site's run and put back afterwards: {files}",
   "elmslnMigVideoWill": "an ELMS media video: becomes a video-player playing {file}, its files brought into the site",
   "elmslnMigVideoReplaced": "replaced with a video-player playing {saved}",
-  "elmslnMigVideoFailed": "an ELMS media video, but bringing it in failed: {reason}"
+  "elmslnMigVideoFailed": "an ELMS media video, but bringing it in failed: {reason}",
+  "elmslnMigCatSite": "Whole site",
+  "elmslnMigCantWrite": "skipped: {user} can't write to {folders}; nothing was changed. Run it as the user that owns the site files, e.g. sudo -u www-data -H node <hax-create>/dist/create.js elmsln-migrate ..."
 }
