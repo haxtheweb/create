@@ -406,3 +406,242 @@ test("reading-box headings are plain text, whatever markup they held", () => {
   );
   assert.equal(r.results[0].heading.includes("<"), false);
 });
+
+// ---- round 2: video-player embeds, direct H5P embeds, unrelated sites,
+// ---- raised upload limit
+
+const http = require("node:http");
+const {
+  haxcmsConfigDir,
+  inspectEmbed,
+  parseVideoPlayer,
+  withUploadLimit,
+} = require("../../src/lib/programs/elmsln-migrate.js");
+
+// an old media host: an H5P embed page, an ELMS video embed and its files
+function oldMediaHost() {
+  const pages = {
+    "/h5p/embed/12":
+      '<html><script>H5PIntegration={"contents":{"cid-12":{"library":"H5P.MultiChoice 1.16","exportUrl":"\\/sites\\/default\\/files\\/h5p\\/exports\\/q-12.h5p"}}}</script></html>',
+    "/entity_iframe/node/9":
+      '<html><body><video-player id="node-9" class="entity_iframe" accent-color="red" source="/files/lecture.mp4" track="/files/lecture.vtt" thumbnail-src="/files/poster.png" crossorigin="anonymous"></video-player></body></html>',
+    "/entity_iframe/node/10":
+      '<html><body><video-player source="https://www.youtube.com/watch?v=abc" tracks=\'[{"kind":"subtitles","src":"/files/talk.vtt"}]\'></video-player></body></html>',
+  };
+  const files = {
+    "/sites/default/files/h5p/exports/q-12.h5p":
+      Buffer.from("PK\u0003\u0004h5p"),
+    "/files/lecture.mp4": Buffer.from("....ftypisom-video"),
+    "/files/lecture.vtt": Buffer.from("WEBVTT\n\n"),
+    "/files/talk.vtt": Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nHi\n"),
+    "/files/poster.png": PNG,
+  };
+  const server = http.createServer((req, res) => {
+    const p = req.url.split("?")[0];
+    if (pages[p]) {
+      res.writeHead(200, { "content-type": "text/html" });
+      return res.end(pages[p]);
+    }
+    if (files[p]) {
+      res.writeHead(200, { "content-type": "application/octet-stream" });
+      return res.end(files[p]);
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  return new Promise((resolve) =>
+    server.listen(0, "127.0.0.1", () =>
+      resolve({ server, base: `http://127.0.0.1:${server.address().port}` }),
+    ),
+  );
+}
+
+test("parseVideoPlayer reads an ELMS media embed's player", () => {
+  assert.deepEqual(
+    parseVideoPlayer(
+      '<video-player source="/a.mp4" track="/a.vtt" thumbnail-src="/a.png"></video-player>',
+    ),
+    { source: "/a.mp4", track: "/a.vtt", thumbnailSrc: "/a.png" },
+  );
+  assert.equal(
+    parseVideoPlayer(
+      '<video-player source="/b.mp3" tracks=\'[{"src":"/b.vtt"}]\'>',
+    ).track,
+    "/b.vtt",
+  );
+  assert.equal(parseVideoPlayer("<p>nothing</p>"), null);
+  assert.equal(parseVideoPlayer("<video-player>"), null);
+});
+
+test("inspectEmbed: direct H5P embeds and video-player embeds", async () => {
+  const { server, base } = await oldMediaHost();
+  try {
+    const opts = { hosts: ["127.0.0.1"], timeoutMs: 5000 };
+    const h = await inspectEmbed(`${base}/h5p/embed/12`, opts);
+    assert.equal(h.url, `${base}/sites/default/files/h5p/exports/q-12.h5p`);
+    const v = await inspectEmbed(`${base}/entity_iframe/node/9`, opts);
+    assert.equal(v.video.source, "/files/lecture.mp4");
+    // never follows an address off the old hosts
+    const off = await inspectEmbed(`${base}/h5p/embed/12`, {
+      ...opts,
+      hosts: ["x.edu"],
+    });
+    assert.ok(off.reason && !off.url);
+  } finally {
+    server.close();
+  }
+});
+
+test("apply: a direct H5P embed and two ELMS video embeds become players", async () => {
+  const { server, base } = await oldMediaHost();
+  try {
+    const root = tmp("elmsln-mig-embeds-");
+    const site = makeSite(path.join(root, "phys010"), [
+      [
+        `<iframe src="${base}/h5p/embed/12" width="600"></iframe>`,
+        `<iframe src="${base}/entity_iframe/node/9"></iframe>`,
+        `<iframe src="${base}/entity_iframe/node/10"></iframe>`,
+      ].join("\n"),
+    ]);
+    let ops = null;
+    const r = await runElmslnMigrate(
+      { options: { hosts: "127.0.0.1", site, apply: true } },
+      root,
+      { opsFor: (s) => (ops = fakeOps(s)) },
+    );
+    assert.equal(r.data.counts.failed, 0);
+    const html = fs.readFileSync(
+      path.join(site, "pages/item-0/index.html"),
+      "utf8",
+    );
+    assert.match(
+      html,
+      /<h5p-element source="files\/h5p\/q-12\.h5p"><\/h5p-element>/,
+    );
+    assert.match(
+      html,
+      /<video-player source="files\/video\/lecture\.mp4" track="files\/captions\/lecture\.vtt" thumbnail-src="files\/images\/poster\.png"><\/video-player>/,
+    );
+    // a YouTube source stays as it is; its captions come into the site
+    assert.match(
+      html,
+      /<video-player source="https:\/\/www\.youtube\.com\/watch\?v=abc" track="files\/captions\/talk\.vtt"><\/video-player>/,
+    );
+    assert.equal(html.includes("<iframe"), false);
+    assert.equal(ops.calls.filter((c) => c[0] === "upload").length, 5);
+  } finally {
+    server.close();
+  }
+});
+
+test("sites with no sign of ELMS:LN are left alone, even with --root-host", async () => {
+  const root = tmp("elmsln-mig-unrelated-");
+  const student = makeSite(path.join(root, "my-interest-in-cycling"), [
+    '<img src="/images/a.png" alt="a"><a href="/url?sa=t&amp;url=x">r</a><img src="files/gone.png" alt="g">',
+  ]);
+  const opts = {
+    hosts: ["*.aanda.psu.edu"],
+    rootHost: "https://courses.aanda.psu.edu",
+  };
+  const scan = scanSite(student, opts);
+  assert.equal(scan.rootRel.size + scan.missing.size + scan.media.size, 0);
+  assert.equal(scan.hidden, 3);
+  const all = scanSite(student, { ...opts, includeUnrelated: true });
+  assert.equal(all.rootRel.size, 2);
+  // an imported course keeps them
+  const course = makeSite(path.join(root, "arth112"), [
+    {
+      html: '<a href="/courses/elimedia/x.pdf">x</a>',
+      elmsln: { id: "node/1" },
+    },
+  ]);
+  assert.equal(scanSite(course, opts).rootRel.size, 1);
+  const r = await runElmslnMigrate(
+    {
+      options: {
+        hosts: "*.aanda.psu.edu",
+        all: true,
+        sitesIn: root,
+        rootHost: opts.rootHost,
+      },
+    },
+    root,
+    { opsFor: (s) => fakeOps(s) },
+  );
+  assert.equal(r.data.sitesHidden, 1);
+  assert.match(
+    r.lines.join("\n"),
+    /1 site\(s\) with no sign of ELMS:LN were left alone/,
+  );
+});
+
+test("--max-upload-mb raises the site's limit for its run and puts it back", async () => {
+  const root = tmp("elmsln-mig-limit-");
+  const home = path.join(root, "home");
+  fs.mkdirSync(path.join(root, "users", "_config", "settings"), {
+    recursive: true,
+  });
+  fs.writeFileSync(path.join(root, "users", "_config", ".isHAXcmsConfig"), "");
+  const settings = path.join(
+    root,
+    "users",
+    "_config",
+    "settings",
+    "media.json",
+  );
+  const original = '{\n  "jpegQuality": 80,\n  "maxUploadSizeMb": 256\n}\n';
+  fs.writeFileSync(settings, original);
+  const site = makeSite(path.join(root, "users", "_sites", "c"), ["<p>x</p>"]);
+  assert.equal(
+    haxcmsConfigDir(site, home),
+    path.join(root, "users", "_config"),
+  );
+  let during = null;
+  const r = await withUploadLimit(
+    site,
+    2048,
+    async () => {
+      during = JSON.parse(fs.readFileSync(settings, "utf8"));
+      return "done";
+    },
+    home,
+  );
+  assert.equal(r.result, "done");
+  assert.equal(during.maxUploadSizeMb, 2048);
+  assert.equal(during.jpegQuality, 80);
+  assert.equal(fs.readFileSync(settings, "utf8"), original);
+  // restored when the run throws, and removed when it wasn't there
+  await assert.rejects(
+    withUploadLimit(
+      site,
+      512,
+      async () => {
+        throw new Error("boom");
+      },
+      home,
+    ),
+  );
+  assert.equal(fs.readFileSync(settings, "utf8"), original);
+  const bare = makeSite(path.join(root, "elsewhere", "s"), ["<p>x</p>"]);
+  const homeFile = path.join(home, ".haxcmsconfig", "settings", "media.json");
+  await withUploadLimit(
+    bare,
+    100,
+    async () => {
+      assert.equal(
+        JSON.parse(fs.readFileSync(homeFile, "utf8")).maxUploadSizeMb,
+        100,
+      );
+    },
+    home,
+  );
+  assert.equal(fs.existsSync(homeFile), false);
+  // bad values are refused before anything runs
+  await assert.rejects(
+    runElmslnMigrate(
+      { options: { hosts: "a.edu", site, maxUploadMb: "99999" } },
+      root,
+    ),
+    ElmslnMigrateError,
+  );
+});

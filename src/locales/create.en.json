@@ -1105,7 +1105,7 @@
   "elmslnMigMapEmbed": "a map embed: convert it to a geo-player with hax_media_localize.py for now",
   "elmslnMigTimelineEmbed": "an interact timeline: convert it to a timeline-player with hax_media_localize.py for now",
   "elmslnMigEmbedReview": "an embed from the old system that isn't H5P; needs review",
-  "elmslnMigEmbedMaybeH5p": "an ELMS embed: --apply brings in its H5P package if it has one (--check looks now)",
+  "elmslnMigEmbedMaybeH5p": "an ELMS embed: --apply brings in its H5P package or video if it has one (--check looks now)",
   "elmslnMigH5pWill": "H5P: becomes an h5p-element playing {file} from files/h5p/",
   "elmslnMigH5pMissing": "H5P, but no package to bring in: {reason}",
   "elmslnMigH5pReplaced": "replaced with an h5p-element playing {saved}",
@@ -1139,5 +1139,14 @@
   "elmslnMigReplaceFailed": "replace failed: {message}",
   "elmslnMigSaveFailed": "page save failed: {message}",
   "elmslnMigNotInSiteJson": "the page isn't listed in site.json",
-  "elmslnMigNotOnHosts": "{url} isn't on the old hosts, so it wasn't followed"
+  "elmslnMigNotOnHosts": "{url} isn't on the old hosts, so it wasn't followed",
+  "cliOptElmslnIncludeUnrelated": "Also report root-relative, missing-file and malformed links on sites with no other sign of ELMS:LN (student and test sites)",
+  "cliOptElmslnMaxUploadMb": "With --apply, raise HAXcms's upload limit to this many MB (at most 10240) for each site while it runs, then put the setting back",
+  "elmslnAuditHidden": "{sites} site(s) had only root-relative, missing-file or malformed links and no other sign of ELMS:LN, so they aren't listed (--include-unrelated lists them)",
+  "elmslnMigHiddenSites": "{sites} site(s) with no sign of ELMS:LN were left alone (--include-unrelated to include them)",
+  "elmslnMigBadUploadMb": "--max-upload-mb must be a whole number of MB from 1 to {max}",
+  "elmslnMigUploadLimitNote": "Upload limit raised to {mb} MB for each site's run and put back afterwards: {files}",
+  "elmslnMigVideoWill": "an ELMS media video: becomes a video-player playing {file}, its files brought into the site",
+  "elmslnMigVideoReplaced": "replaced with a video-player playing {saved}",
+  "elmslnMigVideoFailed": "an ELMS media video, but bringing it in failed: {reason}"
 }
