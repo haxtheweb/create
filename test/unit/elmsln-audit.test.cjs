@@ -278,3 +278,26 @@ test("every page file and site.json are read", () => {
     "site.json site-json",
   ]);
 });
+
+test("sites with no sign of ELMS:LN don't count, unless --include-unrelated", () => {
+  const root = tmp("elmsln-audit-unrelated-");
+  makeSite(path.join(root, "my-interest-in-cycling"), [
+    '<a href="/url?sa=t&amp;url=https://example.com">r</a><img src="files/gone.png" alt="g">',
+  ]);
+  makeSite(path.join(root, "arth112"), [
+    '<a href="node/14">next</a><a href="/courses/elimedia/x.pdf">x</a>',
+  ]);
+  const opts = { hosts: HOSTS.join(","), all: true, sitesIn: root };
+  const r = runElmslnAudit({ options: opts }, root);
+  assert.equal(r.data.sitesAffected, 1);
+  assert.equal(r.data.sitesHidden, 1);
+  assert.equal(r.data.byKind["root-relative"], 1);
+  assert.match(r.lines.join("\n"), /1 site\(s\) had only root-relative/);
+  assert.match(r.markdown, /--include-unrelated/);
+  const all = runElmslnAudit(
+    { options: { ...opts, includeUnrelated: true } },
+    root,
+  );
+  assert.equal(all.data.sitesAffected, 2);
+  assert.equal(all.data.sitesHidden, 0);
+});

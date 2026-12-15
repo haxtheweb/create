@@ -42,6 +42,7 @@ import {
   URL_RE,
   extOf,
   findSites,
+  hasElmslnMetadata,
   hostMatches,
   isRootRelative,
   isSiteDir,
@@ -776,6 +777,58 @@ export function h5pEmbedAddress(body) {
  * H5PIntegration data has an exportUrl. Only addresses on the old hosts are
  * followed. Returns { url } or { reason }.
  */
+/**
+ * The video-player an ELMS:LN media embed draws (its video, audio and
+ * external-video types all render HAX's own <video-player>), as
+ * { source, track, thumbnailSrc }, or null. Audio carries its captions in a
+ * single-quoted tracks='[{"src":...}]' attribute.
+ */
+export function parseVideoPlayer(body) {
+  const m = /<video-player\b([^>]{0,8192})>/i.exec(String(body || ""));
+  if (!m) {
+    return null;
+  }
+  const attrs = {};
+  for (const a of m[1].matchAll(
+    /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g,
+  )) {
+    attrs[a[1].toLowerCase()] = htmlUnescape(a[2] !== undefined ? a[2] : a[3]);
+  }
+  let track = attrs.track || "";
+  if (!track && attrs.tracks) {
+    try {
+      const list = JSON.parse(attrs.tracks);
+      const first = Array.isArray(list) ? list.find((x) => x && x.src) : null;
+      track = first ? String(first.src) : "";
+    } catch {
+      track = "";
+    }
+  }
+  const out = {
+    source: (attrs.source || "").trim(),
+    track: track.trim(),
+    thumbnailSrc: (attrs["thumbnail-src"] || "").trim(),
+  };
+  return out.source ? out : null;
+}
+
+/**
+ * What an ELMS:LN media embed holds: { url } for an H5P package,
+ * { video } for a video-player, else { reason }. Only addresses on the old
+ * hosts are followed.
+ */
+export async function inspectEmbed(embedUrl, options) {
+  const found = await h5pExportFor(embedUrl, options);
+  if (found.notH5p && found.body) {
+    const video = parseVideoPlayer(found.body);
+    if (video) {
+      return { video, base: found.base };
+    }
+  }
+  delete found.body;
+  return found;
+}
+
 export async function h5pExportFor(embedUrl, options) {
   const onHosts = (u) => hostMatches(hostOf(u), options.hosts || []);
   if (!onHosts(embedUrl)) {
@@ -804,7 +857,12 @@ export async function h5pExportFor(embedUrl, options) {
       return { reason: t("elmslnMigEmbedUnreachable", { reason: e.message }) };
     }
   } else if (!pages[0].body.toLowerCase().includes("h5p")) {
-    return { reason: t("elmslnMigNotH5p"), notH5p: true };
+    return {
+      reason: t("elmslnMigNotH5p"),
+      notH5p: true,
+      body: pages[0].body,
+      base: pages[0].url,
+    };
   }
   for (const pg of pages) {
     for (const em of pg.body.matchAll(/"exportUrl"\s*:\s*"([^"]{1,2048})"/g)) {
@@ -998,6 +1056,7 @@ export function scanSite(site, options) {
     pageItems: new Map(),
     pageSlugs: new Map(),
     outside: [],
+    hidden: 0,
   };
   const addTo = (map, key, init) => {
     if (!map.has(key)) map.set(key, init());
@@ -1201,6 +1260,28 @@ export function scanSite(site, options) {
     // no site.json to read
   }
   scan.outside = [...new Set(scan.outside)].sort();
+  // root-relative, missing-file and malformed links carry no old host: on a
+  // site with no ELMS:LN sign they are just broken links, and --root-host
+  // must never point them at the old system
+  const signs =
+    hasElmslnMetadata(sj.items || []) ||
+    [...scan.media.values()].some((e) => e.origins.has("absolute")) ||
+    [...scan.unsupported.keys()].some(
+      (u) => !rootHost || !u.startsWith(rootHost + "/"),
+    ) ||
+    scan.nodeLinks.size > 0 ||
+    scan.links.size > 0 ||
+    scan.embeds.length > 0 ||
+    scan.readings.size > 0 ||
+    scan.outside.length > 0;
+  if (!signs && !options.includeUnrelated) {
+    scan.hidden = scan.rootRel.size + scan.missing.size + scan.malformed.size;
+    scan.media.clear();
+    scan.unsupported.clear();
+    scan.rootRel.clear();
+    scan.missing.clear();
+    scan.malformed.clear();
+  }
   return scan;
 }
 
@@ -1447,7 +1528,12 @@ export async function migrateSite(site, scan, ctx) {
         ]);
         continue;
       }
-      if (!emb.src.includes("entity_iframe")) {
+      // an ELMS media embed (entity_iframe/node/N) or an H5P embed linked
+      // straight to /h5p/embed/N
+      if (
+        !emb.src.includes("entity_iframe") &&
+        !/\/h5p\/embed\/\d+/.test(emb.src)
+      ) {
         act("person", "embeds", emb.src, "elmslnMigEmbedReview", {}, [
           emb.page,
         ]);
@@ -1457,8 +1543,8 @@ export async function migrateSite(site, scan, ctx) {
         act("fix", "embeds", emb.src, "elmslnMigEmbedMaybeH5p", {}, [emb.page]);
         continue;
       }
-      const found = await h5pExportFor(emb.url, fetchOpts);
-      if (!found.url) {
+      const found = await inspectEmbed(emb.url, fetchOpts);
+      if (!found.url && !found.video) {
         act(
           "person",
           "embeds",
@@ -1469,15 +1555,61 @@ export async function migrateSite(site, scan, ctx) {
         );
         continue;
       }
-      const file = decodeURIComponent(
-        path.posix.basename(new URL(found.url).pathname),
-      );
       if (!apply) {
-        act("fix", "embeds", emb.src, "elmslnMigH5pWill", { file }, [emb.page]);
+        if (found.video) {
+          act(
+            "fix",
+            "embeds",
+            emb.src,
+            "elmslnMigVideoWill",
+            { file: found.video.source },
+            [emb.page],
+          );
+        } else {
+          const file = decodeURIComponent(
+            path.posix.basename(new URL(found.url).pathname),
+          );
+          act("fix", "embeds", emb.src, "elmslnMigH5pWill", { file }, [
+            emb.page,
+          ]);
+        }
         continue;
       }
       try {
-        const r = await store([found.url], "h5p", workdir);
+        let player = "";
+        let saved = "";
+        if (found.video) {
+          // bring each file the player loads into the site; an address
+          // elsewhere (YouTube) stays as it is
+          const local = async (value) => {
+            if (!value) return "";
+            let abs = "";
+            try {
+              abs = new URL(value, found.base).href;
+            } catch {
+              return value;
+            }
+            const group = EXT_GROUP[urlExtension(abs)];
+            if (!group || !hostMatches(hostOf(abs), options.hosts)) {
+              return value;
+            }
+            return (await store([abs], group, workdir)).saved;
+          };
+          const v = found.video;
+          saved = await local(v.source);
+          const track = await local(v.track);
+          const poster = await local(v.thumbnailSrc);
+          const attr = (name, value) =>
+            value
+              ? ` ${name}="${value.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`
+              : "";
+          player =
+            `<video-player${attr("source", saved)}${attr("track", track)}` +
+            `${attr("thumbnail-src", poster)}></video-player>`;
+        } else {
+          saved = (await store([found.url], "h5p", workdir)).saved;
+          player = `<h5p-element source="${saved}"></h5p-element>`;
+        }
         const pageFile = path.join(site, emb.page);
         const current = fs.readFileSync(pageFile, "utf8");
         const frame = [
@@ -1486,17 +1618,11 @@ export async function migrateSite(site, scan, ctx) {
           .map((mm) => mm[0])
           .find((f) => f.includes(emb.raw));
         if (!frame) {
-          act(
-            "fixed",
-            "embeds",
-            emb.src,
-            "elmslnMigH5pAlready",
-            { saved: r.saved },
-            [emb.page],
-          );
+          act("fixed", "embeds", emb.src, "elmslnMigH5pAlready", { saved }, [
+            emb.page,
+          ]);
           continue;
         }
-        const player = `<h5p-element source="${r.saved}"></h5p-element>`;
         if (frame.length <= SEARCH_MAX) {
           ops.replace(frame, player);
         } else {
@@ -1509,8 +1635,8 @@ export async function migrateSite(site, scan, ctx) {
           "fixed",
           "embeds",
           emb.src,
-          "elmslnMigH5pReplaced",
-          { saved: r.saved },
+          found.video ? "elmslnMigVideoReplaced" : "elmslnMigH5pReplaced",
+          { saved },
           [emb.page],
         );
       } catch (err) {
@@ -1518,7 +1644,7 @@ export async function migrateSite(site, scan, ctx) {
           "person",
           "embeds",
           emb.src,
-          "elmslnMigH5pFailed",
+          found.video ? "elmslnMigVideoFailed" : "elmslnMigH5pFailed",
           { reason: err.message },
           [emb.page],
         );
@@ -1681,6 +1807,81 @@ export async function migrateSite(site, scan, ctx) {
 }
 
 // ---------------------------------------------------------------------------
+// HAXcms upload limit, raised for a run and put back
+// ---------------------------------------------------------------------------
+
+// HAXcms's own ceiling for maxUploadSizeMb (haxcms-nodejs mediaSettings.js)
+export const HAXCMS_MAX_UPLOAD_MB = 10240;
+
+/**
+ * The config folder an upload run in this site folder reads its media
+ * settings from, found the way haxcms-nodejs's discoverConfigPath does: the
+ * nearest _config marked .isHAXcmsConfig from the site folder up, else
+ * ~/.haxcmsconfig.
+ */
+export function haxcmsConfigDir(site, home = os.homedir()) {
+  let dir = path.resolve(site);
+  for (;;) {
+    const cfg = path.join(dir, "_config");
+    if (fs.existsSync(path.join(cfg, ".isHAXcmsConfig"))) {
+      return cfg;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      break;
+    }
+    dir = parent;
+  }
+  return path.join(home, ".haxcmsconfig");
+}
+
+/**
+ * Run fn with maxUploadSizeMb set to mb in the site's media settings, then
+ * put the file back byte for byte (or remove it if it wasn't there), also
+ * when the run is interrupted. Returns { result, file }.
+ */
+export async function withUploadLimit(site, mb, fn, home = os.homedir()) {
+  const file = path.join(haxcmsConfigDir(site, home), "settings", "media.json");
+  const original = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  let data = {};
+  if (original) {
+    try {
+      data = JSON.parse(original.toString("utf8")) || {};
+    } catch {
+      data = {};
+    }
+  }
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    if (original === null) {
+      fs.rmSync(file, { force: true });
+    } else {
+      fs.writeFileSync(file, original);
+    }
+  };
+  const onSignal = (sig) => {
+    restore();
+    process.kill(process.pid, sig);
+  };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    JSON.stringify({ ...data, maxUploadSizeMb: mb }, null, 2),
+  );
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
+  try {
+    return { result: await fn(), file };
+  } finally {
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
+    restore();
+  }
+}
+
+// ---------------------------------------------------------------------------
 // report and command
 // ---------------------------------------------------------------------------
 
@@ -1751,6 +1952,19 @@ export async function runElmslnMigrate(
   if (options.rootHost && !/^https?:\/\/[^/]+/i.test(options.rootHost)) {
     throw new ElmslnMigrateError(t("elmslnMigBadRootHost"));
   }
+  let uploadMb = 0;
+  if (options.maxUploadMb !== undefined && options.maxUploadMb !== null) {
+    uploadMb = Number(options.maxUploadMb);
+    if (
+      !Number.isInteger(uploadMb) ||
+      uploadMb < 1 ||
+      uploadMb > HAXCMS_MAX_UPLOAD_MB
+    ) {
+      throw new ElmslnMigrateError(
+        t("elmslnMigBadUploadMb", { max: HAXCMS_MAX_UPLOAD_MB }),
+      );
+    }
+  }
   let sites;
   if (options.all) {
     const root = path.resolve(cwd, options.sitesIn || ".");
@@ -1773,10 +1987,28 @@ export async function runElmslnMigrate(
     maxBytes: (Number(options.maxMb) || 10240) * 1024 * 1024,
   };
   const results = [];
+  const limitFiles = new Set();
+  let hiddenSites = 0;
   for (const site of sites) {
     const scan = scanSite(site, options);
+    if (scan.hidden > 0) {
+      hiddenSites += 1;
+    }
     const siteCtx = deps.opsFor ? { ...ctx, ops: deps.opsFor(site) } : ctx;
-    results.push(await migrateSite(site, scan, siteCtx));
+    // sites run one after another, so a raised limit is only ever one
+    // run's, and is put back before the next site starts
+    if (uploadMb && options.apply) {
+      const r = await withUploadLimit(
+        site,
+        uploadMb,
+        () => migrateSite(site, scan, siteCtx),
+        deps.home,
+      );
+      limitFiles.add(r.file);
+      results.push(r.result);
+    } else {
+      results.push(await migrateSite(site, scan, siteCtx));
+    }
   }
   const c = countOutcomes(results);
   const summary = options.apply
@@ -1787,9 +2019,22 @@ export async function runElmslnMigrate(
     apply: !!options.apply,
     counts: c,
     summary,
+    uploadLimitMb: limitFiles.size > 0 ? uploadMb : null,
+    sitesHidden: hiddenSites,
     sites: results,
   };
   const lines = [summary];
+  if (limitFiles.size > 0) {
+    lines.push(
+      t("elmslnMigUploadLimitNote", {
+        mb: uploadMb,
+        files: [...limitFiles].join(", "),
+      }),
+    );
+  }
+  if (hiddenSites > 0) {
+    lines.push(t("elmslnMigHiddenSites", { sites: hiddenSites }));
+  }
   for (const s of results) {
     const sc = countOutcomes([s]);
     if (s.actions.length > 0) {

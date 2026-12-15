@@ -403,8 +403,32 @@ export function pageFiles(siteDir) {
   return out;
 }
 
-/** Findings for one site, grouped by page. Never writes anything. */
-export function auditSite(siteDir, hosts) {
+// kinds that carry no old host: on their own they only mean "broken here",
+// which any site can be, so they count only on a site with an ELMS:LN sign
+export const UNTIED_KINDS = new Set([
+  "root-relative",
+  "missing-file",
+  "malformed",
+]);
+
+/** an item imported from ELMS:LN keeps its source in metadata.elmsln */
+export function hasElmslnMetadata(items) {
+  return items.some(
+    (it) =>
+      it &&
+      it.metadata &&
+      it.metadata.elmsln &&
+      typeof it.metadata.elmsln === "object",
+  );
+}
+
+/**
+ * Findings for one site, grouped by page. Never writes anything.
+ * Root-relative, missing-file and malformed findings are kept only when the
+ * site shows an ELMS:LN sign (another finding, or imported pages), unless
+ * includeUnrelated; the count left out is in `hidden`.
+ */
+export function auditSite(siteDir, hosts, includeUnrelated = false) {
   const siteText = fs.readFileSync(path.join(siteDir, "site.json"), "utf8");
   const site = JSON.parse(siteText);
   const items = Array.isArray(site.items) ? site.items : [];
@@ -450,12 +474,22 @@ export function auditSite(siteDir, hosts) {
       findings: outside,
     });
   }
+  let hidden = 0;
+  const signs =
+    hasElmslnMetadata(items) ||
+    pages.some((pg) => pg.findings.some((f) => !UNTIED_KINDS.has(f.kind)));
+  let kept = pages;
+  if (!signs && !includeUnrelated) {
+    hidden = pages.reduce((a, pg) => a + pg.findings.length, 0);
+    kept = [];
+  }
   return {
     site: path.basename(siteDir),
     path: siteDir,
     title: site.title || "",
     pageCount: items.length,
-    pages,
+    pages: kept,
+    hidden,
   };
 }
 
@@ -490,6 +524,9 @@ export function auditMarkdown(data) {
       sites: data.sitesScanned,
       findings: data.findings,
     }),
+    ...(data.sitesHidden > 0
+      ? [t("elmslnAuditHidden", { sites: data.sitesHidden })]
+      : []),
     "",
     `| ${t("elmslnAuditColKind")} | ${t("elmslnAuditColCount")} |`,
     "| --- | --- |",
@@ -552,7 +589,7 @@ export function runElmslnAudit(commandRun, cwd = process.cwd()) {
   const problems = [];
   for (const dir of siteDirs) {
     try {
-      sites.push(auditSite(dir, hosts));
+      sites.push(auditSite(dir, hosts, !!options.includeUnrelated));
     } catch (e) {
       problems.push({ path: dir, error: e.message });
     }
@@ -563,6 +600,7 @@ export function runElmslnAudit(commandRun, cwd = process.cwd()) {
     hosts,
     sitesScanned: sites.length,
     sitesAffected: sites.filter((s) => s.pages.length > 0).length,
+    sitesHidden: sites.filter((s) => s.hidden > 0).length,
     findings,
     byKind,
     sites,
@@ -589,6 +627,9 @@ export function runElmslnAudit(commandRun, cwd = process.cwd()) {
   }
   for (const p of problems) {
     lines.push(t("elmslnAuditSiteFailed", { path: p.path, reason: p.error }));
+  }
+  if (data.sitesHidden > 0) {
+    lines.push(t("elmslnAuditHidden", { sites: data.sitesHidden }));
   }
   if (data.sitesAffected === 0 && problems.length === 0) {
     lines.push(t("elmslnAuditAllClear"));
