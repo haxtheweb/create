@@ -19,8 +19,11 @@ const {
   convertReadings,
   courseName,
   htmlUnescape,
+  localRootPath,
   matchClose,
   nodeIdOf,
+  parseLocalRoots,
+  parseOnly,
   resolveNode,
   runElmslnMigrate,
   safeFileName,
@@ -644,4 +647,271 @@ test("--max-upload-mb raises the site's limit for its run and puts it back", asy
     ),
     ElmslnMigrateError,
   );
+});
+
+// ---- round 3: course-name matching, root-relative iframes, unwritable sites
+
+const {
+  courseKey,
+  unwritable,
+} = require("../../src/lib/programs/elmsln-migrate.js");
+
+test("node/N links name the course loosely: art030 is the art0030 site", () => {
+  assert.equal(courseKey("art030"), courseKey("art0030"));
+  assert.equal(courseKey("ART030"), "art30");
+  assert.notEqual(courseKey("art030"), courseKey("art300"));
+  const root = tmp("elmsln-mig-course-");
+  const site = makeSite(path.join(root, "art0030"), [
+    { html: "", slug: "critique", elmsln: { id: "node/124" } },
+  ]);
+  const index = buildPageIndex([site]);
+  assert.equal(
+    resolveNode({ course: "art030", nid: "124", rest: "" }, site, index).link,
+    "critique",
+  );
+  // another course stays another course
+  assert.equal(
+    resolveNode({ course: "art031", nid: "124", rest: "" }, site, index).why,
+    "other-course",
+  );
+});
+
+test("a root-relative iframe is an ELMS embed only when it says so", () => {
+  const site = makeSite(tmp("elmsln-mig-ifr-"), [
+    [
+      '<iframe src="/afg6036/sites/andrew-grabowy/files/Resume.pdf"></iframe>',
+      '<iframe src="/media/entity_iframe/node/12"></iframe>',
+    ].join(""),
+  ]);
+  const scan = scanSite(site, {
+    hosts: ["*.aanda.psu.edu"],
+    rootHost: "https://media.aanda.psu.edu",
+    includeUnrelated: true,
+  });
+  assert.deepEqual(
+    scan.embeds.map((e) => e.src),
+    ["/media/entity_iframe/node/12"],
+  );
+  assert.ok(scan.rootRel.has("/afg6036/sites/andrew-grabowy/files/Resume.pdf"));
+});
+
+test("--apply on a site this user can't write: one clear failure, no downloads", async (t) => {
+  if (process.getuid && process.getuid() === 0) {
+    t.skip("root can write anywhere");
+    return;
+  }
+  const root = tmp("elmsln-mig-ro-");
+  const site = makeSite(path.join(root, "c"), [
+    '<img src="https://media.aanda.psu.edu/f/a.png">',
+  ]);
+  fs.chmodSync(path.join(site, "pages"), 0o555);
+  try {
+    assert.deepEqual(unwritable(site), ["pages/"]);
+    let ops = null;
+    const r = await runElmslnMigrate(
+      {
+        options: {
+          hosts: "*.aanda.psu.edu",
+          site,
+          apply: true,
+          noDownload: true,
+        },
+      },
+      root,
+      { opsFor: (s) => (ops = fakeOps(s)) },
+    );
+    assert.equal(r.data.counts.failed, 1);
+    assert.equal(r.data.sites[0].actions[0].category, "site");
+    assert.match(r.markdown, /can't write to pages\//);
+    assert.deepEqual(ops.calls, []);
+  } finally {
+    fs.chmodSync(path.join(site, "pages"), 0o755);
+  }
+});
+
+test("--local-root maps host[/path] to a mounted folder, never outside it", () => {
+  const root = tmp("elmsln-mig-local-");
+  const mount = path.join(root, "mount");
+  fs.mkdirSync(path.join(mount, "aa", "sub"), { recursive: true });
+  fs.writeFileSync(path.join(mount, "aa", "sub", "a b.png"), PNG);
+  fs.writeFileSync(path.join(root, "secret.txt"), "no");
+  fs.symlinkSync(
+    path.join(root, "secret.txt"),
+    path.join(mount, "aa", "out.txt"),
+  );
+  const roots = parseLocalRoots(
+    `media.aanda.psu.edu/sites/media/files=${mount},courses.aanda.psu.edu=${mount}`,
+    root,
+  );
+  assert.equal(roots[0].prefix, "/sites/media/files");
+  const real = fs.realpathSync(path.join(mount, "aa", "sub", "a b.png"));
+  assert.equal(
+    localRootPath(
+      roots,
+      "https://media.aanda.psu.edu/sites/media/files/aa/sub/a%20b.png?itok=x",
+    ),
+    real,
+  );
+  // host only: the whole path is under the folder
+  assert.equal(
+    localRootPath(roots, "https://courses.aanda.psu.edu/aa/sub/a%20b.png"),
+    real,
+  );
+  // the prefix must match on a path boundary
+  assert.equal(
+    localRootPath(
+      roots,
+      "https://media.aanda.psu.edu/sites/media/filesX/aa/sub/a%20b.png",
+    ),
+    null,
+  );
+  assert.equal(
+    localRootPath(roots, "https://other.psu.edu/aa/sub/a%20b.png"),
+    null,
+  );
+  // no way out: dot segments, encoded slashes, links that leave the folder
+  assert.equal(
+    localRootPath(roots, "https://courses.aanda.psu.edu/aa/../../secret.txt"),
+    null,
+  );
+  assert.equal(
+    localRootPath(
+      roots,
+      "https://courses.aanda.psu.edu/aa%2F..%2F..%2Fsecret.txt",
+    ),
+    null,
+  );
+  assert.equal(
+    localRootPath(roots, "https://courses.aanda.psu.edu/aa/out.txt"),
+    null,
+  );
+  // a folder is not a file
+  assert.equal(
+    localRootPath(roots, "https://courses.aanda.psu.edu/aa/sub"),
+    null,
+  );
+  assert.throws(() => parseLocalRoots("no-equals", root), ElmslnMigrateError);
+  assert.throws(
+    () => parseLocalRoots(`a.edu=${path.join(root, "nope")}`, root),
+    ElmslnMigrateError,
+  );
+  assert.throws(() => parseOnly("images,pictures"), ElmslnMigrateError);
+  assert.deepEqual(
+    [...parseOnly("Images, documents")],
+    ["images", "documents"],
+  );
+  assert.equal(parseOnly(undefined), null);
+});
+
+test("staged run: --only images from --local-root, a review page, then the rest", async () => {
+  const root = tmp("elmsln-mig-only-");
+  const O = "https://media.aanda.psu.edu/sites/media/aa/files";
+  const site = makeSite(path.join(root, "arch100"), [
+    {
+      html: [
+        `<p><img src="${O}/fig1.png" alt="Figure"></p>`,
+        `<p><img src="${O}/gone.png" alt="Gone"></p>`,
+        `<p><a href="${O}/syllabus.pdf">syllabus</a> <a href="node/14">next</a></p>`,
+        '<div class="textbook_box textbook_box_required"><h3>Required</h3><ol><li>A</li></ol></div>',
+      ].join("\n"),
+      slug: "welcome",
+      elmsln: { location: "https://courses.aanda.psu.edu/arch100/welcome" },
+    },
+    { html: "<p>two</p>", slug: "lesson-2", elmsln: { id: "node/14" } },
+  ]);
+  const mount = path.join(root, "mount");
+  fs.mkdirSync(path.join(mount, "aa", "files"), { recursive: true });
+  fs.writeFileSync(path.join(mount, "aa", "files", "fig1.png"), PNG);
+  fs.writeFileSync(
+    path.join(mount, "aa", "files", "syllabus.pdf"),
+    "%PDF-1.4\n%%EOF\n",
+  );
+  const options = {
+    hosts: "*.aanda.psu.edu",
+    site,
+    localRoot: `media.aanda.psu.edu/sites/media=${mount}`,
+    noDownload: true,
+    sitesBase: "https://sites.example.edu/user/sites",
+  };
+  const page = path.join(site, "pages/item-0/index.html");
+  let ops = null;
+  const deps = { opsFor: (s) => (ops = fakeOps(s)) };
+
+  const dry = await runElmslnMigrate(
+    { options: { ...options, only: "images" } },
+    root,
+    deps,
+  );
+  assert.match(dry.markdown, /found in the --local-root folder/);
+  assert.doesNotMatch(dry.markdown, /syllabus\.pdf/);
+
+  const images = await runElmslnMigrate(
+    { options: { ...options, only: "images", apply: true } },
+    root,
+    deps,
+  );
+  let html = fs.readFileSync(page, "utf8");
+  assert.match(html, /src="files\/images\/fig1\.png"/);
+  // nothing outside --only changed
+  assert.match(html, /syllabus\.pdf"/);
+  assert.match(html, /href="node\/14"/);
+  assert.match(html, /textbook_box/);
+  assert.equal(images.data.sources.local, 1);
+  assert.ok(images.data.leftForLater >= 3);
+  assert.match(images.lines.join("\n"), /1 from --local-root/);
+  // the miss is named for a person
+  assert.equal(images.data.counts.person, 1);
+  assert.match(images.markdown, /not found under --local-root/);
+  // the review page: old and new page, old and new file, the miss
+  const review = images.html;
+  assert.match(
+    review,
+    /href="https:\/\/courses\.aanda\.psu\.edu\/arch100\/welcome"/,
+  );
+  assert.match(
+    review,
+    /href="https:\/\/sites\.example\.edu\/user\/sites\/arch100\/welcome"/,
+  );
+  assert.match(
+    review,
+    /href="https:\/\/sites\.example\.edu\/user\/sites\/arch100\/files\/images\/fig1\.png"/,
+  );
+  assert.match(review, /gone\.png/);
+  assert.doesNotMatch(review, /<script/i);
+
+  const rest = await runElmslnMigrate(
+    { options: { ...options, apply: true } },
+    root,
+    deps,
+  );
+  html = fs.readFileSync(page, "utf8");
+  assert.match(html, /href="files\/documents\/syllabus\.pdf"/);
+  assert.match(html, /href="lesson-2"/);
+  assert.equal(rest.data.only, null);
+  assert.equal(ops.calls.filter((c) => c[0] === "upload").length, 1);
+});
+
+test("the review page escapes what pages hold", async () => {
+  const root = tmp("elmsln-mig-esc-");
+  const site = makeSite(path.join(root, "c"), [
+    {
+      html: '<img src="https://media.aanda.psu.edu/f/x.png?a=%22%3E%3Cscript%3E">',
+      slug: 'p"><script>alert(1)</script>',
+      elmsln: { location: "javascript:alert(1)" },
+    },
+  ]);
+  const r = await runElmslnMigrate(
+    {
+      options: {
+        hosts: "*.aanda.psu.edu",
+        site,
+        noDownload: true,
+        apply: true,
+      },
+    },
+    root,
+    { opsFor: (s) => fakeOps(s) },
+  );
+  assert.doesNotMatch(r.html, /<script>/);
+  assert.doesNotMatch(r.html, /href="javascript:/);
 });
