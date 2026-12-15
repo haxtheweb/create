@@ -29,6 +29,7 @@ export const AUDIT_KINDS = [
   "malformed", // a second address inside a link, scheme typos, flav=...
   "missing-file", // files/... link to a file this site doesn't have
   "reading-box", // ELMS:LN textbook_box markup
+  "site-json", // an old-host file named in site.json (not in a page)
 ];
 
 // file extension -> group, exactly the formats HAXcms accepts for upload
@@ -54,10 +55,11 @@ const UNSUPPORTED_EXTS = new Set(
 );
 
 // name="value" attributes (HAX stores attributes double-quoted)
-const ATTR_RE = /<([a-zA-Z][\w-]*)\b([^>]*)>/g;
 const ONE_ATTR_RE = /\s([a-zA-Z_:][-a-zA-Z0-9_:.]*)="([^"]*)"/g;
 const URL_RE = /(?:https?:)?\/\/[^\s"'<>()`\\]+/gi;
 const TRAILING_JUNK = ".,;:!?]}";
+// extensions that mean "a web page" rather than a file
+const PAGE_EXTS = new Set(["html", "htm", "php", "asp", "aspx", "jsp", "cfm"]);
 const NODE_RE =
   /^(?:(?:https?:)?\/\/([^/]+))?\/?(?:\.\/)?(?:([a-z0-9_.-]+)\/)?node\/(\d+)(?:\/[^?#]*)?([?#].*)?$/i;
 // attribute names that never hold a link
@@ -78,13 +80,14 @@ const NON_LINK_ATTRS = new Set([
   "points",
   "viewbox",
 ]);
-const LINK_ATTRS = new Set([
+// attributes whose files/... value must exist in the site
+const FILE_ATTRS = new Set([
   "href",
   "src",
   "source",
   "poster",
-  "data",
-  "srcset",
+  "track",
+  "image",
 ]);
 
 /** "*.example.edu" matches every subdomain; anything else matches exactly. */
@@ -149,40 +152,53 @@ export function classifyUrl(value, hosts, inIframe = false) {
   if (UNSUPPORTED_EXTS.has(ext)) {
     return "file-unsupported";
   }
-  return "page-link";
+  // other file types (.txt, .xml, ...) are left alone, as the script does
+  return !ext || PAGE_EXTS.has(ext) ? "page-link" : null;
 }
 
-/** a link value that is broken in a way only a person (or --fix-malformed) can fix */
+/**
+ * Why a link value is broken, or null. Mirrors malformed_reason() in
+ * hax_media_localize.py: a second address inside the link (not one after
+ * = ? & %, which is a normal query), a broken scheme, a query or setting
+ * pasted in as the link, or spaces in a relative link.
+ */
+export function malformedReason(value) {
+  const s = decodeEntities(String(value)).trim();
+  const low = s.toLowerCase();
+  if (!s || /^(?:#|mailto:|tel:|javascript:|data:)/.test(low)) {
+    return null;
+  }
+  const inner = /(?<![=?&%])https?:\/\//.exec(s.substring(1));
+  if (inner && (/\s/.test(s) || !/^(?:http|\/\/)/.test(low))) {
+    return "second-address";
+  }
+  if (
+    (low.startsWith("http") || low.startsWith("ttp")) &&
+    !/^https?:\/\//.test(low)
+  ) {
+    return "broken-scheme";
+  }
+  const eq = /^([a-z][a-z0-9_-]*)=/.exec(low);
+  if (eq && !eq[1].includes("/")) {
+    return "query-not-address";
+  }
+  if (/\s/.test(s) && !/^(?:http|\/|\.)/.test(low)) {
+    return "spaces";
+  }
+  return null;
+}
+
+/** true when malformedReason finds something */
 export function isMalformed(value) {
-  const v = value.trim();
-  if (/^https?:=/i.test(v) || /^https?:\/{3,}/i.test(v)) {
-    return true;
-  }
-  // a second address inside the link: /gd110/haxcms/Retrieved https://...
-  const absolute = /^(?:https?:)?\/\//i.test(v);
-  const rest = absolute ? v.replace(/^(?:https?:)?\/\//i, "") : v;
-  if (/https?:\/\/[a-z0-9-]+\.[a-z]/i.test(rest)) {
-    return true;
-  }
-  if (!absolute && /(?:^|\s)\/\/[a-z0-9-]+\.[a-z]{2,}/i.test(rest)) {
-    return true;
-  }
-  // a query fragment pasted in as the link (flav=..., width=...)
-  return /^[a-z_]+=/i.test(v);
+  return malformedReason(value) !== null;
 }
 
-// a malformed link counts when it was copied out of the old system: it is
-// relative (it 404s in HAX) or names one of the old hosts somewhere inside
-function mentionsHost(value, hosts) {
-  if (!/^(?:https?:)?\/\//i.test(value.trim())) {
-    return true;
-  }
-  for (const m of value.matchAll(/(?:https?:)?\/\/([a-z0-9.-]+)/gi)) {
-    if (hostMatches(m[1], hosts)) {
-      return true;
-    }
-  }
-  return false;
+// one pass, so "&amp;quot;" stays "&quot;" rather than becoming '"'
+function decodeEntities(value) {
+  return String(value).replace(/&(amp|quot|#39|lt|gt);/g, (m, name) => {
+    const map = { amp: "&", quot: '"', "#39": "'", lt: "<", gt: ">" };
+    return map[name];
+  });
 }
 
 function trimJunk(url) {
@@ -193,9 +209,19 @@ function trimJunk(url) {
   return u;
 }
 
+function isRootRelative(v) {
+  return (
+    v.startsWith("/") && !v.startsWith("//") && v.length > 1 && !/\s/.test(v)
+  );
+}
+
 /**
- * Every finding in one page's HTML. siteDir lets files/... links be checked
- * against what the site actually has.
+ * Every finding in one page's HTML, following scan_site() in
+ * hax_media_localize.py: iframes to the old hosts (or any ELMS
+ * entity_iframe), every old-host address anywhere in the text, then
+ * attribute values (node/N links, root-relative, missing files/, malformed
+ * links, links to old pages) and reading boxes. siteDir lets files/... links
+ * be checked against what the site actually has.
  * @returns {{kind:string, tag:string|null, attr:string|null, value:string}[]}
  */
 export function auditHtml(html, hosts, siteDir = null) {
@@ -203,89 +229,98 @@ export function auditHtml(html, hosts, siteDir = null) {
   const seen = new Set();
   const add = (kind, tag, attr, value) => {
     // one row per address per page: the migrate step rewrites every copy
-    const key = `${kind}|${value}`;
-    if (!seen.has(key)) {
-      seen.add(key);
+    if (!seen.has(value)) {
+      seen.add(value);
       findings.push({ kind, tag, attr, value });
     }
   };
   const text = String(html || "");
-  for (const tagMatch of text.matchAll(ATTR_RE)) {
-    const tag = tagMatch[1].toLowerCase();
-    for (const attrMatch of tagMatch[2].matchAll(ONE_ATTR_RE)) {
-      const attr = attrMatch[1].toLowerCase();
-      // one pass, so "&amp;quot;" stays "&quot;" rather than becoming '"'
-      const raw = attrMatch[2]
-        .replace(/&(amp|quot);/g, (m, name) => (name === "amp" ? "&" : '"'))
-        .trim();
-      if (NON_LINK_ATTRS.has(attr) || raw.length === 0) {
-        if (attr === "class" && /\btextbook_box\b/.test(raw)) {
-          add("reading-box", tag, attr, raw);
+
+  // 1. embeds
+  for (const m of text.matchAll(/<iframe\b[^>]*?\ssrc="([^"]+)"/gi)) {
+    const src = decodeEntities(m[1]);
+    const url = parseUrl(src);
+    const onHost = url && hostMatches(url.hostname, hosts);
+    if (src.includes("entity_iframe") || onHost || isRootRelative(src)) {
+      add(
+        classifyUrl(src, hosts, true) === "h5p" ? "h5p" : "embed",
+        "iframe",
+        "src",
+        src,
+      );
+    }
+  }
+
+  // 2. old-host addresses anywhere in the text (attributes included); name
+  // the attribute when the address is one's whole value
+  const attrOf = new Map();
+  for (const m of text.matchAll(ONE_ATTR_RE)) {
+    const value = decodeEntities(m[2]).trim();
+    if (!attrOf.has(value)) {
+      attrOf.set(value, m[1].toLowerCase());
+    }
+  }
+  for (const m of text.matchAll(URL_RE)) {
+    const value = trimJunk(decodeEntities(m[0]));
+    const kind = classifyUrl(value, hosts, false);
+    if (kind && kind !== "page-link") {
+      add(kind, null, attrOf.get(value) || null, value);
+    }
+  }
+
+  // 3. attribute values
+  for (const m of text.matchAll(ONE_ATTR_RE)) {
+    const attr = m[1].toLowerCase();
+    const raw = m[2];
+    if (attr === "class" && /\btextbook_box\b/.test(raw)) {
+      add("reading-box", "div", "class", raw);
+      continue;
+    }
+    if (NON_LINK_ATTRS.has(attr) || attr.startsWith("aria-") || !raw.trim()) {
+      continue;
+    }
+    const value = decodeEntities(raw);
+    if (attr === "href") {
+      const node = NODE_RE.exec(value);
+      if (node && (!node[1] || hostMatches(node[1].split(":")[0], hosts))) {
+        add("page-link", null, attr, value);
+        continue;
+      }
+    }
+    if (isRootRelative(value)) {
+      add("root-relative", null, attr, value);
+      continue;
+    }
+    if (/^(?:\.\/)?files\//.test(value) && FILE_ATTRS.has(attr)) {
+      if (siteDir) {
+        let rel = value.split(/[?#]/)[0].replace(/^\.\//, "");
+        try {
+          rel = decodeURIComponent(rel);
+        } catch {
+          // keep it as written
         }
-        continue;
-      }
-      const isLinkAttr = LINK_ATTRS.has(attr);
-      if (isLinkAttr && isMalformed(raw) && mentionsHost(raw, hosts)) {
-        add("malformed", tag, attr, raw);
-        continue;
-      }
-      if (/^(?:https?:)?\/\//i.test(raw)) {
-        const kind = classifyUrl(
-          raw,
-          hosts,
-          tag === "iframe" && attr === "src",
-        );
-        if (kind) {
-          add(kind, tag, attr, raw);
-        }
-        continue;
-      }
-      if (!isLinkAttr) {
-        // an attribute that holds an address somewhere in its text (data-*, json)
-        for (const m of raw.matchAll(URL_RE)) {
-          const kind = classifyUrl(trimJunk(m[0]), hosts, false);
-          if (kind) {
-            add(kind, tag, attr, trimJunk(m[0]));
-          }
-        }
-        continue;
-      }
-      if (raw.startsWith("/")) {
-        add(NODE_RE.test(raw) ? "page-link" : "root-relative", tag, attr, raw);
-        continue;
-      }
-      if (/^(?:\.\/)?node\/\d+/i.test(raw)) {
-        add("page-link", tag, attr, raw);
-        continue;
-      }
-      if (siteDir && /^(?:\.\/)?files\//i.test(raw)) {
-        const rel = decodeURIComponent(
-          raw.replace(/^\.\//, "").split(/[?#]/)[0],
-        );
         const full = path.resolve(siteDir, rel);
         if (
           full.startsWith(path.resolve(siteDir) + path.sep) &&
           !fs.existsSync(full)
         ) {
-          add("missing-file", tag, attr, raw);
+          add("missing-file", null, attr, value);
         }
+      }
+      continue;
+    }
+    if ((attr === "href" || attr === "src") && malformedReason(raw)) {
+      add("malformed", null, attr, value);
+      continue;
+    }
+    if (attr === "href" && /^(?:https?:)?\/\//i.test(value)) {
+      const kind = classifyUrl(value, hosts, false);
+      if (kind === "page-link") {
+        add(kind, null, attr, value.split("#")[0]);
       }
     }
   }
-  // addresses written as text, not in an attribute
-  const bare = text.replace(/<[^>]*>/g, " ");
-  for (const m of bare.matchAll(URL_RE)) {
-    const value = trimJunk(m[0]);
-    const kind = classifyUrl(value, hosts, false);
-    if (kind) {
-      add(kind, null, null, value);
-    }
-  }
   return findings;
-}
-
-function readJson(file) {
-  return JSON.parse(fs.readFileSync(file, "utf8"));
 }
 
 /** A HAXcms site folder: a site.json with items and a pages/ folder. */
@@ -327,32 +362,75 @@ export function findSites(root, maxDepth = 6) {
   return out.sort();
 }
 
+// every .html/.htm file under pages/, as hax_media_localize.py reads them
+function pageFiles(siteDir) {
+  const out = [];
+  const walk = (dir) => {
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+      } else if (/\.html?$/i.test(entry.name)) {
+        out.push(full);
+      }
+    }
+  };
+  walk(path.join(siteDir, "pages"));
+  return out;
+}
+
 /** Findings for one site, grouped by page. Never writes anything. */
 export function auditSite(siteDir, hosts) {
-  const site = readJson(path.join(siteDir, "site.json"));
+  const siteText = fs.readFileSync(path.join(siteDir, "site.json"), "utf8");
+  const site = JSON.parse(siteText);
   const items = Array.isArray(site.items) ? site.items : [];
-  const pages = [];
+  const byLocation = new Map();
   for (const item of items) {
-    if (!item || typeof item.location !== "string") {
-      continue;
+    if (item && typeof item.location === "string") {
+      byLocation.set(path.normalize(item.location), item);
     }
-    const file = path.resolve(siteDir, item.location);
-    if (
-      !file.startsWith(path.resolve(siteDir) + path.sep) ||
-      !fs.existsSync(file)
-    ) {
-      continue;
-    }
+  }
+  const pages = [];
+  for (const file of pageFiles(siteDir)) {
+    const location = path.relative(siteDir, file).split(path.sep).join("/");
+    const item = byLocation.get(path.normalize(location)) || {};
     const findings = auditHtml(fs.readFileSync(file, "utf8"), hosts, siteDir);
     if (findings.length > 0) {
       pages.push({
         id: item.id || null,
         slug: item.slug || null,
         title: item.title || "",
-        location: item.location,
+        location,
         findings,
       });
     }
+  }
+  // site.json: old-host files named outside any page (e.g. a site image)
+  const outside = [];
+  for (const m of siteText.matchAll(URL_RE)) {
+    const value = trimJunk(m[0]);
+    const kind = classifyUrl(value, hosts, false);
+    if (
+      (kind === "file" || kind === "h5p") &&
+      !outside.some((f) => f.value === value)
+    ) {
+      outside.push({ kind: "site-json", tag: null, attr: null, value });
+    }
+  }
+  if (outside.length > 0) {
+    pages.push({
+      id: null,
+      slug: "site.json",
+      title: "",
+      location: "site.json",
+      findings: outside,
+    });
   }
   return {
     site: path.basename(siteDir),
@@ -414,7 +492,9 @@ export function auditMarkdown(data) {
     );
     for (const p of s.pages) {
       for (const f of p.findings) {
-        const where = f.tag ? `${f.tag}${f.attr ? "@" + f.attr : ""}` : "text";
+        const where = f.attr
+          ? `${f.tag ? f.tag + "@" : ""}${f.attr}`
+          : f.tag || "text";
         const link = markdownCell(f.value);
         lines.push(`| ${p.slug || p.id} | ${f.kind} | ${where} | ${link} |`);
       }

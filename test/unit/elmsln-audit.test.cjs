@@ -19,6 +19,7 @@ const {
   hostMatches,
   isMalformed,
   markdownCell,
+  malformedReason,
   parseHosts,
   runElmslnAudit,
   ElmslnAuditError,
@@ -185,7 +186,7 @@ test("runElmslnAudit: --all report, totals, and it changes nothing", () => {
   assert.equal(result.data.byKind.file, 1);
   assert.equal(result.data.sites[0].pages.length, 1);
   assert.equal(result.data.sites[0].pages[0].slug, "page-0");
-  assert.match(result.markdown, /\| page-0 \| file \| img@src \|/);
+  assert.match(result.markdown, /\| page-0 \| file \| src \|/);
   assert.equal(
     fs.readFileSync(path.join(dirty, "pages/item-0/index.html"), "utf8"),
     before,
@@ -218,4 +219,62 @@ test("entities are decoded once; table cells are escaped", () => {
     "https://media.aanda.psu.edu/f/a.pdf?x=1&amp;quot;y",
   );
   assert.equal(markdownCell("a\\b|c\nd"), "a\\\\b\\|c d");
+});
+
+test("follows the migration script: what is and isn't reported", () => {
+  const f = (html) => auditHtml(html, HOSTS).map((x) => `${x.kind} ${x.value}`);
+  // other file types on the old host are left alone, as the script does
+  assert.deepEqual(
+    f('<a href="https://courses.aanda.psu.edu/feed.xml">x</a>'),
+    [],
+  );
+  // a normal query holding an address is not malformed
+  assert.deepEqual(
+    f('<a href="https://hax.psu.edu/r?u=https://a.example.com">x</a>'),
+    [],
+  );
+  // an ELMS embed is reported on any host
+  assert.deepEqual(
+    f('<iframe src="https://elms.other.edu/entity_iframe/node/3"></iframe>'),
+    ["embed https://elms.other.edu/entity_iframe/node/3"],
+  );
+  // node/N on another host is not a link into the old courses
+  assert.deepEqual(f('<a href="https://www.example.com/node/4">x</a>'), []);
+  // alt and aria text are not links
+  assert.deepEqual(
+    f('<img alt="/courses/x.jpg" aria-label="/courses/y.jpg">'),
+    [],
+  );
+  assert.equal(
+    malformedReason("/gd110/haxcms/Retrieved https://www.example.com/a"),
+    "second-address",
+  );
+  assert.equal(
+    malformedReason("ttps://courses.aanda.psu.edu/x"),
+    "broken-scheme",
+  );
+  assert.equal(malformedReason("#top"), null);
+});
+
+test("every page file and site.json are read", () => {
+  const dir = makeSite(tmp("elmsln-audit-files-"), ["<p>clean</p>"]);
+  fs.mkdirSync(path.join(dir, "pages", "orphan"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "pages", "orphan", "index.html"),
+    '<img src="https://media.aanda.psu.edu/f/b.png">',
+  );
+  const sj = JSON.parse(fs.readFileSync(path.join(dir, "site.json"), "utf8"));
+  sj.metadata = { site: { logo: "https://media.aanda.psu.edu/f/logo.png" } };
+  fs.writeFileSync(path.join(dir, "site.json"), JSON.stringify(sj));
+  const result = runElmslnAudit(
+    { options: { hosts: HOSTS.join(","), site: dir } },
+    dir,
+  );
+  const rows = result.data.sites[0].pages.map(
+    (p) => `${p.location} ${p.findings[0].kind}`,
+  );
+  assert.deepEqual(rows, [
+    "pages/orphan/index.html file",
+    "site.json site-json",
+  ]);
 });
