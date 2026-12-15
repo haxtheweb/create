@@ -64,6 +64,8 @@ import {
 import { skillsCommandDetected, skillsActions } from "./lib/programs/skills.js";
 import { pluginCommandDetected, pluginActions } from "./lib/programs/plugin.js";
 import { runBackendCommand } from "./lib/programs/backend.js";
+import { runElmslnAudit } from "./lib/programs/elmsln-audit.js";
+import { runElmslnMigrate } from "./lib/programs/elmsln-migrate.js";
 import {
   platformCommandDetected,
   platformActions,
@@ -751,6 +753,57 @@ async function main() {
         options: {},
       };
     });
+  // haxtheweb/issues#3533: temporary, read-only report of links HAX sites
+  // still make to a retiring ELMS:LN deployment. Remove once retired.
+  program
+    .command("elmsln-audit")
+    .description(t("cliCmdElmslnAudit"))
+    .option("--hosts <char>", t("cliOptElmslnHosts"))
+    .option("--site <char>", t("cliOptElmslnSite"))
+    .option("--all", t("cliOptElmslnAll"))
+    .option("--sites-in <char>", t("cliOptElmslnSitesIn"))
+    .option("--format <char>", t("cliOptElmslnFormat"))
+    .option("--out <char>", t("cliOptElmslnOut"))
+    .action((opts) => {
+      commandRun = {
+        command: "elmsln-audit",
+        arguments: {},
+        options: { ...opts },
+      };
+    });
+  // haxtheweb/issues#3533: the temporary fixing half, ported from
+  // hax_media_localize.py. Remove with elmsln-audit once retired.
+  program
+    .command("elmsln-migrate")
+    .description(t("cliCmdElmslnMigrate"))
+    .option("--hosts <char>", t("cliOptElmslnHosts"))
+    .option("--site <char>", t("cliOptElmslnSite"))
+    .option("--all", t("cliOptElmslnAll"))
+    .option("--sites-in <char>", t("cliOptElmslnSitesIn"))
+    .option("--apply", t("cliOptElmslnApply"))
+    .option("--staging <char>", t("cliOptElmslnStaging"))
+    .option("--no-download", t("cliOptElmslnNoDownload"))
+    .option("--check", t("cliOptElmslnCheck"))
+    .option("--root-host <char>", t("cliOptElmslnRootHost"))
+    .option("--old-files-url <char>", t("cliOptElmslnOldFilesUrl"))
+    .option("--sites-base <char>", t("cliOptElmslnSitesBase"))
+    .option("--fix-malformed", t("cliOptElmslnFixMalformed"))
+    .option("--no-readings", t("cliOptElmslnNoReadings"))
+    .option("--timeout <char>", t("cliOptElmslnTimeout"))
+    .option("--max-mb <char>", t("cliOptElmslnMaxMb"))
+    .option("--format <char>", t("cliOptElmslnFormat"))
+    .option("--out <char>", t("cliOptElmslnOut"))
+    .action((opts) => {
+      commandRun = {
+        command: "elmsln-migrate",
+        arguments: {},
+        options: {
+          ...opts,
+          noDownload: opts.download === false,
+          noReadings: opts.readings === false,
+        },
+      };
+    });
   // haxtheweb/issues#3495: which haxcms-nodejs local launches run
   program
     .command("backend")
@@ -1163,6 +1216,42 @@ async function main() {
       loaded.problems.forEach((problem) => console.warn(color.yellow(problem)));
     }
     process.exit(0);
+  }
+  // haxtheweb/issues#3533: temporary ELMS:LN retirement audit and migrate
+  if (
+    commandRun.command === "elmsln-audit" ||
+    commandRun.command === "elmsln-migrate"
+  ) {
+    let result;
+    try {
+      result =
+        commandRun.command === "elmsln-audit"
+          ? runElmslnAudit(commandRun, INVOCATION_CWD)
+          : await runElmslnMigrate(commandRun, INVOCATION_CWD);
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
+    const format = commandRun.options.format || "text";
+    let body = result.lines.join("\n") + "\n";
+    if (format === "md") {
+      body = result.markdown;
+    } else if (isStructuredFormat(format)) {
+      body =
+        format === "yaml"
+          ? dump(result.data)
+          : JSON.stringify(result.data, null, 2) + "\n";
+    }
+    if (commandRun.options.out) {
+      const outFile = path.resolve(INVOCATION_CWD, commandRun.options.out);
+      fs.writeFileSync(outFile, body);
+      if (!isStructuredFormat(format)) {
+        result.lines.forEach((line) => writeData(line));
+        writeData(t("elmslnAuditWrote", { file: outFile }));
+      }
+    } else {
+      writeData(body);
+    }
+    process.exit(result.ok ? 0 : 1);
   }
   // haxtheweb/issues#3495: which haxcms-nodejs local launches run
   if (commandRun.command === "backend") {

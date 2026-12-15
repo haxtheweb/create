@@ -1,0 +1,408 @@
+"use strict";
+
+// haxtheweb/issues#3533: `hax elmsln-migrate`, the temporary fixing half of
+// the ELMS:LN retirement (src/lib/programs/elmsln-migrate.js), ported from
+// hax_media_localize.py. Remove with the command. Site changes go through
+// injected site operations here; the real ones run this CLI's own
+// site:files-upload, site:search-replace and node:edit.
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+require("@babel/register");
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const {
+  buildPageIndex,
+  convertReadings,
+  courseName,
+  htmlUnescape,
+  matchClose,
+  nodeIdOf,
+  resolveNode,
+  runElmslnMigrate,
+  safeFileName,
+  scanSite,
+  sniffExt,
+  stagingPath,
+  suggestLink,
+  tail,
+  ElmslnMigrateError,
+} = require("../../src/lib/programs/elmsln-migrate.js");
+
+const PNG = Buffer.from(
+  "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082",
+  "hex",
+);
+
+function tmp(prefix) {
+  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+// a HAXcms site folder: site.json + one page per entry
+function makeSite(dir, pages, extra = {}) {
+  fs.mkdirSync(path.join(dir, "pages"), { recursive: true });
+  const items = pages.map((page, i) => {
+    const p = typeof page === "string" ? { html: page } : page;
+    const id = `item-${i}`;
+    const location = `pages/${id}/index.html`;
+    fs.mkdirSync(path.join(dir, "pages", id), { recursive: true });
+    fs.writeFileSync(path.join(dir, location), p.html);
+    return {
+      id,
+      location,
+      slug: p.slug || `page-${i}`,
+      title: `Page ${i}`,
+      metadata: p.elmsln ? { elmsln: p.elmsln } : {},
+    };
+  });
+  fs.writeFileSync(
+    path.join(dir, "site.json"),
+    JSON.stringify({ id: "s", title: path.basename(dir), items, ...extra }),
+  );
+  return dir;
+}
+
+// site operations that record calls and change the page files the way the
+// real CLI actions would
+function fakeOps(site) {
+  const calls = [];
+  const pagesDo = (fn) => {
+    for (const d of fs.readdirSync(path.join(site, "pages"))) {
+      const f = path.join(site, "pages", d, "index.html");
+      if (fs.existsSync(f)) fs.writeFileSync(f, fn(fs.readFileSync(f, "utf8")));
+    }
+  };
+  return {
+    calls,
+    upload(file, folder) {
+      calls.push(["upload", path.basename(file), folder]);
+      const dest = path.join(site, "files", folder, path.basename(file));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(file, dest);
+      return `files/${folder}/${path.basename(file)}`;
+    },
+    replace(search, replacement) {
+      calls.push(["replace", search, replacement]);
+      pagesDo((s) => s.split(search).join(replacement));
+      return true;
+    },
+    replaceAttr(raw, value) {
+      return this.replace(`="${raw}"`, `="${value}"`);
+    },
+    editPage(itemId, html) {
+      calls.push(["edit", itemId]);
+      const i = itemId.replace("item-", "");
+      fs.writeFileSync(
+        path.join(site, "pages", `item-${i}`, "index.html"),
+        html,
+      );
+    },
+  };
+}
+
+test("small helpers match the script", () => {
+  assert.equal(
+    htmlUnescape("a&amp;b &#39;c&#x27; &nbsp;&bogus;"),
+    "a&b 'c'  &bogus;",
+  );
+  assert.equal(nodeIdOf("/arth280/node/123/hax"), "123");
+  assert.equal(nodeIdOf("item-45"), "45");
+  assert.equal(nodeIdOf("welcome"), null);
+  assert.equal(tail("/pages/week-1/index.html"), "week-1");
+  assert.equal(tail("index"), "");
+  assert.equal(
+    safeFileName("https://a.edu/x/My File&'(1).JPG"),
+    "My-File-1.jpg",
+  );
+  assert.equal(sniffExt(PNG), "png");
+  assert.equal(sniffExt(Buffer.from("hello")), "");
+  const st = tmp("elmsln-mig-stage-");
+  assert.equal(
+    stagingPath(st, "https://media.aanda.psu.edu/f/My%20File.png"),
+    path.join(st, "media.aanda.psu.edu", "f", "My File.png"),
+  );
+  // a path can never leave the staging folder
+  assert.equal(
+    stagingPath(st, "https://h.edu/%2e%2e/%2e%2e/etc/passwd").startsWith(
+      st + path.sep,
+    ),
+    true,
+  );
+  assert.deepEqual(matchClose("<div><div>a</div></div>b", 0, "div"), [17, 23]);
+});
+
+test("reading boxes: converted, trimmed, or left for a person", () => {
+  const ok = convertReadings(
+    'x<div class="textbook_box textbook_box_required"><h3>Required</h3><p></p><p>Intro</p><ol><li>A</li></ol></div>y',
+  );
+  assert.equal(
+    ok.text,
+    'x<h3 data-instructional-action="read">Required</h3><p>Intro</p><ol data-design-treatment="reading-required"><li>A</li></ol>y',
+  );
+  assert.equal(ok.results[0].status, "auto");
+  assert.equal(ok.results[0].intro, 1);
+  const trimmed = convertReadings(
+    '<div class="textbook_box textbook_box_optional"><h3>OptionalA fun site</h3><ul><li>A fun site to explore</li></ul></div>',
+  );
+  assert.match(
+    trimmed.text,
+    /<h3 data-instructional-action="read">Optional<\/h3>/,
+  );
+  assert.equal(trimmed.results[0].trimmed, "Optional");
+  const person = (html) => convertReadings(html).results[0].reason.key;
+  assert.equal(
+    person(
+      '<div class="textbook_box textbook_box_required"><ol><li>A</li></ol></div>',
+    ),
+    "elmslnMigReadingNoHeading",
+  );
+  assert.equal(
+    person(
+      '<div class="textbook_box textbook_box_required"><h3>R</h3><ol></ol><p>after</p></div>',
+    ),
+    "elmslnMigReadingMore",
+  );
+  assert.equal(
+    person(
+      '<div class="textbook_box textbook_box_x"><h3>R</h3><ol></ol></div>',
+    ),
+    "elmslnMigReadingUnknown",
+  );
+  assert.equal(
+    person(
+      '<div class="textbook_box textbook_box_required">loose<ol></ol></div>',
+    ),
+    "elmslnMigReadingLoose",
+  );
+});
+
+test("node/N links resolve through the importer's metadata; suggestions by slug", () => {
+  const root = tmp("elmsln-mig-index-");
+  const a = makeSite(path.join(root, "arth112"), [
+    {
+      html: "",
+      slug: "lesson-2",
+      elmsln: {
+        id: "node/14",
+        location: "https://courses.aanda.psu.edu/arth112/node/14",
+      },
+    },
+    { html: "", slug: "syllabus" },
+  ]);
+  const b = makeSite(path.join(root, "gd110"), [
+    { html: "", slug: "intro", elmsln: { id: "node/3" } },
+  ]);
+  const index = buildPageIndex([a, b]);
+  assert.equal(courseName(a), "arth112");
+  const r = (course, nid, rest = "", base = "") =>
+    resolveNode({ course, nid, rest }, a, index, base).link;
+  assert.equal(r("", "14", "#top"), "lesson-2#top");
+  assert.equal(r("arth112", "14"), "lesson-2");
+  assert.equal(r("", "99"), "");
+  assert.equal(r("gd110", "3"), "");
+  assert.equal(
+    r("gd110", "3", "", "https://hax.psu.edu/sites/"),
+    "https://hax.psu.edu/sites/gd110/intro",
+  );
+  assert.equal(r("nope", "3"), "");
+  assert.equal(
+    suggestLink("https://courses.aanda.psu.edu/arth112/syllabus", a, index)
+      .link,
+    "syllabus",
+  );
+  assert.equal(
+    suggestLink("https://courses.aanda.psu.edu/arth112", a, index).link,
+    "./",
+  );
+});
+
+test("dry run, apply from --staging, then nothing left: no network, no direct writes", async () => {
+  const root = tmp("elmsln-mig-run-");
+  const O = "https://media.aanda.psu.edu/sites/media/aa/files";
+  const site = makeSite(path.join(root, "arth112"), [
+    {
+      html: [
+        `<p><img src="${O}/fig1.png" alt="Figure"></p>`,
+        `<p>See ${O}/fig1.png</p>`,
+        `<p><img src="${O}/photo.jpg" alt="really a png"></p>`,
+        `<p><a href="${O}/map.kml">map</a></p>`,
+        '<p><a href="/arth112/sites/edu.courses.arth112/files/rubric.pdf">rubric</a> <a href="/arth112/old">old</a></p>',
+        '<p><a href="node/14">next</a> <a href="/gd110/haxcms/Retrieved https://www.example.com/a">bad</a></p>',
+        '<div class="textbook_box textbook_box_required"><h3>Required</h3><ol><li>A</li></ol></div>',
+      ].join("\n"),
+    },
+    { html: "<p>two</p>", slug: "lesson-2", elmsln: { id: "node/14" } },
+  ]);
+  const staging = path.join(root, "staging");
+  const put = (host, p, data) => {
+    const f = path.join(staging, host, p);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, data);
+  };
+  put("media.aanda.psu.edu", "sites/media/aa/files/fig1.png", PNG);
+  // different bytes from fig1.png: identical files are uploaded once
+  put(
+    "media.aanda.psu.edu",
+    "sites/media/aa/files/photo.jpg",
+    Buffer.concat([PNG, Buffer.from([0])]),
+  );
+  put(
+    "courses.aanda.psu.edu",
+    "arth112/sites/edu.courses.arth112/files/rubric.pdf",
+    "%PDF-1.4\n%%EOF\n",
+  );
+  const options = {
+    hosts: "*.aanda.psu.edu",
+    site,
+    staging,
+    noDownload: true,
+    rootHost: "https://courses.aanda.psu.edu",
+    fixMalformed: true,
+  };
+  const page = path.join(site, "pages/item-0/index.html");
+  const before = fs.readFileSync(page, "utf8");
+  let ops = null;
+  const deps = { opsFor: (s) => (ops = fakeOps(s)) };
+
+  const dry = await runElmslnMigrate({ options: { ...options } }, root, deps);
+  assert.equal(fs.readFileSync(page, "utf8"), before);
+  assert.deepEqual(ops.calls, []);
+  assert.equal(dry.data.counts.fixed, 0);
+  assert.ok(dry.data.counts.fix >= 6);
+  assert.match(dry.markdown, /found in the staging folder/);
+  assert.match(dry.markdown, /page-0/);
+
+  const applied = await runElmslnMigrate(
+    { options: { ...options, apply: true } },
+    root,
+    deps,
+  );
+  assert.equal(applied.data.counts.failed, 0);
+  const after = fs.readFileSync(page, "utf8");
+  assert.match(after, /<img src="files\/images\/fig1\.png" alt="Figure">/);
+  assert.match(after, /See files\/images\/fig1\.png/);
+  // the PNG named .jpg is saved as .png
+  assert.match(after, /src="files\/images\/photo\.png"/);
+  assert.match(after, /href="files\/documents\/rubric\.pdf"/);
+  assert.match(
+    after,
+    /href="https:\/\/courses\.aanda\.psu\.edu\/arth112\/old"/,
+  );
+  assert.match(after, /href="lesson-2"/);
+  assert.match(after, /href="https:\/\/www\.example\.com\/a"/);
+  assert.match(after, /data-design-treatment="reading-required"/);
+  // the .kml stays on the old host, for a person
+  assert.match(after, /map\.kml/);
+  assert.equal(ops.calls.filter((c) => c[0] === "upload").length, 3);
+
+  const again = await runElmslnMigrate({ options: { ...options } }, root, deps);
+  assert.equal(again.data.counts.fix, 0);
+  assert.match(again.lines.join("\n"), /All clear/);
+});
+
+test("a file not in --staging with --no-download is for a person, and hosts are required", async () => {
+  const root = tmp("elmsln-mig-miss-");
+  const site = makeSite(path.join(root, "c"), [
+    '<img src="https://media.aanda.psu.edu/f/a.png">',
+  ]);
+  const staging = path.join(root, "staging");
+  fs.mkdirSync(staging);
+  const r = await runElmslnMigrate(
+    {
+      options: {
+        hosts: "*.aanda.psu.edu",
+        site,
+        staging,
+        noDownload: true,
+        apply: true,
+      },
+    },
+    root,
+    { opsFor: (s) => fakeOps(s) },
+  );
+  assert.equal(r.data.counts.person, 1);
+  assert.match(r.markdown, /not in the staging folder/);
+  await assert.rejects(
+    runElmslnMigrate({ options: { site } }, root),
+    ElmslnMigrateError,
+  );
+  await assert.rejects(
+    runElmslnMigrate(
+      { options: { hosts: "a.edu", site, rootHost: "nope" } },
+      root,
+    ),
+    ElmslnMigrateError,
+  );
+});
+
+test("scanSite reads only, and lists embeds by kind", () => {
+  const site = makeSite(tmp("elmsln-mig-scan-"), [
+    [
+      '<iframe src="https://media.aanda.psu.edu/entity_iframe/node/2311"></iframe>',
+      '<iframe src="https://interact.aanda.psu.edu/entity_iframe/node/45"></iframe>',
+      '<iframe src="https://maps.google.com/maps?q=https://media.aanda.psu.edu/f/a.kmz&amp;output=embed"></iframe>',
+    ].join(""),
+  ]);
+  const scan = scanSite(site, { hosts: ["*.aanda.psu.edu"] });
+  // the map viewer is on another host; as in the script, only the two ELMS
+  // embeds are listed, and the .kmz inside its query is not a file to bring in
+  assert.equal(scan.embeds.length, 2);
+  assert.equal(scan.media.size, 0);
+});
+
+test("identical files are uploaded once and reused", async () => {
+  const root = tmp("elmsln-mig-dupe-");
+  const O = "https://media.aanda.psu.edu/f";
+  const site = makeSite(path.join(root, "c"), [
+    `<img src="${O}/a.png"><img src="${O}/copy-of-a.png">`,
+  ]);
+  const staging = path.join(root, "staging");
+  for (const n of ["a.png", "copy-of-a.png"]) {
+    fs.mkdirSync(path.join(staging, "media.aanda.psu.edu", "f"), {
+      recursive: true,
+    });
+    fs.writeFileSync(path.join(staging, "media.aanda.psu.edu", "f", n), PNG);
+  }
+  let ops = null;
+  const r = await runElmslnMigrate(
+    {
+      options: {
+        hosts: "*.aanda.psu.edu",
+        site,
+        staging,
+        noDownload: true,
+        apply: true,
+      },
+    },
+    root,
+    { opsFor: (s) => (ops = fakeOps(s)) },
+  );
+  assert.equal(r.data.counts.fixed, 2);
+  assert.equal(ops.calls.filter((c) => c[0] === "upload").length, 1);
+  assert.match(r.markdown, /the same file was already in the site/);
+});
+
+test("the H5P embed address is found without regex backtracking", () => {
+  const {
+    h5pEmbedAddress,
+  } = require("../../src/lib/programs/elmsln-migrate.js");
+  assert.equal(
+    h5pEmbedAddress('<iframe src="/h5p/embed/77?x=1"></iframe>'),
+    "/h5p/embed/77?x=1",
+  );
+  assert.equal(h5pEmbedAddress("<p>h5p/embed/ mentioned in text</p>"), null);
+  const big = '"' + "a".repeat(200000) + "h5p/embed/";
+  const start = Date.now();
+  assert.equal(h5pEmbedAddress(big), null);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test("reading-box headings are plain text, whatever markup they held", () => {
+  const r = convertReadings(
+    '<div class="textbook_box textbook_box_required"><h3>Req<scr<b>ipt>uired</h3><ol><li>A</li></ol></div>',
+  );
+  assert.equal(r.results[0].heading.includes("<"), false);
+});
