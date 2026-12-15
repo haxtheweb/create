@@ -657,6 +657,8 @@ async function main() {
         "strict",
         "path",
         "all",
+        "allSites",
+        "option",
       ]) {
         if (cmdOptions[k] !== undefined) {
           commandRun.options[k] = cmdOptions[k];
@@ -672,6 +674,11 @@ async function main() {
     .option("--common", t("cliOptPluginCommon"))
     .option("--strict", t("cliOptPluginStrict"))
     .option("--all", t("cliOptPluginAll"))
+    .option("--all-sites", t("cliOptPluginAllSites"))
+    .option("--option <key=value>", t("cliOptPluginOption"), (v, all) => [
+      ...(all || []),
+      v,
+    ])
     .option("--path <char>", t("cliOptPath"))
     .option("--y", t("cliOptYes"))
     .option("--auto", t("cliOptAuto"))
