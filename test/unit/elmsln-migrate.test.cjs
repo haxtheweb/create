@@ -18,6 +18,7 @@ const {
   buildPageIndex,
   convertReadings,
   courseName,
+  fetchOnHosts,
   htmlUnescape,
   localRootPath,
   matchClose,
@@ -914,4 +915,73 @@ test("the review page escapes what pages hold", async () => {
   );
   assert.doesNotMatch(r.html, /<script>/);
   assert.doesNotMatch(r.html, /href="javascript:/);
+});
+
+// Security (elmsln-hosts-only): a download only ever talks to the hosts named
+// with --hosts, redirects included.
+function fakeResponse(status, headers = {}) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: { get: (name) => headers[name.toLowerCase()] ?? null },
+    body: { cancel: async () => {} },
+  };
+}
+
+test("fetchOnHosts follows a redirect that stays on the named hosts", async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => {
+    seen.push([url, init.redirect]);
+    return !url.includes("/moved/")
+      ? fakeResponse(302, { location: "/moved/a.png" })
+      : fakeResponse(200);
+  };
+  const got = await fetchOnHosts(
+    "https://old.example.edu/a.png",
+    { hosts: ["old.example.edu"], timeoutMs: 1000 },
+    fetchImpl,
+  );
+  assert.equal(got.url, "https://old.example.edu/moved/a.png");
+  assert.equal(got.res.status, 200);
+  assert.deepEqual(seen, [
+    ["https://old.example.edu/a.png", "manual"],
+    ["https://old.example.edu/moved/a.png", "manual"],
+  ]);
+});
+
+test("fetchOnHosts refuses a redirect that leaves the named hosts", async () => {
+  const seen = [];
+  const fetchImpl = async (url) => {
+    seen.push(url);
+    return fakeResponse(302, {
+      location: "http://169.254.169.254/latest/meta-data/",
+    });
+  };
+  await assert.rejects(
+    fetchOnHosts(
+      "https://old.example.edu/a.png",
+      { hosts: ["old.example.edu"], timeoutMs: 1000 },
+      fetchImpl,
+    ),
+    /169\.254\.169\.254/,
+  );
+  assert.deepEqual(seen, ["https://old.example.edu/a.png"]);
+});
+
+test("fetchOnHosts refuses a first address off the named hosts, an odd scheme and a redirect loop", async () => {
+  let calls = 0;
+  const loop = async () => {
+    calls++;
+    return fakeResponse(301, { location: "/again" });
+  };
+  const options = { hosts: ["old.example.edu"], timeoutMs: 1000 };
+  await assert.rejects(
+    fetchOnHosts("https://other.example.org/a", options, loop),
+  );
+  await assert.rejects(fetchOnHosts("ftp://old.example.edu/a", options, loop));
+  assert.equal(calls, 0);
+  await assert.rejects(
+    fetchOnHosts("https://old.example.edu/a", options, loop),
+  );
+  assert.equal(calls, 6);
 });
