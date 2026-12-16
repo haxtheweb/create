@@ -17,6 +17,7 @@
       "matchDepTypes": ["devDependencies"],
       "addLabels": ["skip changelog"],
       "automerge": true,
+      "minimumReleaseAge": "3 days",
       "matchUpdateTypes": ["patch", "minor"],
       "matchCurrentVersion": "!/^0/"
     },
@@ -25,6 +26,7 @@
       "matchManagers": ["github-actions"],
       "addLabels": ["skip changelog"],
       "automerge": true,
+      "minimumReleaseAge": "3 days",
       "matchUpdateTypes": ["patch", "minor"],
       "matchCurrentVersion": "!/^0/"
     },

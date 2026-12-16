@@ -764,16 +764,55 @@ export function stagingPath(staging, url) {
   return full.startsWith(root + path.sep) ? full : null;
 }
 
+// redirects followed by hand, so every hop can be checked against --hosts
+const MAX_REDIRECTS = 5;
+
+/**
+ * Security (elmsln-hosts-only): one GET that only ever talks to the old hosts
+ * the operator named with --hosts. fetch() would follow a redirect anywhere;
+ * here each hop is http(s) and on those hosts, or the request stops.
+ */
+export async function fetchOnHosts(url, options, fetchImpl = fetch) {
+  const hosts = options.hosts || [];
+  let current = new URL(url).href;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const parsed = new URL(current);
+    if (
+      !["http:", "https:"].includes(parsed.protocol) ||
+      !hostMatches(hostOf(current), hosts)
+    ) {
+      throw new DownloadError(t("elmslnMigNotOnHosts", { url: current }));
+    }
+    const res = await fetchImpl(current, {
+      signal: AbortSignal.timeout(options.timeoutMs),
+      headers: { "user-agent": "hax-elmsln-migrate" },
+      redirect: "manual",
+    });
+    const location =
+      res.status >= 300 && res.status < 400 && res.status !== 304
+        ? res.headers.get("location")
+        : null;
+    if (!location) {
+      return { res, url: current };
+    }
+    // the body of a redirect is never read
+    await res.body?.cancel().catch(() => {});
+    current = new URL(location, current).href;
+  }
+  throw new DownloadError(
+    t("elmslnMigUnreachable", { reason: "too many redirects" }),
+  );
+}
+
 async function downloadOne(url, dest, options) {
   const retries = options.retries ?? 2;
   let last = null;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    let out = null;
     try {
-      const res = await fetch(new URL(url).href, {
-        signal: AbortSignal.timeout(options.timeoutMs),
-        headers: { "user-agent": "hax-elmsln-migrate" },
-      });
+      const { res, url: finalUrl } = await fetchOnHosts(url, options);
       if (!res.ok) {
+        await res.body?.cancel().catch(() => {});
         const err = new DownloadError(
           t("elmslnMigHttpStatus", { code: res.status }),
         );
@@ -785,27 +824,36 @@ async function downloadOne(url, dest, options) {
       }
       const ctype = (res.headers.get("content-type") || "").toLowerCase();
       if (ctype.includes("text/html")) {
-        throw new DownloadError(t("elmslnMigGotHtml", { url: res.url }));
+        await res.body?.cancel().catch(() => {});
+        throw new DownloadError(t("elmslnMigGotHtml", { url: finalUrl }));
       }
       const length = Number(res.headers.get("content-length") || 0);
       if (length > options.maxBytes) {
+        await res.body?.cancel().catch(() => {});
         throw new DownloadError(t("elmslnMigOverMax"));
       }
-      const chunks = [];
+      // written as it arrives: a file near --max-mb is never held in memory
+      out = fs.openSync(dest, "w", 0o600);
       let total = 0;
       for await (const chunk of res.body) {
         total += chunk.length;
         if (total > options.maxBytes) {
           throw new DownloadError(t("elmslnMigOverMax"));
         }
-        chunks.push(chunk);
+        fs.writeSync(out, chunk);
       }
+      fs.closeSync(out);
+      out = null;
       if (total === 0) {
+        fs.rmSync(dest, { force: true });
         throw new DownloadError(t("elmslnMigEmpty"));
       }
-      fs.writeFileSync(dest, Buffer.concat(chunks.map((c) => Buffer.from(c))));
       return total;
     } catch (e) {
+      if (out !== null) {
+        fs.closeSync(out);
+        fs.rmSync(dest, { force: true });
+      }
       if (e instanceof DownloadError) {
         throw e;
       }
@@ -863,16 +911,37 @@ async function fetchFile(urls, workdir, options) {
   throw last || new DownloadError(t("elmslnMigNotStaged"));
 }
 
+// an embed page is read up to this many bytes; the rest is not downloaded
+const TEXT_MAX_BYTES = 4 * 1024 * 1024;
+
 async function fetchText(url, options) {
-  const res = await fetch(new URL(url).href, {
-    signal: AbortSignal.timeout(Math.min(options.timeoutMs, 60000)),
-    headers: { "user-agent": "hax-elmsln-migrate" },
+  const { res, url: finalUrl } = await fetchOnHosts(url, {
+    ...options,
+    timeoutMs: Math.min(options.timeoutMs, 60000),
   });
   if (!res.ok) {
+    await res.body?.cancel().catch(() => {});
     throw new Error(t("elmslnMigHttpStatus", { code: res.status }));
   }
-  const body = await res.text();
-  return { body: body.substring(0, 4 * 1024 * 1024), url: res.url || url };
+  const chunks = [];
+  let total = 0;
+  if (res.body) {
+    for await (const chunk of res.body) {
+      const room = TEXT_MAX_BYTES - total;
+      if (chunk.length >= room) {
+        chunks.push(chunk.subarray(0, room));
+        total += room;
+        await res.body.cancel().catch(() => {});
+        break;
+      }
+      chunks.push(chunk);
+      total += chunk.length;
+    }
+  }
+  const body = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString(
+    "utf8",
+  );
+  return { body, url: finalUrl };
 }
 
 /**
