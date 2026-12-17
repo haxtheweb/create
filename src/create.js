@@ -20,6 +20,7 @@ import {
   logger,
   isStructuredFormat,
   enableStructuredOutput,
+  resolveOutputFormat,
   writeData,
 } from "./lib/logging.js";
 import { dump } from "js-yaml";
@@ -208,6 +209,7 @@ async function main() {
     .option("--v", t("cliOptVerbose"))
     .option("--debug", t("cliOptDebug"))
     .option("--format <char>", t("cliOptFormat"))
+    .option("--output-format <char>", t("cliOptOutputFormat"))
     .option("--path <char>", t("cliOptPath"))
     .option("--name <char>", t("cliOptName"))
     .option("--npm-client <char>", t("cliOptNpmClient"), "npm")
@@ -368,6 +370,7 @@ async function main() {
     .option("--v", t("cliOptVerbose"))
     .option("--debug", t("cliOptDebug"))
     .option("--format <char>", t("cliOptFormat"))
+    .option("--output-format <char>", t("cliOptOutputFormat"))
     .option("--path <char>", t("cliOptPath"))
     .option("--npm-client <char>", t("cliOptNpmClient"), "npm")
     .option("--y", t("cliOptYes"))
@@ -862,9 +865,24 @@ async function main() {
   }
   program.parse();
   commandRun.options = { ...commandRun.options, ...program.opts() };
-  // --format json|yaml: keep stdout for the data payload only so scripts and
-  // agents can parse it; banners, spinners and log lines move to stderr
-  if (isStructuredFormat(commandRun.options.format)) {
+  // --format / --output-format json|yaml: keep stdout for the data payload
+  // only so scripts and agents can parse it; banners, spinners and log lines
+  // move to stderr. On node:add / node:edit --format is the content format
+  // (legacy) and only --output-format asks for this (haxtheweb/issues#3542 V19).
+  let outputFormat = "";
+  try {
+    outputFormat = resolveOutputFormat(commandRun);
+  } catch (e) {
+    console.error(
+      color.red(
+        e && e.code === "OUTPUT_FORMAT_INVALID"
+          ? t("cliOutputFormatInvalid", { value: e.value })
+          : String(e && e.message),
+      ),
+    );
+    process.exit(1);
+  }
+  if (outputFormat) {
     enableStructuredOutput();
   }
   // this is a false positive bc of the no-extras flag. no-extras does not imply true if not there

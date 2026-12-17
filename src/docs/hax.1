@@ -300,7 +300,10 @@ output for developers
 run this haxcms-nodejs checkout (built dist/local.js) for local launches instead of the bundled copy; bundled forces the bundled copy. Same as HAXCMS_NODEJS_PATH
 .TP
 \--format <char>
-output format; json (default), yaml
+output format; json (default), yaml. On node:add / node:edit it is the format of \-\-content instead (legacy); use \-\-output\-format there
+.TP
+\--output\-format <char>
+machine\-readable output: json or yaml, with only the data on stdout. Works on every command (the same as \-\-format there); on node:add / node:edit it is the only way to ask for it, and the result is the page (id, title, slug, parent, order) and the fields changed
 .TP
 \--path <char>
 where to perform operation
@@ -606,6 +609,9 @@ Search site title and tags fields, limited to 10 matches
 .TP
 .B hax site node:add \--title "New Page" \--content "Page content"
 Add a new page to an existing site
+.TP
+.B hax site node:add \--title "Notes" \--content notes.md \--content\-format md \--output\-format json \--y \--no\-i
+Add a page from markdown and print the new page (id, title, slug, parent, order) as JSON
 .TP
 .B hax site site:validate \--format json
 Check site.json and every page for broken structure, dead links, missing files and unknown elements
