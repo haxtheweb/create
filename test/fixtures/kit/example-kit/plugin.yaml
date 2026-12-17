@@ -1,0 +1,16 @@
+# A minimal file Kit for the hax kit validate tests: one skeleton, no code.
+specVersion: "0.1.0"
+id: example-kit
+uuid: 3f2c7a10-8d4e-4b6a-9c1f-2e5d7b8a9c01
+title: "Example Kit"
+description: "A two-page starter site for the hax kit validate tests. It carries no code of its own."
+version: 0.1.0
+kind: pack
+category: content
+tags: [example]
+icon: icons:extension
+license: Apache-2.0
+staticCapable: true
+docs:
+  readme: README.md
+  agents: AGENTS.md

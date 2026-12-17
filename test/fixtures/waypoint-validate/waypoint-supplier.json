@@ -1,0 +1,438 @@
+{
+  "$schema": "../../schemas/waypoint-supplier.schema.json",
+  "waypointSupplier": 1,
+  "identity": {
+    "name": "Sample Campus Sites",
+    "machineName": "sites.example.edu",
+    "description": "The sample campus's own places to launch and keep sites: public, open course materials, courses for enrolled students, a news feed and the campus archive.",
+    "icon": "https://sites.example.edu/icon.svg",
+    "owner": "Sample Campus",
+    "author": null,
+    "url": "https://sites.example.edu/",
+    "source": null,
+    "terms": "https://sites.example.edu/terms",
+    "privacy": "https://sites.example.edu/privacy",
+    "plans": null
+  },
+  "waypoints": [
+    {
+      "id": "open",
+      "definition": {
+        "waypoint": 1,
+        "kind": "native",
+        "identity": {
+          "name": "Public",
+          "machineName": "open.sites.example.edu",
+          "description": "Open to anyone. No cookies. A private preview copy is available before launch.",
+          "icon": "https://sites.example.edu/icon.svg",
+          "owner": "Sample Campus",
+          "author": null,
+          "url": "https://sites.example.edu/",
+          "terms": "https://sites.example.edu/terms",
+          "privacy": "https://sites.example.edu/privacy",
+          "plans": null
+        },
+        "destination": "sites.example.edu",
+        "access": "open",
+        "capabilities": {
+          "authenticate": {
+            "available": true,
+            "methods": ["oauth2-pkce"]
+          },
+          "beam": {
+            "available": false
+          },
+          "broadcast": {
+            "available": true,
+            "continuous": true
+          },
+          "preview": {
+            "available": true
+          },
+          "privateBroadcast": {
+            "available": false
+          },
+          "liveRuntime": {
+            "available": false
+          },
+          "addresses": {
+            "modes": ["namespaced-name", "own-domain"]
+          },
+          "takeDown": {
+            "level": "self-serve"
+          }
+        },
+        "build": {
+          "isolated": true
+        },
+        "limits": {
+          "tier": null,
+          "siteBytes": 52428800,
+          "fileBytes": 10485760,
+          "pages": 5000,
+          "sites": null
+        },
+        "dataLocation": ["US"],
+        "visitorTracking": {
+          "tracks": false,
+          "cookieless": true
+        },
+        "cost": "free",
+        "status": {
+          "health": "https://sites.example.edu/healthz",
+          "page": null
+        },
+        "connect": {
+          "authorize": "https://sites.example.edu/connect/authorize",
+          "token": "https://sites.example.edu/connect/token",
+          "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+          "account": "https://sites.example.edu/api/v1/account",
+          "sites": "https://sites.example.edu/api/v1/account/sites"
+        },
+        "endpoints": {
+          "site": "https://sites.example.edu/api/v1/open/sites/{name}",
+          "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+          "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel",
+          "broadcast": "https://sites.example.edu/api/v1/open/sites/{name}/broadcast",
+          "preview": "https://sites.example.edu/api/v1/open/sites/{name}/preview"
+        }
+      }
+    },
+    {
+      "id": "oer",
+      "definition": {
+        "waypoint": 1,
+        "kind": "native",
+        "identity": {
+          "name": "Open course materials",
+          "machineName": "oer.sites.example.edu",
+          "description": "Open to anyone; campus students may sign in so their progress is kept.",
+          "icon": "https://sites.example.edu/icon.svg",
+          "owner": "Sample Campus",
+          "author": null,
+          "url": "https://sites.example.edu/",
+          "terms": "https://sites.example.edu/terms",
+          "privacy": "https://sites.example.edu/privacy",
+          "plans": null
+        },
+        "destination": "open.example.edu",
+        "access": "oer",
+        "capabilities": {
+          "authenticate": {
+            "available": true,
+            "methods": ["oauth2-pkce"]
+          },
+          "beam": {
+            "available": false
+          },
+          "broadcast": {
+            "available": true,
+            "continuous": true
+          },
+          "preview": {
+            "available": false
+          },
+          "privateBroadcast": {
+            "available": false
+          },
+          "liveRuntime": {
+            "available": false
+          },
+          "addresses": {
+            "modes": ["namespaced-name", "own-domain"]
+          },
+          "takeDown": {
+            "level": "self-serve"
+          },
+          "visitorSignIn": {
+            "available": true,
+            "methods": ["identity-provider"]
+          }
+        },
+        "build": {
+          "isolated": true
+        },
+        "limits": {
+          "tier": null,
+          "siteBytes": 52428800,
+          "fileBytes": 10485760,
+          "pages": 5000,
+          "sites": null
+        },
+        "dataLocation": ["US"],
+        "visitorTracking": {
+          "tracks": false,
+          "cookieless": true
+        },
+        "cost": "free",
+        "status": {
+          "health": "https://sites.example.edu/healthz",
+          "page": null
+        },
+        "connect": {
+          "authorize": "https://sites.example.edu/connect/authorize",
+          "token": "https://sites.example.edu/connect/token",
+          "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+          "account": "https://sites.example.edu/api/v1/account",
+          "sites": "https://sites.example.edu/api/v1/account/sites"
+        },
+        "endpoints": {
+          "site": "https://sites.example.edu/api/v1/oer/sites/{name}",
+          "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+          "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel",
+          "broadcast": "https://sites.example.edu/api/v1/oer/sites/{name}/broadcast"
+        }
+      }
+    },
+    {
+      "id": "course",
+      "definition": {
+        "waypoint": 1,
+        "kind": "native",
+        "identity": {
+          "name": "Courses",
+          "machineName": "course.sites.example.edu",
+          "description": "Only people signed in with a campus account can see it.",
+          "icon": "https://sites.example.edu/icon.svg",
+          "owner": "Sample Campus",
+          "author": null,
+          "url": "https://sites.example.edu/",
+          "terms": "https://sites.example.edu/terms",
+          "privacy": "https://sites.example.edu/privacy",
+          "plans": null
+        },
+        "destination": "courses.example.edu",
+        "access": "course",
+        "capabilities": {
+          "authenticate": {
+            "available": true,
+            "methods": ["oauth2-pkce"]
+          },
+          "beam": {
+            "available": false
+          },
+          "broadcast": {
+            "available": true,
+            "continuous": true
+          },
+          "preview": {
+            "available": false
+          },
+          "privateBroadcast": {
+            "available": true,
+            "methods": ["identity-provider"]
+          },
+          "liveRuntime": {
+            "available": false
+          },
+          "addresses": {
+            "modes": ["namespaced-name", "own-domain"]
+          },
+          "takeDown": {
+            "level": "self-serve"
+          }
+        },
+        "build": {
+          "isolated": true
+        },
+        "limits": {
+          "tier": null,
+          "siteBytes": 52428800,
+          "fileBytes": 10485760,
+          "pages": 5000,
+          "sites": null
+        },
+        "dataLocation": ["US"],
+        "visitorTracking": {
+          "tracks": false
+        },
+        "cost": "free",
+        "status": {
+          "health": "https://sites.example.edu/healthz",
+          "page": null
+        },
+        "connect": {
+          "authorize": "https://sites.example.edu/connect/authorize",
+          "token": "https://sites.example.edu/connect/token",
+          "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+          "account": "https://sites.example.edu/api/v1/account",
+          "sites": "https://sites.example.edu/api/v1/account/sites"
+        },
+        "endpoints": {
+          "site": "https://sites.example.edu/api/v1/course/sites/{name}",
+          "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+          "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel",
+          "broadcast": "https://sites.example.edu/api/v1/course/sites/{name}/broadcast"
+        }
+      }
+    },
+    {
+      "id": "news",
+      "definition": {
+        "waypoint": 1,
+        "kind": "native",
+        "identity": {
+          "name": "Campus news",
+          "machineName": "news.sites.example.edu",
+          "description": "Launches the site here and copies it to the campus news feed and the library's web archive.",
+          "icon": "https://sites.example.edu/icon.svg",
+          "owner": "Sample Campus",
+          "author": null,
+          "url": "https://sites.example.edu/",
+          "terms": "https://sites.example.edu/terms",
+          "privacy": "https://sites.example.edu/privacy",
+          "plans": null
+        },
+        "destination": "news.example.edu",
+        "access": "open",
+        "capabilities": {
+          "authenticate": {
+            "available": true,
+            "methods": ["oauth2-pkce"]
+          },
+          "beam": {
+            "available": false
+          },
+          "broadcast": {
+            "available": true,
+            "continuous": true
+          },
+          "preview": {
+            "available": false
+          },
+          "privateBroadcast": {
+            "available": false
+          },
+          "liveRuntime": {
+            "available": false
+          },
+          "addresses": {
+            "modes": ["namespaced-name", "own-domain"]
+          },
+          "takeDown": {
+            "level": "self-serve"
+          },
+          "syndicate": {
+            "available": true,
+            "targets": [
+              {
+                "name": "Campus news feed",
+                "owner": "Sample Campus",
+                "url": "https://news.example.edu/",
+                "takeDown": {
+                  "level": "by-request"
+                }
+              },
+              {
+                "name": "Library web archive",
+                "owner": "Sample Campus Library",
+                "url": "https://archive.example.edu/",
+                "takeDown": {
+                  "level": "permanent"
+                }
+              }
+            ]
+          }
+        },
+        "build": {
+          "isolated": true
+        },
+        "limits": {
+          "tier": null,
+          "siteBytes": 52428800,
+          "fileBytes": 10485760,
+          "pages": 5000,
+          "sites": null
+        },
+        "dataLocation": ["US"],
+        "visitorTracking": {
+          "tracks": false,
+          "cookieless": true
+        },
+        "cost": "free",
+        "status": {
+          "health": "https://sites.example.edu/healthz",
+          "page": null
+        },
+        "connect": {
+          "authorize": "https://sites.example.edu/connect/authorize",
+          "token": "https://sites.example.edu/connect/token",
+          "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+          "account": "https://sites.example.edu/api/v1/account",
+          "sites": "https://sites.example.edu/api/v1/account/sites"
+        },
+        "endpoints": {
+          "site": "https://sites.example.edu/api/v1/news/sites/{name}",
+          "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+          "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel",
+          "broadcast": "https://sites.example.edu/api/v1/news/sites/{name}/broadcast"
+        }
+      }
+    },
+    {
+      "id": "archive",
+      "definition": {
+        "waypoint": 1,
+        "kind": "native",
+        "identity": {
+          "name": "Campus archive",
+          "machineName": "archive.sites.example.edu",
+          "description": "Keeps every version of a site on campus. Doesn't publish.",
+          "icon": "https://sites.example.edu/icon.svg",
+          "owner": "Sample Campus",
+          "author": null,
+          "url": "https://sites.example.edu/",
+          "terms": "https://sites.example.edu/terms",
+          "privacy": "https://sites.example.edu/privacy",
+          "plans": null
+        },
+        "destination": "Example University archive",
+        "access": "store",
+        "capabilities": {
+          "authenticate": {
+            "available": true,
+            "methods": ["oauth2-pkce"]
+          },
+          "beam": {
+            "available": true,
+            "versioned": true,
+            "continuous": true
+          },
+          "broadcast": {
+            "available": false
+          }
+        },
+        "limits": {
+          "tier": null,
+          "siteBytes": 52428800,
+          "fileBytes": 10485760,
+          "pages": null,
+          "sites": null
+        },
+        "dataLocation": ["US"],
+        "visitorTracking": {
+          "tracks": false
+        },
+        "cost": "free",
+        "status": {
+          "health": "https://sites.example.edu/healthz",
+          "page": null
+        },
+        "connect": {
+          "authorize": "https://sites.example.edu/connect/authorize",
+          "token": "https://sites.example.edu/connect/token",
+          "capabilities": "https://sites.example.edu/api/v1/account/capabilities",
+          "account": "https://sites.example.edu/api/v1/account",
+          "sites": "https://sites.example.edu/api/v1/account/sites"
+        },
+        "endpoints": {
+          "site": "https://sites.example.edu/api/v1/archive/sites/{name}",
+          "jobs": "https://sites.example.edu/api/v1/jobs/{id}",
+          "cancel": "https://sites.example.edu/api/v1/jobs/{id}/cancel",
+          "beams": "https://sites.example.edu/api/v1/archive/sites/{name}/beams",
+          "beam": "https://sites.example.edu/api/v1/archive/sites/{name}/beams/{beam}"
+        }
+      }
+    }
+  ]
+}

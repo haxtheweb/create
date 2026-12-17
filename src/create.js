@@ -63,6 +63,11 @@ import {
 } from "./lib/cli-manifest.js";
 import { skillsCommandDetected, skillsActions } from "./lib/programs/skills.js";
 import { pluginCommandDetected, pluginActions } from "./lib/programs/plugin.js";
+import { kitCommandDetected, kitActions } from "./lib/programs/kit.js";
+import {
+  waypointCommandDetected,
+  waypointActions,
+} from "./lib/programs/waypoint-validate.js";
 import { runBackendCommand } from "./lib/programs/backend.js";
 import { runElmslnAudit } from "./lib/programs/elmsln-audit.js";
 import { runElmslnMigrate } from "./lib/programs/elmsln-migrate.js";
@@ -686,6 +691,57 @@ async function main() {
     .option("--format <char>", t("cliOptFormat"))
     .option("--quiet", t("cliOptQuiet"))
     .version(packageJson.version);
+  // haxtheweb/issues#3463: `hax kit validate` and `hax waypoint validate`, the checks for what feeds the ecosystem
+  // (with `hax plugin validate` and `hax audit`), so a HAX Commons review, an agent and CI get the same answer
+  for (const [name, actions, cmdKey, argKey, nameKey] of [
+    ["kit", kitActions(), "cliCmdKit", "cliArgKitAction", "cliArgKitName"],
+    [
+      "waypoint",
+      waypointActions(),
+      "cliCmdWaypoint",
+      "cliArgWaypointAction",
+      "cliArgWaypointName",
+    ],
+  ]) {
+    let strActions = "";
+    actions.forEach((action) => {
+      strActions += `${action.value} - ${action.label}` + "\n\r";
+    });
+    const cmd = program
+      .command(name)
+      .description(t(cmdKey))
+      .argument("[action]", t(argKey) + "\n\r" + strActions)
+      .argument("[name]", t(nameKey))
+      .action((action, target, cmdOptions = {}) => {
+        commandRun = {
+          command: name,
+          arguments: { action: action || "validate" },
+          options: {},
+        };
+        if (target) {
+          commandRun.arguments.name = target;
+        }
+        // subcommand-only options
+        for (const k of ["strict", "path", "allowHttpLocalhost"]) {
+          if (cmdOptions[k] !== undefined) {
+            commandRun.options[k] = cmdOptions[k];
+          }
+        }
+      });
+    if (name === "kit") {
+      cmd.option("--strict", t("cliOptKitStrict"));
+    } else {
+      cmd.option("--allow-http-localhost", t("cliOptAllowHttpLocalhost"));
+    }
+    cmd
+      .option("--path <char>", t("cliOptPath"))
+      .option("--y", t("cliOptYes"))
+      .option("--auto", t("cliOptAuto"))
+      .option("--no-i", t("cliOptNoI"))
+      .option("--format <char>", t("cliOptFormat"))
+      .option("--quiet", t("cliOptQuiet"))
+      .version(packageJson.version);
+  }
   // haxtheweb/issues#1768: update awareness for a HAXcms install
   let strPlatformActions = "";
   platformActions.forEach((action) => {
@@ -1368,6 +1424,18 @@ async function main() {
     } catch (e) {
       program.error(color.red(e.message));
     }
+  } else if (
+    commandRun.command === "kit" ||
+    commandRun.command === "waypoint"
+  ) {
+    try {
+      await (commandRun.command === "kit"
+        ? kitCommandDetected(commandRun)
+        : waypointCommandDetected(commandRun));
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
+    process.exit(process.exitCode || 0);
   } else if (commandRun.command === "platform") {
     await platformCommandDetected(commandRun);
     process.exit(process.exitCode || 0);

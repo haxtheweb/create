@@ -1,0 +1,138 @@
+// Property-based fuzzing (fast-check) of the `hax kit validate` and `hax waypoint validate` checks. Both read files
+// someone else wrote (a Kit offered to HAX Commons, a Waypoint supplier file), so the properties are "never throws",
+// "never lets the dangerous thing through" and "never prints the value it found".
+//
+// This file is deliberately `.js` (still CommonJS), so OpenSSF Scorecard's Fuzzing check sees it.
+// Seed and run count follow the HAX fuzz convention (test/_helpers/fuzz-config.cjs, haxtheweb/issues#3272).
+"use strict";
+
+const { installClackStub } = require("../_helpers/clack-stub.cjs");
+installClackStub();
+require("@babel/register");
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fc = require("fast-check");
+const kit = require("../../src/lib/programs/kit.js");
+const wv = require("../../src/lib/programs/waypoint-validate.js");
+const { fuzzConfig } = require("../_helpers/fuzz-config.cjs");
+
+const RUNS = fuzzConfig({ defaultSeed: 20261217 });
+
+// text biased toward the shapes that matter: tags, handlers, schemes, quotes and comment markers
+const pieces = fc.constantFrom(
+  "<",
+  ">",
+  "</",
+  "/>",
+  "<!--",
+  "-->",
+  "<script",
+  "<SCRIPT ",
+  " onclick=",
+  " ONLOAD =",
+  'href="',
+  "src='",
+  "javascript:",
+  "JaVaScRiPt:",
+  " vbscript:",
+  "data:text/html",
+  " srcdoc=",
+  "<embed",
+  "<object",
+  "<base",
+  "<simple-cta",
+  "</simple-cta>",
+  "<p>",
+  "</p>",
+  "{{choices.x}}",
+  '"',
+  "'",
+  "=",
+  " ",
+  "\n",
+  "a",
+  "-",
+);
+const markup = fc.oneof(
+  fc.string({ maxLength: 200 }),
+  fc.array(pieces, { maxLength: 60 }).map((a) => a.join("")),
+);
+
+test("tagBalance and codeInContent never throw on any markup", () => {
+  fc.assert(
+    fc.property(markup, (html) => {
+      const r = kit.tagBalance(html);
+      assert.ok(Array.isArray(r.custom) && Array.isArray(r.plain));
+      assert.ok(Array.isArray(kit.codeInContent(html)));
+    }),
+    RUNS,
+  );
+});
+
+test("any <script>, inline handler or javascript: link is always found", () => {
+  const dangerous = fc.constantFrom(
+    "<script>x</script>",
+    "<ScRiPt src=x>",
+    '<img src=x onerror="y">',
+    "<a href=javascript:x>",
+    "<a HREF = ' JavaScript:x'>",
+    '<iframe srcdoc="x">',
+    "<embed src=x>",
+  );
+  fc.assert(
+    fc.property(markup, dangerous, markup, (before, bad, after) => {
+      assert.ok(kit.codeInContent(before + bad + after).length > 0);
+    }),
+    RUNS,
+  );
+});
+
+test("findSecrets never throws and never returns the value it found", () => {
+  const key = fc.oneof(
+    fc.stringMatching(/^[A-Za-z0-9]{36,40}$/).map((s) => `ghp_${s}`),
+    fc.stringMatching(/^[0-9A-Z]{16}$/).map((s) => `AKIA${s}`),
+  );
+  fc.assert(
+    fc.property(fc.string({ maxLength: 200 }), key, (text, secret) => {
+      const r = kit.findSecrets(`${text} ${secret} ${text}`);
+      assert.ok(r.secrets.length > 0);
+      assert.ok(!JSON.stringify(r).includes(secret));
+    }),
+    RUNS,
+  );
+});
+
+test("choice defaults never put markup into page content", () => {
+  fc.assert(
+    fc.property(markup, (value) => {
+      const [page] = kit.withDefaults({
+        choices: [{ id: "x", type: "text", default: value }],
+        build: { items: [{ id: "a", slug: "a", content: "{{choices.x}}" }] },
+      });
+      assert.ok(!/[<>"']/.test(page.content));
+    }),
+    RUNS,
+  );
+});
+
+test("checkWaypointFile never throws on any JSON value", () => {
+  const near = fc.record(
+    {
+      waypoint: fc.oneof(fc.constant(1), fc.anything()),
+      waypointSupplier: fc.oneof(fc.constant(1), fc.anything()),
+      kind: fc.constantFrom("native", "adapter", 3),
+      status: fc.record({ health: fc.webUrl() }, { requiredKeys: [] }),
+      endpoints: fc.dictionary(fc.string(), fc.oneof(fc.webUrl(), fc.string())),
+      waypoints: fc.array(fc.anything(), { maxLength: 3 }),
+    },
+    { requiredKeys: [] },
+  );
+  fc.assert(
+    fc.property(fc.oneof(fc.jsonValue(), near), (value) => {
+      const r = wv.checkWaypointFile(value);
+      assert.ok(Array.isArray(r.errors));
+    }),
+    RUNS,
+  );
+});

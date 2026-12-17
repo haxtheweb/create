@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/haxtheweb/kit-schema/main/schemas/lineage.schema.json",
+  "title": "Kit lineage",
+  "description": "Where a remixed site came from: one entry per published version it was built on, oldest first. The last entry is the site that was offered. Metadata only: it never carries the original Kit, skeleton or package. A Workbench keeps it with the site and builds the attribution notice from it. See SPEC.md, Lineage.",
+  "type": "array",
+  "minItems": 1,
+  "maxItems": 100,
+  "items": { "$ref": "#/$defs/entry" },
+  "$defs": {
+    "party": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "type": "string", "format": "uri", "pattern": "^https?://" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "required": ["title", "source", "author", "license", "modified", "date"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "description": "The title of that version of the site.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "source": {
+          "description": "Where that version was published.",
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        },
+        "author": {
+          "description": "Who owns that version and is credited for it.",
+          "$ref": "#/$defs/party"
+        },
+        "assembledBy": {
+          "description": "Optional. Who made that version into a Kit, when that isn't the author.",
+          "$ref": "#/$defs/party"
+        },
+        "license": {
+          "description": "The license that version was offered under. id is an SPDX identifier such as CC-BY-SA-4.0; url is the license itself.",
+          "type": "object",
+          "required": ["id", "url"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$"
+            },
+            "url": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https?://"
+            }
+          }
+        },
+        "kit": {
+          "description": "Optional. The Kit that version was offered as, the same shape as kit in an offer.",
+          "type": "object",
+          "required": ["supplier", "id"],
+          "additionalProperties": false,
+          "properties": {
+            "supplier": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https?://"
+            },
+            "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }
+          }
+        },
+        "generator": {
+          "description": "Optional. How that version was offered: the tool or service, the same shape as generator in an offer.",
+          "$ref": "#/$defs/party"
+        },
+        "modified": {
+          "description": "Whether that version changed the one before it. The first entry is the original, so it is false there.",
+          "type": "boolean"
+        },
+        "date": {
+          "description": "When that version was offered.",
+          "type": "string",
+          "format": "date"
+        }
+      }
+    }
+  }
+}

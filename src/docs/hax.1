@@ -656,6 +656,12 @@ List every hook a plugin can implement, with when it runs and what it is for
 .B hax plugin validate \--strict
 Check that the current folder is a valid HAXcms plugin (plugin.yaml, registries, haxProperties, hook docblocks); exit 1 if not, and with \--strict also on warnings
 .TP
+.B hax kit validate \--format json
+Run the file Kit checks on the current folder (a plugin of kind pack) and report each step as JSON; exit 1 if a step fails
+.TP
+.B hax waypoint validate .well\-known/waypoint\-supplier.json
+Check a Waypoint supplier file (or a definition) against waypoint\-schema; exit 1 if it is not valid
+.TP
 .B hax audit theme \--format json
 .br
 Check a HAXcms theme against the theme contract and report findings as JSON

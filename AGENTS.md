@@ -219,6 +219,8 @@ The HAX ecosystem uses a sophisticated build pipeline optimized for unbundled Ja
   ```bash
   hax audit schema            # add --strict to fail on warnings, --format json for a report
   hax plugin validate         # is this folder a valid HAXcms plugin? --format json for agents, --strict fails on warnings
+  hax kit validate            # the file Kit checks (a plugin of kind pack); hax plugin validate runs them on a pack too
+  hax waypoint validate       # a Waypoint definition or supplier file against waypoint-schema
   hax audit i18n              # English hardcoded in Lit templates instead of this.t
   hax audit all               # DDD + schema + i18n
   hax audit theme             # HAXcms theme contract (editor wiring, skip-link, dark mode, regions); --format json for agents

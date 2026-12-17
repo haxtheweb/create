@@ -1,1 +1,3 @@
 Snapshot of `schema/hook-contracts.json` and `schema/categories.json` from https://github.com/haxtheweb/haxcms-plugins, pinned to the same commit as `PLUGIN_SPEC_COMMIT` in `src/lib/programs/audit-schema.js` (and the haxcms-nodejs / haxcms-php pin). Used by `hax plugin` when the `@haxtheweb/haxcms-plugin-spec` package is not installed. When the package is installed, its copy wins. Refresh this snapshot whenever the spec's hook list changes.
+
+`shipped-plugins.json` lists the plugins HAX ships (the spec repository's `optional-plugins/` and `core-plugins/`) at the commit it names. `hax kit validate` uses it when the installed spec package has neither folder. Refresh it when a plugin is added to or removed from those folders.

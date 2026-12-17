@@ -1,0 +1,13 @@
+[
+  {
+    "title": "Example Kit",
+    "source": "https://example.org/kits/example-kit",
+    "author": { "name": "Example Author", "url": "https://example.org" },
+    "license": {
+      "id": "Apache-2.0",
+      "url": "https://www.apache.org/licenses/LICENSE-2.0"
+    },
+    "modified": false,
+    "date": "2026-12-17"
+  }
+]

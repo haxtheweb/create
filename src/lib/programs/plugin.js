@@ -7,6 +7,7 @@ import color from "picocolors";
 import { writeData } from "../logging.js";
 import { t } from "../i18n.js";
 import { discoverSchemaTargets, runValidator } from "./audit-schema.js";
+import { checkKit, isPack, kitPasses, printKitSteps } from "./kit.js";
 
 // `hax plugin`: scaffold HAXcms plugins (spec: https://github.com/haxtheweb/haxcms-plugins, spec/09) and
 // list the hooks a plugin can implement. The hook picker preselects the hooks most plugins use (`common: true` in the
@@ -407,10 +408,11 @@ export function pluginValidateTargets(target) {
 /**
  * @description `hax plugin validate [path]`: is this a valid HAXcms plugin? Runs the spec's own validator
  * (hax-plugin-validate from @haxtheweb/haxcms-plugin-spec, the same one hax audit schema and the spec repository's
- * CI use) so people, agents and CI all get the same answer. Exit code 1 when a plugin is invalid (or, with
+ * CI use) so people, agents and CI all get the same answer. A file Kit (kind: pack) also gets the Kit checks of
+ * `hax kit validate` (see kit.js), reported under `kit`. Exit code 1 when a plugin is invalid (or, with
  * --strict, has warnings).
  * @param commandRun CLI state; arguments.name or options.path picks the folder, options.format json prints the report
- * @param deps injectable validator runner (tests); like the real one it may return a promise
+ * @param deps injectable validator runner and Kit reference data (tests); like the real one it may return a promise
  * @returns {Promise<{valid: boolean, plugins: object[]}>}
  */
 export async function validatePlugins(commandRun, deps = {}) {
@@ -430,14 +432,28 @@ export async function validatePlugins(commandRun, deps = {}) {
     assumeYes: !!o.y,
   });
   if (!result.ok) throw new Error(result.error);
-  const plugins = result.reports.map((r) => ({
-    file: r.file,
-    valid:
-      r.errors.length === 0 && (!o.strict || (r.warnings || []).length === 0),
-    errors: r.errors,
-    warnings: r.warnings || [],
-    tags: r.tags || r.derivedTags || [],
-  }));
+  const plugins = result.reports.map((r) => {
+    const x = {
+      file: r.file,
+      valid:
+        r.errors.length === 0 && (!o.strict || (r.warnings || []).length === 0),
+      errors: r.errors,
+      warnings: r.warnings || [],
+      tags: r.tags || r.derivedTags || [],
+    };
+    // a file Kit is a plugin of kind pack: it also gets the Kit checks (hax kit validate), so both commands give
+    // the same answer for it
+    const dir =
+      path.basename(r.file) === "plugin.yaml" ? path.dirname(r.file) : r.file;
+    if (isPack(dir)) {
+      const kit = checkKit(dir, r, deps);
+      // the plugin step is this report, already listed above
+      const steps = kit.steps.filter((s) => s.id !== "plugin");
+      x.kit = { valid: kitPasses({ steps }, !!o.strict), steps };
+      if (!x.kit.valid) x.valid = false;
+    }
+    return x;
+  });
   const valid = plugins.every((x) => x.valid);
   if (!valid) process.exitCode = 1;
   if (o.format === "json" || o.format === "yaml") {
@@ -462,6 +478,7 @@ export async function validatePlugins(commandRun, deps = {}) {
     else p.log.error(line);
     for (const e of x.errors) p.log.message(color.red(`  ✖ ${msg(e)}`));
     for (const w of x.warnings) p.log.message(color.yellow(`  ⚠ ${msg(w)}`));
+    if (x.kit) printKitSteps(x.kit);
   }
   const bad = plugins.filter((x) => !x.valid).length;
   if (bad)
