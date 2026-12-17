@@ -405,6 +405,23 @@ the op. They are normalized away before comparing; everything else is strict.
   Only the repaired forms listed in `HTML_REPAIRS` are accepted; a new form
   shows up as a divergence.
 
+Answers to the same request (the generated run in `fuzz.cjs` and any
+HTTP-level comparison) have their own list, `ACCEPTED_RESPONSES`, for
+differences that come from the runtime a backend is built on
+(haxtheweb/issues#3542 V12):
+
+- `yaml-nul-byte`: `yamlToJson` with a NUL byte in the YAML is a 400 on
+  haxcms-nodejs (js-yaml refuses it) and a 200 on haxcms-php (Symfony YAML
+  converts it).
+- `plugin-empty-segment`: an empty path segment under `/plugins/` is a 405 on
+  haxcms-nodejs (Express collapses it onto another route) and a 404 on
+  haxcms-php.
+- `plugins-openapi-yaml-quoting`: the plugins OpenAPI YAML quotes strings and
+  spaces `{}` differently (js-yaml vs Symfony YAML); accepted only when both
+  parse to the same document.
+- `server-upload-limit`: `data.serverMaxUploadSizeMb` in the media settings is
+  the server's own cap, which haxcms-php reads from php.ini.
+
 Keep additions as narrow as these (one path, explicit values) and explain why
 the difference is not a behavior difference. `--strict` shows the raw diffs.
 

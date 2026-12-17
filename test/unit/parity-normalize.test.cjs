@@ -86,3 +86,123 @@ test("config: flags beat env vars, env vars beat defaults", () => {
   assert.throws(() => loadConfig(["--ops", "lots"], {}));
   assert.throws(() => loadConfig(["--seq", "C"], {}));
 });
+
+// haxtheweb/issues#3542 V12: the accepted response differences match only
+// the requests and values they name.
+const { acceptedResponseDifference } = require("../parity/normalize.cjs");
+const { diffResponses } = require("../parity/fuzz.cjs");
+
+function accepted(request, ref, other) {
+  return diffResponses(ref, other).map((d) =>
+    acceptedResponseDifference(request, d, ref, other),
+  );
+}
+
+test("yaml-nul-byte: only yamlToJson with a NUL byte, only 400 vs 200", () => {
+  const ref = { status: 400, json: { status: 400, data: { error: "x" } } };
+  const other = { status: 200, json: { status: 200, data: { contents: "y" } } };
+  const nul = { operationId: "yamlToJson", body: { yaml: "page\u0000.html" } };
+  assert.ok(accepted(nul, ref, other).every((id) => id === "yaml-nul-byte"));
+  const plain = { operationId: "yamlToJson", body: { yaml: "page.html" } };
+  assert.ok(accepted(plain, ref, other).every((id) => id === null));
+  const otherOp = { operationId: "jsonToYaml", body: { yaml: "a\u0000" } };
+  assert.ok(accepted(otherOp, ref, other).every((id) => id === null));
+  const server = { status: 500, json: { status: 500 } };
+  assert.ok(accepted(nul, server, other).every((id) => id === null));
+});
+
+test("plugin-empty-segment: only an empty plugin path param, only 405 vs 404", () => {
+  const ref = { status: 405, json: { status: 405 } };
+  const other = { status: 404, json: { status: 404 } };
+  const empty = {
+    operationId: "getSitePluginSettings",
+    path: "/v1/plugins/{plugin}/settings",
+    pathParams: { plugin: "" },
+  };
+  assert.ok(
+    accepted(empty, ref, other).every((id) => id === "plugin-empty-segment"),
+  );
+  const named = Object.assign({}, empty, { pathParams: { plugin: "demo" } });
+  assert.ok(accepted(named, ref, other).every((id) => id === null));
+  const notPlugin = {
+    operationId: "getItem",
+    path: "/v1/items/{idOrSlug}",
+    pathParams: { idOrSlug: "" },
+  };
+  assert.ok(accepted(notPlugin, ref, other).every((id) => id === null));
+});
+
+test("plugins-openapi-yaml-quoting: same document only", () => {
+  const request = { operationId: "getSitePluginsOpenApiYaml" };
+  const node = {
+    status: 200,
+    text: "openapi: 3.1.0\ninfo:\n  title: HAXcms plugins\npaths: {}\n",
+  };
+  const php = {
+    status: 200,
+    text: "openapi: 3.1.0\ninfo:\n  title: 'HAXcms plugins'\npaths: {  }\n",
+  };
+  assert.deepEqual(accepted(request, node, php), [
+    "plugins-openapi-yaml-quoting",
+  ]);
+  const changed = {
+    status: 200,
+    text: "openapi: 3.1.0\ninfo:\n  title: 'Other'\npaths: {  }\n",
+  };
+  assert.deepEqual(accepted(request, node, changed), [null]);
+  assert.deepEqual(accepted({ operationId: "getSiteOpenApiYaml" }, node, php), [
+    null,
+  ]);
+});
+
+test("server-upload-limit: only data.serverMaxUploadSizeMb of the media settings", () => {
+  const request = { operationId: "getMediaSettings" };
+  const node = {
+    status: 200,
+    json: {
+      status: 200,
+      data: { maxUploadSizeMb: 256, serverMaxUploadSizeMb: 1024 },
+    },
+  };
+  const php = {
+    status: 200,
+    json: {
+      status: 200,
+      data: { maxUploadSizeMb: 256, serverMaxUploadSizeMb: 2 },
+    },
+  };
+  assert.deepEqual(accepted(request, node, php), ["server-upload-limit"]);
+  const lowered = {
+    status: 200,
+    json: {
+      status: 200,
+      data: { maxUploadSizeMb: 2, serverMaxUploadSizeMb: 2 },
+    },
+  };
+  assert.ok(accepted(request, node, lowered).includes(null));
+  assert.deepEqual(accepted({ operationId: "getSiteDetails" }, node, php), [
+    null,
+  ]);
+});
+
+test("the generated run skips accepted response differences unless strict", async () => {
+  const { executeSequence } = require("../parity/fuzz.cjs");
+  const leg = (name, settings) => ({
+    name,
+    reset: async () => {},
+    state: async () => ({}),
+    send: async () => ({
+      status: 200,
+      json: { status: 200, data: settings },
+    }),
+  });
+  const legs = [
+    leg("nodejs", { maxUploadSizeMb: 256, serverMaxUploadSizeMb: 1024 }),
+    leg("php", { maxUploadSizeMb: 256, serverMaxUploadSizeMb: 2 }),
+  ];
+  const sequence = [{ operationId: "getMediaSettings", method: "GET" }];
+  assert.equal(await executeSequence(legs, sequence, new Set()), null);
+  const strict = await executeSequence(legs, sequence, new Set(), true);
+  assert.ok(strict);
+  assert.equal(strict.diffs[0].path, ".data.serverMaxUploadSizeMb");
+});

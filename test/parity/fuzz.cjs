@@ -28,6 +28,7 @@ const {
 } = require("./openapi-arb.cjs");
 const { ApiLeg, resolveKeys, readItems } = require("./legs.cjs");
 const { snapshot, compareSnapshots, pattern } = require("./snapshot.cjs");
+const { acceptedResponseDifference } = require("./normalize.cjs");
 const {
   TITLES,
   SLUGS,
@@ -209,7 +210,9 @@ class ParityMismatch extends Error {
 //   { step, request, signatures, diffs }
 // `skip` holds signatures already reported in this run; a step whose only
 // differences are skipped ones is not a finding, and ends the sequence.
-async function executeSequence(legs, sequence, skip) {
+// Response differences listed in normalize.cjs ACCEPTED_RESPONSES are not
+// differences, unless `strict`.
+async function executeSequence(legs, sequence, skip, strict = false) {
   await Promise.all(legs.map((l) => l.reset()));
   for (let step = 0; step < sequence.length; step++) {
     const request = sequence[step];
@@ -220,7 +223,12 @@ async function executeSequence(legs, sequence, skip) {
         : await Promise.all(legs.map((l) => l.state()));
     const diffs = [];
     for (let i = 1; i < legs.length; i++) {
-      for (const d of diffResponses(responses[0], responses[i]))
+      for (const d of diffResponses(responses[0], responses[i])) {
+        if (
+          !strict &&
+          acceptedResponseDifference(request, d, responses[0], responses[i])
+        )
+          continue;
         diffs.push(
           Object.assign(d, {
             leg: legs[i].name,
@@ -232,6 +240,7 @@ async function executeSequence(legs, sequence, skip) {
             ),
           }),
         );
+      }
       if (states)
         for (const d of compareSnapshots(states[0], states[i]))
           diffs.push({
@@ -296,6 +305,7 @@ function replayCommand(seed, pathText, runs, skip, command) {
 //   skip        signatures to ignore from the start (a replay passes the
 //               ones reported before the finding it replays)
 //   command     the command a replay line ends with
+//   strict      compare without the accepted response differences
 // After a finding its signatures are skipped and the same seed is run again,
 // so one hunt reports several different divergences instead of the same
 // first one. Returns { seed, runs, checks, findings: [{ ..., seed, path,
@@ -314,7 +324,12 @@ async function checkParity(opts) {
     const skipBefore = Array.from(skip);
     const details = await fc.check(
       fc.asyncProperty(arbitrary, async (sequence) => {
-        const finding = await executeSequence(legs, sequence, skip);
+        const finding = await executeSequence(
+          legs,
+          sequence,
+          skip,
+          opts.strict,
+        );
         if (finding) throw new ParityMismatch(finding);
       }),
       Object.assign({}, params, seed === undefined ? {} : { seed }),
@@ -327,7 +342,7 @@ async function checkParity(opts) {
     const sequence = details.counterexample[0];
     // replay the shrunk counterexample once, to confirm it and to read
     // what differed
-    const again = await executeSequence(legs, sequence, skip);
+    const again = await executeSequence(legs, sequence, skip, opts.strict);
     const finding = again || {
       step: 0,
       request: sequence[0],
@@ -626,6 +641,7 @@ async function runFuzz(cfg, nodeInfo, log = console.log) {
     skip: csv(cfg["fuzz-skip"]),
     command: replayBase(cfg, maxSteps),
     log: (line) => log("[fuzz] " + line),
+    strict: Boolean(cfg.strict),
   });
   result.seconds = Math.round((Date.now() - t0) / 1000);
   result.operations = operations.map((o) => o.operationId);
