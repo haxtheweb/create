@@ -1,0 +1,1 @@
+Snapshot of `schemas/lineage.schema.json` from https://github.com/haxtheweb/kit-schema at commit `146f0021be64a375e0282594c343e2848721b8cb`. Used by `hax kit validate` when the `@haxtheweb/kit-schema` package is not installed. When the package is installed and has the file, its copy wins. Refresh this snapshot whenever the lineage schema changes.

@@ -1,0 +1,28 @@
+{
+  "commit": "e32f893eb123b63ff2274b11c5b1656b0c41181e",
+  "plugins": [
+    "ccmixter",
+    "dailymotion",
+    "feeds",
+    "flickr",
+    "giphy",
+    "glossary",
+    "google-analytics",
+    "import-frontmatter",
+    "import-source",
+    "importer-astro",
+    "importer-cartridge",
+    "importer-elmsln",
+    "importer-grav",
+    "importer-hugo",
+    "importer-jekyll",
+    "log",
+    "nasa",
+    "network-bar",
+    "remix-button",
+    "sketchfab",
+    "unsplash",
+    "vimeo",
+    "youtube"
+  ]
+}

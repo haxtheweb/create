@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/haxtheweb/waypoint-schema/main/schemas/waypoint-supplier.schema.json",
+  "title": "Waypoint supplier definition",
+  "description": "Who supplies Waypoints and the Waypoints it supplies. Served at /.well-known/waypoint-supplier.json on the supplier's own origin. See SPEC.md.",
+  "type": "object",
+  "required": ["waypointSupplier", "identity", "waypoints"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "waypointSupplier": {
+      "description": "Major version of the Waypoint spec this file follows.",
+      "const": 1
+    },
+    "identity": {
+      "description": "The supplier, shown as the heading its Waypoints are grouped under.",
+      "type": "object",
+      "required": ["name", "machineName", "owner"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Display name people see.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "machineName": {
+          "description": "Stable identifier, usually the domain the supplier file is served from.",
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$"
+        },
+        "description": { "type": "string", "maxLength": 280 },
+        "icon": {
+          "description": "Square logo, on the supplier's origin.",
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "owner": {
+          "description": "The company, institution or person running the supplier.",
+          "type": "string",
+          "minLength": 1
+        },
+        "author": { "type": ["string", "null"] },
+        "url": { "$ref": "#/$defs/urlOrNull" },
+        "source": {
+          "description": "Where the supplier's code is published, when it is open.",
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "terms": { "$ref": "#/$defs/urlOrNull" },
+        "privacy": { "$ref": "#/$defs/urlOrNull" },
+        "plans": { "$ref": "#/$defs/urlOrNull" }
+      }
+    },
+    "waypoints": {
+      "description": "The Waypoints this supplier offers. Each is one configured destination: one way of storing or launching at this supplier.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "definition"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Unique within this supplier. A Workbench refers to the Waypoint as <supplier machineName>#<id>.",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+          },
+          "definition": {
+            "$ref": "https://raw.githubusercontent.com/haxtheweb/waypoint-schema/main/schemas/waypoint.schema.json"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "url": { "type": "string", "format": "uri", "pattern": "^https?://" },
+    "urlOrNull": { "oneOf": [{ "$ref": "#/$defs/url" }, { "type": "null" }] }
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "meta": {
+    "name": "example-kit",
+    "machineName": "example-kit",
+    "priority": 0,
+    "description": "A two-page starter site for the hax kit validate tests.",
+    "version": "0.1.0",
+    "created": "2026-12-17T00:00:00.000Z",
+    "type": "skeleton",
+    "sourceUrl": "https://example.org/kits/example-kit",
+    "useCaseTitle": "Example Kit",
+    "useCaseDescription": "A two-page starter site for the hax kit validate tests.",
+    "useCaseImage": "@haxtheweb/haxcms-elements/lib/theme-screenshots/theme-polaris-flex-theme-thumb.jpg",
+    "category": ["Course"],
+    "tags": ["example"],
+    "attributes": []
+  },
+  "site": {
+    "name": "example-kit",
+    "description": "A two-page starter site for the hax kit validate tests.",
+    "theme": "polaris-flex-theme",
+    "license": "by",
+    "settings": {
+      "lang": "en-US",
+      "publishPagesOn": true,
+      "canonical": true,
+      "pathauto": false
+    }
+  },
+  "build": {
+    "type": "skeleton",
+    "structure": "from-skeleton",
+    "items": [
+      {
+        "id": "item-start",
+        "title": "Start here",
+        "slug": "start-here",
+        "order": 0,
+        "parent": null,
+        "indent": 0,
+        "content": "<p>Welcome. Read the next page when you are ready.</p>\n<simple-cta link=\"next-steps\" label=\"Next steps\"></simple-cta>",
+        "metadata": {}
+      },
+      {
+        "id": "item-next",
+        "title": "Next steps",
+        "slug": "next-steps",
+        "order": 1,
+        "parent": null,
+        "indent": 0,
+        "content": "<p>Edit this page to say what comes next.</p>\n<p>Back to <a href=\"start-here\">Start here</a>.</p>",
+        "metadata": {}
+      }
+    ],
+    "files": []
+  },
+  "theme": {
+    "element": "polaris-flex-theme",
+    "path": "@haxtheweb/polaris-theme/lib/polaris-flex-theme.js",
+    "name": "Polaris Flex"
+  },
+  "_skeleton": {
+    "fullThemeConfig": {
+      "element": "polaris-flex-theme",
+      "variables": {}
+    }
+  }
+}

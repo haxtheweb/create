@@ -1,0 +1,1102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/haxtheweb/waypoint-schema/main/schemas/waypoint.schema.json",
+  "title": "Waypoint definition",
+  "description": "What a Waypoint is and what it can do: identity, capabilities, baseline limits, data location, visitor tracking, cost, status and where to call. A native Waypoint is listed in its supplier's /.well-known/waypoint-supplier.json (see waypoint-supplier.schema.json); /.well-known/waypoint.json is still read for a host with one Waypoint. See SPEC.md.",
+  "type": "object",
+  "required": [
+    "waypoint",
+    "identity",
+    "capabilities",
+    "dataLocation",
+    "visitorTracking",
+    "cost"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "waypoint": {
+      "description": "Major version of the Waypoint spec this definition follows.",
+      "const": 1
+    },
+    "kind": {
+      "description": "native: the host speaks the Waypoint HTTP API and lists its endpoints here. adapter: a HAX client carries code for the provider's own API and this definition describes it. Defaults to native.",
+      "enum": ["native", "adapter"],
+      "default": "native"
+    },
+    "adapter": {
+      "description": "Name of the client adapter that speaks to this provider. Required when kind is adapter.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "identity": {
+      "$ref": "#/$defs/identity"
+    },
+    "destination": {
+      "description": "Where this Waypoint puts a site, in a few words people see after an arrow: a host name such as oer.hax.psu.edu, or a place such as Penn State GitLab. A label, not an address a Workbench calls.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "access": {
+      "description": "Who can see a site here, as a label people see: open (anyone), oer (anyone, as open educational material), course (people in a course or institution, after sign-in), private (only people the owner picks), stage (only the owner and their team, before launch), store (nobody: copies are stored, never launched). A label, not a guarantee; it must agree with capabilities, and a supplier must not use one it doesn't enforce. See SPEC.md.",
+      "enum": ["open", "oer", "course", "private", "stage", "store"]
+    },
+    "bridge": {
+      "description": "Set when calls to this Waypoint pass through a relay run by someone other than the owner, such as HAX's own bridge to Surge. People are shown who runs it.",
+      "type": "object",
+      "required": ["operator"],
+      "additionalProperties": false,
+      "properties": {
+        "operator": {
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "privacy": {
+          "$ref": "#/$defs/urlOrNull"
+        }
+      }
+    },
+    "build": {
+      "description": "How this host builds sites, as the host states it. isolated is true when every build runs in a throwaway environment, separate from the process that serves sites and the host's other builds, with no network access except fetching the site's own declared source. Leaving build out says nothing either way.",
+      "type": "object",
+      "required": ["isolated"],
+      "additionalProperties": false,
+      "properties": {
+        "isolated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "capabilities": {
+      "$ref": "#/$defs/capabilities"
+    },
+    "limits": {
+      "$ref": "#/$defs/limits"
+    },
+    "dataLocation": {
+      "description": "Where the Waypoint stores data: ISO 3166-1 alpha-2 country codes, EU, device (the person's own computer) or unknown.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^([A-Z]{2}|device|unknown)$"
+      }
+    },
+    "visitorTracking": {
+      "description": "Whether the host tracks visitors of sites launched there. When tracks is true, HAX can add a consent notice to those sites.",
+      "type": "object",
+      "required": ["tracks"],
+      "additionalProperties": false,
+      "properties": {
+        "tracks": {
+          "type": "boolean"
+        },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["analytics", "cookies", "access-logs"]
+          }
+        },
+        "cookieless": {
+          "description": "Sites launched here set and read no cookies: the host removes cookies from requests before they reach a site and from anything a site sends back. Cookies the host itself needs to sign visitors in, under visitorSignIn or privateBroadcast, are the only exception, and stay on the site's own host.",
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "tracks": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": ["kinds"],
+        "properties": {
+          "kinds": {
+            "minItems": 1
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "A cookieless Waypoint can't track with cookies.",
+          "if": {
+            "properties": {
+              "cookieless": {
+                "const": true
+              }
+            },
+            "required": ["cookieless"]
+          },
+          "then": {
+            "properties": {
+              "kinds": {
+                "not": {
+                  "contains": {
+                    "const": "cookies"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "cost": {
+      "description": "Shown as a badge linking to identity.plans. Never a price.",
+      "enum": ["free", "free-with-upgrades", "paid"]
+    },
+    "status": {
+      "type": "object",
+      "required": ["health"],
+      "additionalProperties": false,
+      "properties": {
+        "health": {
+          "$ref": "#/$defs/url"
+        },
+        "page": {
+          "$ref": "#/$defs/urlOrNull"
+        }
+      }
+    },
+    "connect": {
+      "$ref": "#/$defs/connect"
+    },
+    "endpoints": {
+      "$ref": "#/$defs/endpoints"
+    }
+  },
+  "allOf": [
+    {
+      "description": "An adapter names its adapter and lists no endpoints or build; a native Waypoint has a health check and endpoints.",
+      "if": {
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "const": "adapter"
+          }
+        }
+      },
+      "then": {
+        "required": ["adapter"],
+        "not": {
+          "anyOf": [
+            {
+              "required": ["endpoints"]
+            },
+            {
+              "required": ["connect"]
+            },
+            {
+              "required": ["bridge"]
+            },
+            {
+              "required": ["build"]
+            }
+          ]
+        }
+      },
+      "else": {
+        "required": ["status", "endpoints"],
+        "not": {
+          "required": ["adapter"]
+        }
+      }
+    },
+    {
+      "description": "A native Waypoint that signs people in with OAuth lists where to connect.",
+      "if": {
+        "not": {
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "adapter"
+            }
+          }
+        },
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "authenticate": {
+                "properties": {
+                  "methods": {
+                    "contains": {
+                      "const": "oauth2-pkce"
+                    }
+                  }
+                },
+                "required": ["methods"]
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": ["connect"]
+      }
+    },
+    {
+      "description": "A native Waypoint that stores copies can take them and hand them back.",
+      "if": {
+        "not": {
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "adapter"
+            }
+          }
+        },
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "beam": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "endpoints": {
+            "required": ["beams", "beam"]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "endpoints": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["beams"]
+                },
+                {
+                  "required": ["beam"]
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "A native Waypoint that publishes has a broadcast endpoint.",
+      "if": {
+        "not": {
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "adapter"
+            }
+          }
+        },
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "broadcast": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "endpoints": {
+            "required": ["broadcast"]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "endpoints": {
+            "not": {
+              "required": ["broadcast"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "A native Waypoint that offers preview has a preview endpoint.",
+      "if": {
+        "not": {
+          "required": ["kind"],
+          "properties": {
+            "kind": {
+              "const": "adapter"
+            }
+          }
+        },
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "preview": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                },
+                "required": ["available"]
+              }
+            },
+            "required": ["preview"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "endpoints": {
+            "required": ["preview"]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "endpoints": {
+            "not": {
+              "required": ["preview"]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "access open or oer: anyone can see a launched site, so it launches and doesn't restrict who sees it.",
+      "if": {
+        "required": ["access"],
+        "properties": {
+          "access": {
+            "enum": ["open", "oer"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "broadcast": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              },
+              "privateBroadcast": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "access course or private: the audience is restricted, so the Waypoint declares privateBroadcast.",
+      "if": {
+        "required": ["access"],
+        "properties": {
+          "access": {
+            "enum": ["course", "private"]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "required": ["privateBroadcast"],
+            "properties": {
+              "privateBroadcast": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "access stage: a copy only the owner and their team see, so the Waypoint declares preview or privateBroadcast.",
+      "if": {
+        "required": ["access"],
+        "properties": {
+          "access": {
+            "const": "stage"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "anyOf": [
+              {
+                "required": ["preview"],
+                "properties": {
+                  "preview": {
+                    "properties": {
+                      "available": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "required": ["privateBroadcast"],
+                "properties": {
+                  "privateBroadcast": {
+                    "properties": {
+                      "available": {
+                        "const": true
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "description": "access store: store-only, so the Waypoint beams and doesn't launch.",
+      "if": {
+        "required": ["access"],
+        "properties": {
+          "access": {
+            "const": "store"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "capabilities": {
+            "properties": {
+              "beam": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              },
+              "broadcast": {
+                "properties": {
+                  "available": {
+                    "const": false
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://"
+    },
+    "urlOrNull": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/url"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "urlTemplate": {
+      "description": "An absolute URL that may contain {name} (site name), {id} (job id) or {beam} (stored copy id).",
+      "type": "string",
+      "pattern": "^https?://[^\\s]+$"
+    },
+    "identity": {
+      "type": "object",
+      "required": ["name", "machineName", "owner"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Display name people see.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "machineName": {
+          "description": "Stable identifier, usually the provider's domain (sites.example.edu) or a short name for an adapter (github).",
+          "type": "string",
+          "pattern": "^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "icon": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "owner": {
+          "description": "The company, institution or person running the Waypoint.",
+          "type": "string",
+          "minLength": 1
+        },
+        "author": {
+          "description": "Who wrote this definition, when not the owner.",
+          "type": ["string", "null"]
+        },
+        "url": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "terms": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "privacy": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "plans": {
+          "description": "The provider's plans page, linked from the cost badge.",
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "keywords": {
+          "description": "Extra words people can search for this Waypoint by. Search only: a Workbench never shows them as badges or labels, so they can't claim anything the capabilities don't.",
+          "type": "array",
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 30
+          }
+        }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "required": ["available"],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "required": ["authenticate", "beam", "broadcast"],
+      "additionalProperties": false,
+      "properties": {
+        "authenticate": {
+          "description": "Sign in with this provider.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "methods": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["oauth2-pkce", "token", "provider"]
+              }
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["methods"],
+            "properties": {
+              "methods": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        "beam": {
+          "description": "Store a copy that can be pulled back to a Workbench.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "versioned": {
+              "description": "Earlier copies are kept and can be pulled back (git history, Drive versions).",
+              "type": "boolean"
+            },
+            "continuous": {
+              "description": "The host accepts a beam on every save, so a Workbench may wire this Waypoint to receive copies automatically.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "broadcast": {
+          "description": "Publish the site live. People see this as Launch.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "continuous": {
+              "description": "The host accepts a launch on every save, so a Workbench may wire this Waypoint to relaunch automatically.",
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        "preview": {
+          "description": "A private copy running on this host before it goes live, for hosts whose environment differs from the Workbench. Optional and uncommon.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true
+          },
+          "additionalProperties": false
+        },
+        "privateBroadcast": {
+          "description": "Publish to a restricted audience.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "methods": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["password", "identity-provider", "network"]
+              }
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["methods"],
+            "properties": {
+              "methods": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        "liveRuntime": {
+          "description": "Runs live code and plugins, not only static files. Higher security tier.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "runtimes": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["nodejs", "php"]
+              }
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["runtimes"],
+            "properties": {
+              "runtimes": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        "addresses": {
+          "description": "How a launched site gets its address.",
+          "type": "object",
+          "required": ["modes"],
+          "additionalProperties": false,
+          "properties": {
+            "modes": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "generated",
+                  "requested-name",
+                  "namespaced-name",
+                  "issued-subdomain",
+                  "own-domain"
+                ]
+              }
+            }
+          }
+        },
+        "takeDown": {
+          "description": "Who can take a launched site down. Shown before launch.",
+          "type": "object",
+          "required": ["level"],
+          "additionalProperties": false,
+          "properties": {
+            "level": {
+              "enum": ["self-serve", "by-request", "permanent"]
+            }
+          }
+        },
+        "visitorSignIn": {
+          "description": "A public site where visitors may sign in, without having to, for example so their progress can be kept. Restricting who can see a site is privateBroadcast.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "methods": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": ["password", "identity-provider"]
+              }
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["methods"],
+            "properties": {
+              "methods": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        "syndicate": {
+          "description": "Every launch here is also copied to the targets listed, by the host. People are shown each target before launching.",
+          "allOf": [
+            {
+              "$ref": "#/$defs/flag"
+            }
+          ],
+          "properties": {
+            "available": true,
+            "targets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/syndicationTarget"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "if": {
+            "properties": {
+              "available": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["targets"],
+            "properties": {
+              "targets": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "Launching needs an address mode and a take-down level.",
+          "if": {
+            "properties": {
+              "broadcast": {
+                "properties": {
+                  "available": {
+                    "const": true
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": ["addresses", "takeDown"]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": ["addresses"]
+                },
+                {
+                  "required": ["takeDown"]
+                },
+                {
+                  "required": ["preview"],
+                  "properties": {
+                    "preview": {
+                      "properties": {
+                        "available": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": ["privateBroadcast"],
+                  "properties": {
+                    "privateBroadcast": {
+                      "properties": {
+                        "available": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": ["liveRuntime"],
+                  "properties": {
+                    "liveRuntime": {
+                      "properties": {
+                        "available": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": ["visitorSignIn"],
+                  "properties": {
+                    "visitorSignIn": {
+                      "properties": {
+                        "available": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "required": ["syndicate"],
+                  "properties": {
+                    "syndicate": {
+                      "properties": {
+                        "available": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "accountCapabilities": {
+      "description": "Capability entries an account check may report, each shaped as in the definition.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authenticate": {
+          "$ref": "#/$defs/capabilities/properties/authenticate"
+        },
+        "beam": {
+          "$ref": "#/$defs/capabilities/properties/beam"
+        },
+        "broadcast": {
+          "$ref": "#/$defs/capabilities/properties/broadcast"
+        },
+        "preview": {
+          "$ref": "#/$defs/capabilities/properties/preview"
+        },
+        "privateBroadcast": {
+          "$ref": "#/$defs/capabilities/properties/privateBroadcast"
+        },
+        "liveRuntime": {
+          "$ref": "#/$defs/capabilities/properties/liveRuntime"
+        },
+        "addresses": {
+          "$ref": "#/$defs/capabilities/properties/addresses"
+        },
+        "takeDown": {
+          "$ref": "#/$defs/capabilities/properties/takeDown"
+        },
+        "visitorSignIn": {
+          "$ref": "#/$defs/capabilities/properties/visitorSignIn"
+        },
+        "syndicate": {
+          "$ref": "#/$defs/capabilities/properties/syndicate"
+        }
+      }
+    },
+    "limits": {
+      "description": "What anyone gets without signing in. The capabilities check reports an account's own limits.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tier": {
+          "type": ["string", "null"],
+          "maxLength": 60
+        },
+        "siteBytes": {
+          "$ref": "#/$defs/count"
+        },
+        "fileBytes": {
+          "$ref": "#/$defs/count"
+        },
+        "pages": {
+          "$ref": "#/$defs/count"
+        },
+        "sites": {
+          "$ref": "#/$defs/count"
+        }
+      }
+    },
+    "count": {
+      "description": "A whole number, or null when there is no limit or it isn't stated.",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "connect": {
+      "description": "OAuth 2.0 authorization code with PKCE (S256), public client, no secret.",
+      "type": "object",
+      "required": ["authorize", "token", "capabilities"],
+      "additionalProperties": false,
+      "properties": {
+        "authorize": {
+          "$ref": "#/$defs/url"
+        },
+        "token": {
+          "$ref": "#/$defs/url"
+        },
+        "capabilities": {
+          "description": "The live capabilities check: what this account can do now.",
+          "$ref": "#/$defs/url"
+        },
+        "account": {
+          "$ref": "#/$defs/url"
+        },
+        "sites": {
+          "description": "POST a name to set it aside for this account.",
+          "$ref": "#/$defs/url"
+        }
+      }
+    },
+    "endpoints": {
+      "type": "object",
+      "required": ["site", "jobs"],
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "description": "GET a site's state and address; DELETE takes it down when takeDown is self-serve.",
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "beams": {
+          "description": "POST a site archive to store a copy; GET lists stored copies.",
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "beam": {
+          "description": "GET one stored copy back as a site archive.",
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "broadcast": {
+          "description": "POST a site archive, or a stored copy's id, to launch it.",
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "preview": {
+          "description": "POST a site archive, or a stored copy's id, to run a private copy before launch.",
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "jobs": {
+          "$ref": "#/$defs/urlTemplate"
+        },
+        "cancel": {
+          "$ref": "#/$defs/urlTemplate"
+        }
+      }
+    },
+    "syndicationTarget": {
+      "type": "object",
+      "required": ["name", "owner", "takeDown"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Where the copy goes, as people should read it.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "owner": {
+          "description": "Who runs the target.",
+          "type": "string",
+          "minLength": 1
+        },
+        "url": {
+          "$ref": "#/$defs/urlOrNull"
+        },
+        "takeDown": {
+          "$ref": "#/$defs/capabilities/properties/takeDown"
+        }
+      }
+    }
+  }
+}
