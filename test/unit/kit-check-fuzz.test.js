@@ -70,6 +70,18 @@ test("tagBalance and codeInContent never throw on any markup", () => {
   );
 });
 
+test("a nested comment can't hide a tag, and an unclosed comment is reported", () => {
+  assert.ok(
+    kit.tagBalance("<!-<!---->-<my-el>").custom.length > 0 ||
+      kit.tagBalance("<!-<!---->-<my-el>").plain.length > 0,
+  );
+  assert.ok(kit.tagBalance("<p>a</p><!-- open").plain.length > 0);
+  assert.deepEqual(kit.tagBalance("<p>a<!-- x --></p>"), {
+    custom: [],
+    plain: [],
+  });
+});
+
 test("any <script>, inline handler or javascript: link is always found", () => {
   const dangerous = fc.constantFrom(
     "<script>x</script>",

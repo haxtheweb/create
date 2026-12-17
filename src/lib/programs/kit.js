@@ -307,8 +307,15 @@ export function tagBalance(html) {
   const custom = [];
   const plain = [];
   const stack = [];
-  const text = String(html).replace(/<!--[\s\S]*?-->/g, "");
+  // Strip comments until none are left, so a nested "<!-<!---->-" can't hide
+  // tags from the check; a comment that never closes is reported.
+  let text = String(html);
+  for (let before = null; before !== text; ) {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, "");
+  }
   const put = (name, msg) => (name.includes("-") ? custom : plain).push(msg);
+  if (text.includes("<!--")) plain.push(t("kitCommentNotClosed"));
   for (const m of text.matchAll(
     /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g,
   )) {

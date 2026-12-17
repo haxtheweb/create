@@ -796,6 +796,7 @@
   "kitTestSiteLink": "{file}: page \"{slug}\" links to \"{link}\", which is not a page in the site",
   "kitTestSitePages": "{file}: {count} pages laid out and checked",
   "kitTagNotClosed": "<{tag}> is not closed",
+  "kitCommentNotClosed": "An HTML comment is not closed",
   "kitTagClosesNothing": "</{tag}> closes nothing",
   "kitA11yTodo": "not checked yet: a Kit has no front-end code, so hax-plugin-check's axe layer has nothing to run on. Check page content with the hax-a11y-audit skill (https://github.com/haxtheweb/praw)",
   "kitDocMissing": "{file} is missing",
