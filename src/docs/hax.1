@@ -660,13 +660,13 @@ Scaffold without prompts; each hook gets a stub with its "Implements hook" docbl
 List every hook a plugin can implement, with when it runs and what it is for
 .TP
 .B hax plugin validate \--strict
-Check that the current folder is a valid HAXcms plugin (plugin.yaml, registries, haxProperties, hook docblocks); exit 1 if not, and with \--strict also on warnings
+Check that the current folder is a valid HAXcms plugin (plugin.yaml, registries, haxProperties, hook docblocks); exit 1 if not, and with \--strict also on warnings. The validator comes from the CLI's own install, never from the folder being checked
 .TP
 .B hax kit validate \--format json
 Run the file Kit checks on the current folder (a plugin of kind pack) and report each step as JSON; exit 1 if a step fails
 .TP
 .B hax waypoint validate .well\-known/waypoint\-supplier.json
-Check a Waypoint supplier file (or a definition) against waypoint\-schema; exit 1 if it is not valid
+Check a Waypoint supplier file (or a definition) against waypoint\-schema; exit 1 if it is not valid. It reads files on this computer only: no URL, no live mode, nothing fetched
 .TP
 .B hax audit theme \--format json
 .br

@@ -148,3 +148,39 @@ test("checkWaypointFile never throws on any JSON value", () => {
     RUNS,
   );
 });
+
+test("the skeleton schema check never throws on any JSON value and only returns problem lines", () => {
+  const { check } = kit.skeletonValidator();
+  const item = fc.record(
+    {
+      id: fc.oneof(fc.string(), fc.integer()),
+      title: fc.string(),
+      slug: fc.oneof(fc.string(), fc.constant("x/admin")),
+      order: fc.oneof(fc.integer(), fc.string(), fc.constant(null)),
+      parent: fc.oneof(fc.constant(null), fc.string()),
+      indent: fc.oneof(fc.integer(), fc.string()),
+      content: fc.string(),
+    },
+    { requiredKeys: [] },
+  );
+  const near = fc.record(
+    {
+      meta: fc.oneof(fc.object(), fc.anything()),
+      site: fc.oneof(fc.object(), fc.anything()),
+      build: fc.oneof(
+        fc.record({ items: fc.array(item, { maxLength: 4 }) }),
+        fc.anything(),
+      ),
+      choices: fc.anything(),
+    },
+    { requiredKeys: [] },
+  );
+  fc.assert(
+    fc.property(fc.oneof(near, fc.jsonValue()), (value) => {
+      const problems = check(value);
+      assert.ok(Array.isArray(problems));
+      for (const p of problems) assert.equal(typeof p, "string");
+    }),
+    RUNS,
+  );
+});

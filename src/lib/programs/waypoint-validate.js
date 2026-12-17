@@ -20,7 +20,8 @@ import { readDefinition, WaypointError } from "../waypoint.js";
 //   client    what the HAX CLI checks before it connects (src/lib/waypoint.js readDefinition, the same checks Make
 //             makes): https (plain http only on this computer, with --allow-http-localhost), every address on the
 //             definition's own origin, a health check and a jobs address, a preview address that isn't the launch one
-// Files are read as data; nothing is fetched.
+// Files are read as data; nothing is fetched. It takes no URL and has no live mode: trust lists come once trust list v2
+// (haxtheweb/kit-schema#8, haxtheweb/waypoint-schema#15) is merged.
 
 const SCHEMA_FILES = ["waypoint.schema.json", "waypoint-supplier.schema.json"];
 

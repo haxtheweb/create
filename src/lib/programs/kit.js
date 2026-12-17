@@ -22,8 +22,9 @@ import {
 // reviews a Kit's purpose, content, naming and media rights.
 
 const requireHere = createRequire(__filename);
-// the CLI's own package folder (dist/lib/programs/ in the built CLI)
-const CLI_ROOT = path.resolve(__dirname, "../../..");
+// the CLI's own package folder (dist/lib/programs/ in the built CLI). Security (checked-files-untrusted): validators
+// are looked up from here, never from the folder being checked
+export const CLI_ROOT = path.resolve(__dirname, "../../..");
 
 export const KIT_STEPS = {
   plugin: "kitStepPlugin",
@@ -99,6 +100,38 @@ function lineageValidator() {
   }
   return lineageCheck;
 }
+
+// The skeleton schema, for when hax-plugin-validate could not check a skeleton: the plugin spec lists
+// @haxtheweb/json-outline-schema-spec only as an optional peer, so a plain install has no copy for it to use. Taken
+// from the CLI's own install of that package, else the snapshot in src/lib/json-outline-schema (never from the Kit).
+// Ajv is set up as the plugin spec's validator sets it up (scripts/manifest-schema.mjs), so the answer is the one
+// hax-plugin-validate gives when the package is installed.
+let skeletonCheck = null;
+export function skeletonValidator() {
+  if (!skeletonCheck) {
+    const { schemas, source } = loadSchemaSet(
+      "@haxtheweb/json-outline-schema-spec",
+      [
+        "json-outline-schema.schema.json",
+        "haxcms-site.schema.json",
+        "skeleton.schema.json",
+      ],
+      "json-outline-schema",
+      "schema",
+    );
+    const ajv = schemaValidator(schemas, { strict: false });
+    const schema = schemas["skeleton.schema.json"];
+    skeletonCheck = {
+      source,
+      check: (value) => schemaProblems(ajv, schema, value),
+    };
+  }
+  return skeletonCheck;
+}
+
+// hax-plugin-validate's warning when it skipped a skeleton (scripts/validate.mjs in the plugin spec)
+export const skippedSkeleton = (w) =>
+  /json-outline-schema-spec not installed/.test(problemText(w));
 
 /**
  * @description HAX's own hax-site-check (haxcms-nodejs dist/lib/shared), what a HAXcms site import accepts.
@@ -448,7 +481,10 @@ function pluginStep(report) {
     return r.done();
   }
   for (const e of report.errors || []) r.error(problemText(e));
-  for (const w of report.warnings || []) r.warn(problemText(w));
+  // a skipped skeleton is checked in the skeleton step instead, so it is a note here, not a warning
+  for (const w of report.warnings || [])
+    if (skippedSkeleton(w)) r.note(problemText(w));
+    else r.warn(problemText(w));
   for (const n of report.notes || []) r.note(problemText(n));
   return r.done();
 }
@@ -624,15 +660,29 @@ function secretsStep(pack) {
 function skeletonStep(pack, report) {
   const r = step("skeleton");
   if (!pack.skeletons.length) r.error(t("kitSkeletonNone"));
-  // hax-plugin-validate only warns when it could not check the skeleton; a Kit that was not checked does not pass
-  const said = [...((report && report.warnings) || [])].map(problemText);
-  if (said.some((w) => /json-outline-schema-spec not installed/.test(w)))
-    r.error(t("kitSkeletonUnchecked"));
+  // hax-plugin-validate only warns when it could not check a skeleton against json-outline-schema; then the CLI
+  // checks it here, so the step works from a plain install
+  const unchecked =
+    !report || ((report && report.warnings) || []).some(skippedSkeleton);
+  const schema = unchecked ? skeletonValidator() : null;
+  if (schema)
+    r.note(
+      t("kitSkeletonCheckedHere", {
+        source: t(
+          schema.source === "package"
+            ? "kitSkeletonSourcePackage"
+            : "kitSkeletonSourceSnapshot",
+        ),
+      }),
+    );
   for (const sk of pack.skeletons) {
     if (sk.error) {
       r.error(t("kitSkeletonUnreadable", { file: sk.file, message: sk.error }));
       continue;
     }
+    if (schema)
+      for (const problem of schema.check(sk.data))
+        r.error(t("kitSkeletonInvalid", { file: sk.file, problem }));
     const list = items(sk);
     if (!list.length) r.error(t("kitSkeletonEmpty", { file: sk.file }));
     const ids = new Set();
