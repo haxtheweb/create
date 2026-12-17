@@ -7,7 +7,14 @@ import color from "picocolors";
 import { writeData } from "../logging.js";
 import { t } from "../i18n.js";
 import { discoverSchemaTargets, runValidator } from "./audit-schema.js";
-import { checkKit, isPack, kitPasses, printKitSteps } from "./kit.js";
+import {
+  CLI_ROOT,
+  checkKit,
+  isPack,
+  kitPasses,
+  printKitSteps,
+  skippedSkeleton,
+} from "./kit.js";
 
 // `hax plugin`: scaffold HAXcms plugins (spec: https://github.com/haxtheweb/haxcms-plugins, spec/09) and
 // list the hooks a plugin can implement. The hook picker preselects the hooks most plugins use (`common: true` in the
@@ -424,28 +431,32 @@ export async function validatePlugins(commandRun, deps = {}) {
     throw new Error(
       t("pluginValidateNone", { path: path.resolve(target || process.cwd()) }),
     );
-  // runValidator is async (it may ask before falling back to npx); --y answers that the same way hax audit schema does
+  // runValidator is async (it may ask before falling back to npx); --y answers that the same way hax audit schema does.
+  // Security (checked-files-untrusted): the validator is found from the CLI's own install (or the pinned npx
+  // fallback), never from the folder being checked, so a plugin can't bring the code that checks it
   const result = await run("plugin", targets, {
-    root: path.resolve(
-      target && !target.endsWith(".yaml") ? target : process.cwd(),
-    ),
+    root: CLI_ROOT,
     assumeYes: !!o.y,
   });
   if (!result.ok) throw new Error(result.error);
   const plugins = result.reports.map((r) => {
-    const x = {
-      file: r.file,
-      valid:
-        r.errors.length === 0 && (!o.strict || (r.warnings || []).length === 0),
-      errors: r.errors,
-      warnings: r.warnings || [],
-      tags: r.tags || r.derivedTags || [],
-    };
     // a file Kit is a plugin of kind pack: it also gets the Kit checks (hax kit validate), so both commands give
     // the same answer for it
     const dir =
       path.basename(r.file) === "plugin.yaml" ? path.dirname(r.file) : r.file;
-    if (isPack(dir)) {
+    const pack = isPack(dir);
+    // on a pack, a skeleton hax-plugin-validate skipped is checked by the Kit skeleton step, so it is not a warning
+    const warnings = (r.warnings || []).filter(
+      (w) => !pack || !skippedSkeleton(w),
+    );
+    const x = {
+      file: r.file,
+      valid: r.errors.length === 0 && (!o.strict || warnings.length === 0),
+      errors: r.errors,
+      warnings,
+      tags: r.tags || r.derivedTags || [],
+    };
+    if (pack) {
       const kit = checkKit(dir, r, deps);
       // the plugin step is this report, already listed above
       const steps = kit.steps.filter((s) => s.id !== "plugin");
