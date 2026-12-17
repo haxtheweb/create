@@ -1092,6 +1092,46 @@ test(
   },
 );
 
+// haxtheweb/issues#3535: the site's own plugin list (_config/plugins/
+// enabled.json, the public site-plugins entity) travels with the build, so
+// the pages are rendered with the static-capable plugins it names; every
+// other plugin leftover still stays out
+test(
+  "buildStaticSite carries the site's plugin list and nothing else under _config/plugins",
+  { ...opts, timeout: 60000 },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-plugins-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const write = (rel, body) => {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), body);
+      };
+      const list = JSON.stringify({ enabled: [], schemaVersion: 1 });
+      write("_config/plugins/enabled.json", list);
+      write("_config/plugins/plugins.yaml", "plugins: []\n");
+      write("_config/plugins/settings/stripe.json", "{}");
+      write("_config/plugins/stripe.secrets.json", "{}");
+      const out = path.join(parent, "out");
+      await buildStaticSite(root, out, "https://static.example/");
+      assert.equal(
+        fs.readFileSync(
+          path.join(out, "_config", "plugins", "enabled.json"),
+          "utf8",
+        ),
+        list,
+      );
+      assert.deepEqual(fs.readdirSync(path.join(out, "_config", "plugins")), [
+        "enabled.json",
+      ]);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
 // an unpublished page's sources (index.html and its .md/.json/... copies)
 // are not downloadable from the static host; site.json is copied unchanged
 test(

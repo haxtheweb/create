@@ -1814,14 +1814,38 @@ export function unpublishedPageFolders(root) {
 }
 
 // haxtheweb/issues#3447: a site's _config/ is public (regions, templates,
-// theme settings) and a static build copies it. Plugin enablement, plugin
-// settings and secrets belong to the HAXcms-level private cascade, never the
-// site; a site that ran an early plugin engine may still hold them under
-// _config/plugins/, so the build leaves that folder and any *.secrets.json out.
+// theme settings) and a static build copies it. Plugin settings and secrets
+// belong to the HAXcms-level private cascade, never the site; a site that ran
+// an early plugin engine may still hold them under _config/plugins/, so the
+// build leaves those and any *.secrets.json out. The one exception is the
+// site's own plugin list, _config/plugins/enabled.json (the public
+// site-plugins entity, haxtheweb/issues#3535): the build renders from its
+// copy, so the list has to travel or every static-capable plugin (such as
+// network-bar) is off in the published pages.
 const STATIC_PRIVATE_CONFIG_FILE = /\.secrets\.json$/i;
+const STATIC_SITE_PLUGIN_LIST = "enabled.json";
 export function staticPrivateConfigFolders(root) {
   const plugins = path.join(root, "_config", "plugins");
-  return fs.existsSync(plugins) ? [plugins] : [];
+  if (!fs.existsSync(plugins)) {
+    return [];
+  }
+  let entries = [];
+  try {
+    entries = fs.readdirSync(plugins, { withFileTypes: true });
+  } catch {
+    return [plugins];
+  }
+  const carriesList = entries.some(
+    (entry) => entry.isFile() && entry.name === STATIC_SITE_PLUGIN_LIST,
+  );
+  if (!carriesList) {
+    return [plugins];
+  }
+  return entries
+    .filter(
+      (entry) => !(entry.isFile() && entry.name === STATIC_SITE_PLUGIN_LIST),
+    )
+    .map((entry) => path.join(plugins, entry.name));
 }
 
 function copySiteForStaticBuild(from, to, skipDir, skipFolders = new Set()) {
