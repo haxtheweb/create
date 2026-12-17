@@ -2859,6 +2859,8 @@ export async function siteCommandDetected(commandRun) {
         if (commandRun.options.itemsImport) {
           let location = commandRun.options.itemsImport;
           let josImport = new JSONOutlineSchema();
+          // the folder of a local site.json, whose pages are read from disk
+          let localBase = null;
           // support for address, as in import from some place else
           if (
             location.startsWith("https://") ||
@@ -2898,13 +2900,61 @@ export async function siteCommandDetected(commandRun) {
             // Security (safe-local-paths): canonicalize + reject null bytes for local paths.
             const localPath = resolveLocalPath(location);
             let fileContents = await fs.readFileSync(localPath);
+            let parsed = null;
             if (location.endsWith(".json")) {
-              josImport.items = JSON.parse(fileContents);
+              parsed = JSON.parse(fileContents);
             } else if (location.endsWith(".yaml")) {
-              josImport.items = await load(fileContents);
+              parsed = await load(fileContents);
             }
+            // an items list (site:items) or a whole site.json (JSON Outline
+            // Schema, its items under "items"); a site.json's pages are read
+            // from the folder it sits in
+            if (
+              parsed &&
+              !Array.isArray(parsed) &&
+              Array.isArray(parsed.items)
+            ) {
+              parsed = parsed.items;
+              localBase = path.dirname(localPath);
+            }
+            josImport.items = parsed;
+          }
+          if (
+            josImport.items !== null &&
+            josImport.items !== undefined &&
+            (!Array.isArray(josImport.items) ||
+              josImport.items.some(
+                (item) =>
+                  !item || typeof item !== "object" || Array.isArray(item),
+              ))
+          ) {
+            log(t("siteItemsImportNotItems"), "error");
+            process.exitCode = 1;
+            break;
           }
           for (let i in josImport.items) {
+            if (
+              localBase &&
+              josImport.items[i].location &&
+              !josImport.items[i].content
+            ) {
+              // Security (safe-local-paths): a page file is read only from
+              // inside the folder of the site.json that lists it
+              const pageFile = path.resolve(
+                localBase,
+                String(josImport.items[i].location),
+              );
+              const rel = path.relative(localBase, pageFile);
+              josImport.items[i].content =
+                rel !== "" &&
+                !rel.startsWith("..") &&
+                !path.isAbsolute(rel) &&
+                fs.existsSync(pageFile) &&
+                fs.statSync(pageFile).isFile()
+                  ? fs.readFileSync(pageFile, "utf8")
+                  : "";
+              continue;
+            }
             if (josImport.items[i].location && !josImport.items[i].content) {
               // Security (ssrf-guarded-fetch): resolve each remote-controlled item location
               // against the import base via new URL() (so an absolute/
@@ -3137,6 +3187,22 @@ export async function siteCommandDetected(commandRun) {
       case "node:status": // easy mistype
       case "node:stats":
         try {
+          // without a prompt: --item-id is required, and the page's details
+          // are what it shows unless --node-op names another view
+          const nodeStatsNonInteractive =
+            commandRun.options.i === false || commandRun.options.y;
+          if (!commandRun.options.itemId && nodeStatsNonInteractive) {
+            console.error(
+              t("siteNodeStatsNeedsItemId", {
+                flag: "--item-id <id or slug>",
+              }),
+            );
+            process.exitCode = 1;
+            break;
+          }
+          if (!commandRun.options.nodeOp && nodeStatsNonInteractive) {
+            commandRun.options.nodeOp = "details";
+          }
           if (!commandRun.options.itemId) {
             commandRun.options.itemId = await p.select({
               message: t("siteSelectItemToEdit"),
@@ -3150,6 +3216,13 @@ export async function siteCommandDetected(commandRun) {
           if (commandRun.options.itemId) {
             let nodeOps = siteNodeStatsOperations();
             let page = activeHaxsite.loadNode(commandRun.options.itemId);
+            if (!page) {
+              console.error(
+                t("siteNodeStatsNoPage", { id: commandRun.options.itemId }),
+              );
+              process.exitCode = 1;
+              break;
+            }
             // select which aspect of this we are editing
             if (!commandRun.options.nodeOp) {
               commandRun.options.nodeOp = await p.select({

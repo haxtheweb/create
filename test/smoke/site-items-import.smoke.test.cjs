@@ -310,3 +310,70 @@ test("a missing import file imports nothing", opts, () => {
   assert.match(res.output, /0 nodes imported/);
   assert.equal(readSite(siteDir).items.length, before);
 });
+
+// "Import items (JOS / site.json)": a whole site.json imports its pages,
+// with each page's body read from the folder the site.json is in. It used to
+// stop with a TypeError (the file's top-level keys were taken as items).
+test("a whole site.json imports its pages with their bodies", opts, () => {
+  const sourceDir = createSite(env, workDir, "import-source");
+  const added = hax(
+    env,
+    [
+      "site",
+      "node:add",
+      "--title",
+      "Source page",
+      "--content",
+      "<p>source body text</p>",
+      ...NI,
+    ],
+    sourceDir,
+  );
+  assert.equal(added.status, 0, added.describe);
+  const siteDir = createSite(env, workDir, "import-whole");
+  const before = readSite(siteDir).items.length;
+  const res = hax(
+    env,
+    [
+      "site",
+      "site:items-import",
+      "--items-import",
+      path.join(sourceDir, "site.json"),
+      ...NI,
+    ],
+    siteDir,
+  );
+  assert.equal(res.status, 0, res.describe);
+  const manifest = readSite(siteDir);
+  assert.equal(
+    manifest.items.length,
+    before + readSite(sourceDir).items.length,
+  );
+  const page = manifest.items.find((item) => item.title === "Source page");
+  assert.ok(page, "the source page is imported");
+  assert.match(pageHtml(siteDir, page), /source body text/);
+});
+
+test(
+  "a file that is not a list of items imports nothing and fails",
+  opts,
+  () => {
+    const siteDir = path.join(workDir, "import-whole");
+    const before = readSite(siteDir).items.length;
+    for (const [name, body] of [
+      ["not-items.json", { a: 1 }],
+      ["scalars.json", [1, 2]],
+    ]) {
+      const file = path.join(workDir, name);
+      fs.writeFileSync(file, JSON.stringify(body));
+      const res = hax(
+        env,
+        ["site", "site:items-import", "--items-import", file, ...NI],
+        siteDir,
+      );
+      assert.equal(res.status, 1, res.describe);
+      assert.match(res.output, /needs a list of items/);
+    }
+    assert.equal(readSite(siteDir).items.length, before);
+  },
+);
