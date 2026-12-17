@@ -303,7 +303,7 @@ try {
 let pluginSystemLib = null;
 try {
   // optional: only in haxcms-nodejs releases with the plugin platform
-
+  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
   pluginSystemLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js");
 } catch {
   pluginSystemLib = null;
