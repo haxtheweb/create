@@ -124,6 +124,7 @@ cd my-hax-site && hax serve
 - Use the global `hax` command, not `npx hax` (that resolves to a different npm package).
 - Inside a site, run `hax site` (or `hax site --format json`) first. It reports the site, its key files, which files are managed, and the scriptable commands.
 - With `--format json` or `--format yaml`, stdout carries only the data, so it can be piped straight into `jq` or a parser. Progress messages go to stderr.
+- `node:add` and `node:edit` read `--format` as the format of `--content` (legacy). Use `--output-format json` (or `yaml`) there to get the result as data: the page's `id`, `title`, `slug`, `parent`, `order` and the fields `changed`. `--output-format` works on every other command too, the same as `--format`; prefer `--content-format` for the content.
 - A mistyped action (for example `hax site node:ad`) exits with status 1 and suggests the closest action.
 - `hax list --format json` describes every command, action and option, so you can discover the CLI without parsing `--help`.
 - `hax @name site:stats` runs against a site named in `~/.haxtheweb/aliases.yml` or a project `hax.aliases.yml`, from any folder. Create them with `hax alias add <name>` (inside the site, or `--root <folder>`), list them with `hax alias`, remove with `hax alias remove <name>`.
@@ -143,7 +144,14 @@ Usage: hax [options] [command]
 Options:
   --v                                 Verbose output
   --debug                             Output for developers
-  --format <char>                     Output format; json (default), yaml
+  --format <char>                     Output format; json (default), yaml. On
+                                      node:add / node:edit it is the format of
+                                      --content instead (legacy); use
+                                      --output-format there
+  --output-format <char>              Machine-readable output: json or yaml.
+                                      Works on every command, including
+                                      node:add / node:edit where --format means
+                                      the content format
   --path <char>                       where to perform operation
   --name <char>                       name of the project/web component
   --npm-client <char>                 npm client to use (must be installed) npm,

@@ -8,6 +8,7 @@
 > - Use the global `hax` command, never `npx hax` (a different npm package).
 > - Before bulk changes to a site, run `hax site site:archive` and `hax site site:validate`, then validate again after. Regenerate `llms.txt`, feeds, sitemap and the search index with `hax site site:rebuild`, never by hand.
 > - `hax list --format json` describes every command, action and option.
+> - `--format json|yaml` gives machine-readable output, except on `node:add` / `node:edit`, where `--format` is the content format (legacy): use `--output-format json` there (it works on every command) and `--content-format` for the content.
 
 This file provides comprehensive instructions for AI coding agents working within the HAX ecosystem. HAX (Headless Authoring eXperience) is a comprehensive web development ecosystem that enables rapid creation of accessible, performant web components and static sites. Follow these guidelines to set up, develop, test, and contribute effectively to HAX projects.
 

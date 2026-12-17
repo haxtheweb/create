@@ -26,7 +26,12 @@ import {
   rejectLeadingDash,
   rejectShellMetacharacters,
 } from "../utils.js";
-import { log, structuredOutputEnabled, writeData } from "../logging.js";
+import {
+  log,
+  structuredOutputEnabled,
+  writeData,
+  isStructuredFormat,
+} from "../logging.js";
 import { startThemeShells } from "./theme-shell.js";
 import {
   isSSRFError,
@@ -586,6 +591,31 @@ export function formatStructuredOutput(commandRun, value) {
     return value;
   }
   return JSON.stringify(value, null, 2);
+}
+
+// haxtheweb/issues#3542 V19: node:add / node:edit answer with a
+// machine-readable result only for --output-format json|yaml (their --format
+// is the content format). Returns true when it wrote one.
+export function nodeResultOutput(commandRun, value) {
+  const options = (commandRun && commandRun.options) || {};
+  const format = options.outputFormat;
+  if (!isStructuredFormat(format)) {
+    return false;
+  }
+  writeData(format === "yaml" ? dump(value) : JSON.stringify(value, null, 2));
+  return true;
+}
+
+// the fields of a page node:add / node:edit report
+export function nodeResultFields(item) {
+  const source = item && typeof item === "object" ? item : {};
+  const out = {};
+  ["id", "title", "slug", "parent", "order"].forEach((field) => {
+    if (typeof source[field] !== "undefined") {
+      out[field] = source[field];
+    }
+  });
+  return out;
 }
 
 function logStructuredOutput(commandRun, value, level = "info") {
@@ -3419,15 +3449,29 @@ export async function siteCommandDetected(commandRun) {
             });
             // only the id is needed for these item operations, and the
             // site loaded before the create doesn't hold the new page yet
+            let flagsChanged = [];
             if (createdId && Object.keys(flagEdits).length > 0) {
-              await applyNodeEdits(
+              flagsChanged = await applyNodeEdits(
                 activeHaxsite,
                 { id: createdId, title: createNodeBody.node.title },
                 flagEdits,
                 commandRun,
               );
             }
-            if (!commandRun.options.quiet) {
+            const wroteResult = nodeResultOutput(
+              commandRun,
+              Object.assign(
+                { action: "node:add" },
+                nodeResultFields(
+                  Object.assign(
+                    { title: createNodeBody.node.title },
+                    created.data,
+                  ),
+                ),
+                { changed: Array.isArray(flagsChanged) ? flagsChanged : [] },
+              ),
+            );
+            if (!commandRun.options.quiet && !wroteResult) {
               log(
                 `"${createNodeBody.node.title}" added to site${createdId ? ` (id: ${createdId})` : ""}`,
                 "info",
@@ -3485,7 +3529,13 @@ export async function siteCommandDetected(commandRun) {
               !commandRun.options.nodeOp &&
               Object.keys(nodeEdits).length > 0
             ) {
-              await applyNodeEdits(activeHaxsite, page, nodeEdits, commandRun);
+              const changed = await applyNodeEdits(
+                activeHaxsite,
+                page,
+                nodeEdits,
+                commandRun,
+              );
+              nodeEditResultOutput(commandRun, page, nodeEdits, changed);
               break;
             }
             if (!commandRun.options.nodeOp && nodeEditNonInteractive) {
@@ -3582,11 +3632,17 @@ export async function siteCommandDetected(commandRun) {
               }
               // ensure we set empty values, just not completely undefined values
               if (typeof propValue !== "undefined") {
-                await applyNodeEdits(
+                const changed = await applyNodeEdits(
                   activeHaxsite,
                   page,
                   { [nodeProp]: propValue },
                   commandRun,
+                );
+                nodeEditResultOutput(
+                  commandRun,
+                  page,
+                  { [nodeProp]: propValue },
+                  changed,
                 );
               }
             }
@@ -6766,6 +6822,26 @@ export function nodeEditRequests(page, edits, items = [], body = "") {
 // apply one or more field edits to a node through the same haxcms-nodejs
 // operations the API runs (haxtheweb/issues#3292), so a CLI edit leaves
 // site.json exactly as the same edit through the API would.
+// node:edit's --output-format result: the page's id and title after the
+// edit and what changed (a changed slug, parent or order is left out rather
+// than reported as it was before; the backend may have normalized it)
+export function nodeEditResultOutput(commandRun, page, edits, changed) {
+  const after = Object.assign({}, nodeResultFields(page));
+  const list = Array.isArray(changed) ? changed : [];
+  if (list.includes("title") && edits && typeof edits.title !== "undefined") {
+    after.title = pageTitleOrDefault(edits.title);
+  }
+  ["slug", "parent", "order"].forEach((field) => {
+    if (list.includes(field) || (field !== "slug" && list.includes("move"))) {
+      delete after[field];
+    }
+  });
+  return nodeResultOutput(
+    commandRun,
+    Object.assign({ action: "node:edit" }, after, { changed: list }),
+  );
+}
+
 export async function applyNodeEdits(activeHaxsite, page, edits, commandRun) {
   const options = commandRun && commandRun.options ? commandRun.options : {};
   const clean = {};

@@ -815,6 +815,96 @@ test(
       assert.equal(edited.title, "Two edited");
       assert.match(pageHtml(edited), /two edited/);
 
+      // haxtheweb/issues#3542 V19: --output-format json is the result as
+      // data; --format stays the content format on node:add / node:edit
+      const added = run(
+        [
+          "site",
+          "node:add",
+          "--title",
+          "Four",
+          "--slug",
+          "four",
+          "--content",
+          "# Four from markdown",
+          "--content-format",
+          "md",
+          "--output-format",
+          "json",
+          "--y",
+          "--no-i",
+        ],
+        siteDir,
+      );
+      const addResult = JSON.parse(added.stdout);
+      manifest = readSite();
+      const four = bySlug(manifest, "four");
+      assert.ok(four, "node:add --output-format json added the page");
+      assert.equal(addResult.action, "node:add");
+      assert.equal(addResult.id, four.id);
+      assert.equal(addResult.title, "Four");
+      assert.equal(addResult.slug, "four");
+      assert.deepEqual(addResult.changed, []);
+      assert.match(pageHtml(four), /Four from markdown/);
+      const legacy = run(
+        [
+          "site",
+          "node:add",
+          "--title",
+          "Five",
+          "--slug",
+          "five",
+          "--content",
+          "# Five legacy",
+          "--format",
+          "md",
+          "--y",
+          "--no-i",
+        ],
+        siteDir,
+      );
+      assert.doesNotThrow(() => legacy.stdout, "legacy --format runs");
+      manifest = readSite();
+      assert.match(pageHtml(bySlug(manifest, "five")), /Five legacy/);
+      const editedOut = run(
+        [
+          "site",
+          "node:edit",
+          "--item-id",
+          "four",
+          "--title",
+          "Four edited",
+          "--output-format",
+          "yaml",
+          "--y",
+          "--no-i",
+        ],
+        siteDir,
+      );
+      assert.match(editedOut.stdout, /^action: node:edit$/m);
+      assert.match(editedOut.stdout, new RegExp("^id: " + four.id + "$", "m"));
+      assert.match(editedOut.stdout, /^title: Four edited$/m);
+      assert.match(editedOut.stdout, /^changed:\n {2}- title$/m);
+      const badOutput = spawnSync(
+        process.execPath,
+        [
+          CLI,
+          "site",
+          "node:edit",
+          "--item-id",
+          "four",
+          "--title",
+          "x",
+          "--output-format",
+          "md",
+          "--y",
+          "--no-i",
+        ],
+        { encoding: "utf8", env: ISOLATED_ENV, cwd: siteDir, timeout: 30000 },
+      );
+      assert.equal(badOutput.status, 1);
+      assert.match(badOutput.stderr, /--output-format must be json or yaml/);
+
       const itemsFile = path.join(parentDir, "items.json");
       run(
         [

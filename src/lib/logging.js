@@ -69,6 +69,49 @@ export function isStructuredFormat(format) {
   return format === "json" || format === "yaml";
 }
 
+// haxtheweb/issues#3542 V19: on these actions --format has always named the
+// format of --content (legacy), so their machine-readable output is chosen
+// with --output-format only.
+export const CONTENT_FORMAT_ACTIONS = ["node:add", "node:edit"];
+
+export function isContentFormatAction(commandRun) {
+  return (
+    !!commandRun &&
+    commandRun.command === "site" &&
+    !!commandRun.arguments &&
+    CONTENT_FORMAT_ACTIONS.includes(commandRun.arguments.action)
+  );
+}
+
+/**
+ * Settle the output format once the arguments are parsed. --output-format
+ * json|yaml chooses machine-readable output on every command; elsewhere it is
+ * the same as --format (and wins over it), on node:add / node:edit it is the
+ * only way to ask for it, since --format there is the content format.
+ * Returns the output format ("json", "yaml" or "") and throws an error with
+ * code OUTPUT_FORMAT_INVALID (and the value) on a value that is not one.
+ */
+export function resolveOutputFormat(commandRun) {
+  const options = commandRun.options;
+  const asked = options.outputFormat;
+  if (typeof asked !== "undefined" && asked !== null) {
+    if (!isStructuredFormat(asked)) {
+      const error = new Error("OUTPUT_FORMAT_INVALID");
+      error.code = "OUTPUT_FORMAT_INVALID";
+      error.value = String(asked);
+      throw error;
+    }
+    if (!isContentFormatAction(commandRun)) {
+      options.format = asked;
+    }
+    return asked;
+  }
+  if (isContentFormatAction(commandRun)) {
+    return "";
+  }
+  return isStructuredFormat(options.format) ? options.format : "";
+}
+
 export function enableStructuredOutput() {
   if (structuredOutput) {
     return;
