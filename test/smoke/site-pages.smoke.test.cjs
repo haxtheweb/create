@@ -355,3 +355,29 @@ test("node:add --content still drops script and event handlers", opts, () => {
     "answer key kept next to removed handler",
   );
 });
+
+// node:stats without a prompt: --item-id is required and the page's details
+// are shown unless --node-op names another view. It used to open its menu
+// even with --no-i, which hangs a script whose stdin stays open.
+test("node:stats runs without prompting under --no-i", opts, () => {
+  const dir = site();
+  const home = readSite(dir).items[0];
+  const res = hax(
+    env,
+    ["site", "node:stats", "--item-id", home.id, "--format", "json", ...NI],
+    dir,
+  );
+  assert.equal(res.status, 0, res.describe);
+  assert.ok(res.output.indexOf(home.id) !== -1, "the page's details");
+  assert.doesNotMatch(res.output, /Page as Markdown/, "no menu");
+  const missing = hax(env, ["site", "node:stats", ...NI], dir);
+  assert.equal(missing.status, 1, missing.describe);
+  assert.match(missing.output, /needs --item-id/);
+  const unknown = hax(
+    env,
+    ["site", "node:stats", "--item-id", "no-such-page", ...NI],
+    dir,
+  );
+  assert.equal(unknown.status, 1, unknown.describe);
+  assert.match(unknown.output, /no page with id or slug/);
+});
