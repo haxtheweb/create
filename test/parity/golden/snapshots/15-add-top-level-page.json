@@ -26,7 +26,7 @@
         "path": "@haxtheweb/clean-two/clean-two.js",
         "name": "Clean Two",
         "thumbnail": "@haxtheweb/haxcms-elements/lib/theme-screenshots/theme-clean-two-thumb.jpg",
-        "description": "Start with a blank site using the Clean Two",
+        "description": "Online courses with a compact menu rail and a tool column for search, print and progress beside each lesson.",
         "category": [
           "Course"
         ],
@@ -67,7 +67,8 @@
         "metadata": {
           "published": true,
           "hideInMenu": false,
-          "tags": []
+          "tags": [],
+          "locked": false
         }
       },
       "L1": {
@@ -80,6 +81,9 @@
         "title": "Getting started",
         "description": "",
         "metadata": {
+          "published": true,
+          "locked": false,
+          "hideInMenu": false,
           "images": [],
           "videos": []
         }

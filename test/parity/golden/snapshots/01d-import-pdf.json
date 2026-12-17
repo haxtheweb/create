@@ -26,7 +26,7 @@
         "path": "@haxtheweb/clean-two/clean-two.js",
         "name": "Clean Two",
         "thumbnail": "@haxtheweb/haxcms-elements/lib/theme-screenshots/theme-clean-two-thumb.jpg",
-        "description": "Start with a blank site using the Clean Two",
+        "description": "Online courses with a compact menu rail and a tool column for search, print and progress beside each lesson.",
         "category": [
           "Course"
         ],
@@ -67,7 +67,11 @@
         "parent": null,
         "title": "Unit One",
         "description": "",
-        "metadata": {}
+        "metadata": {
+          "published": true,
+          "locked": false,
+          "hideInMenu": false
+        }
       },
       "L1": {
         "id": "L1",
@@ -78,7 +82,11 @@
         "parent": "L0",
         "title": "Lesson A",
         "description": "",
-        "metadata": {}
+        "metadata": {
+          "published": true,
+          "locked": false,
+          "hideInMenu": false
+        }
       },
       "L2": {
         "id": "L2",
@@ -89,7 +97,11 @@
         "parent": "L0",
         "title": "Lesson B",
         "description": "",
-        "metadata": {}
+        "metadata": {
+          "published": true,
+          "locked": false,
+          "hideInMenu": false
+        }
       },
       "L3": {
         "id": "L3",
@@ -100,7 +112,11 @@
         "parent": null,
         "title": "Unit Two",
         "description": "",
-        "metadata": {}
+        "metadata": {
+          "published": true,
+          "locked": false,
+          "hideInMenu": false
+        }
       }
     },
     "location": "<sites>/SITE_NAME/index.html"
