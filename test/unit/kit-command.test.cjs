@@ -76,18 +76,38 @@ test("the plugin step is the hax-plugin-validate report; no report fails it", ()
   assert.equal(r.ok, false);
 });
 
-test("a skeleton hax-plugin-validate could not check fails the skeleton step", () => {
-  const r = run(GOOD, {
-    ...cleanReport(GOOD),
-    warnings: [
-      {
-        path: SKELETON,
-        message:
-          "@haxtheweb/json-outline-schema-spec not installed; skeleton not validated",
-      },
-    ],
-  });
-  assert.equal(stepOf(r, "skeleton").status, "fail");
+// hax-plugin-validate's warning when json-outline-schema-spec is not installed beside it
+const SKIPPED = {
+  path: SKELETON,
+  message:
+    "@haxtheweb/json-outline-schema-spec not installed; skeleton not validated",
+};
+const skippedReport = (dir) => ({ ...cleanReport(dir), warnings: [SKIPPED] });
+
+test("a skeleton hax-plugin-validate skipped is checked by the CLI against json-outline-schema", () => {
+  // a plain install: the plugin step only notes the skip, and the skeleton step checks it from the snapshot
+  let r = run(GOOD, skippedReport(GOOD));
+  assert.equal(r.ok, true);
+  assert.equal(stepOf(r, "plugin").status, "pass");
+  assert.match(stepOf(r, "plugin").notes.join(" "), /not installed/);
+  assert.equal(stepOf(r, "skeleton").status, "pass");
+  assert.match(stepOf(r, "skeleton").notes[0], /checked here/);
+  assert.equal(kit.skeletonValidator().source, "snapshot");
+  // a skeleton the schema rejects fails the step
+  const bad = brokenKit((d) =>
+    editSkeleton(d, (sk) => {
+      sk.build.items[0].order = "first";
+      delete sk.meta;
+    }),
+  );
+  r = run(bad, skippedReport(bad));
+  const sk = stepOf(r, "skeleton");
+  assert.equal(sk.status, "fail");
+  assert.ok(sk.errors.some((e) => /\/build\/items\/0\/order/.test(e)));
+  assert.ok(sk.errors.some((e) => /required property 'meta'/.test(e)));
+  // when hax-plugin-validate did check it, the CLI does not check it again
+  r = run(bad, cleanReport(bad));
+  assert.equal(stepOf(r, "skeleton").status, "pass");
 });
 
 test("declarative: code, code keys, code folders, links and code in pages all fail", () => {
@@ -435,6 +455,106 @@ test("hax plugin validate runs the Kit checks on a pack, and a failing Kit check
       { runValidator: fake(code) },
     );
     assert.equal(r.plugins[0].kit, undefined);
+  } finally {
+    process.stdout.write = realWrite;
+    process.exitCode = undefined;
+  }
+});
+
+// a plugin folder with its own copy of the plugin spec installed, whose validator writes a marker file if it runs
+function plantValidator(dir) {
+  const spec = path.join(
+    dir,
+    "node_modules",
+    "@haxtheweb",
+    "haxcms-plugin-spec",
+  );
+  fs.mkdirSync(path.join(spec, "scripts"), { recursive: true });
+  fs.writeFileSync(
+    path.join(spec, "package.json"),
+    JSON.stringify({
+      name: "@haxtheweb/haxcms-plugin-spec",
+      bin: { "hax-plugin-validate": "scripts/validate.mjs" },
+    }),
+  );
+  const ran = path.join(dir, "planted-validator-ran");
+  fs.writeFileSync(
+    path.join(spec, "scripts", "validate.mjs"),
+    `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(ran)}, "ran");\nconsole.log("[]");\n`,
+  );
+  return { spec, ran };
+}
+
+test("hax plugin validate and hax kit validate never run a validator planted in the folder they check", async () => {
+  const { runValidator } = require("../../src/lib/programs/audit-schema.js");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-plugin-planted-"));
+  const code = path.join(root, "code-plugin");
+  plugin.writeScaffold(
+    code,
+    plugin.scaffoldPlugin({ id: "code-plugin", hooks: [] }),
+  );
+  const pack = brokenKit();
+  const realWrite = process.stdout.write;
+  process.stdout.write = () => true;
+  try {
+    for (const [dir, command] of [
+      [code, plugin.validatePlugins],
+      [pack, kit.validateKits],
+    ]) {
+      const { spec, ran } = plantValidator(dir);
+      const spawned = [];
+      // the real runValidator, with the process it starts recorded instead of run
+      const deps = {
+        runValidator: (kind, files, opts) =>
+          runValidator(kind, files, {
+            ...opts,
+            spawn: (cmd, args) => {
+              spawned.push([cmd, ...args].join(" "));
+              return {
+                stdout: JSON.stringify(
+                  files.map((f) => cleanReport(f.replace(/plugin\.yaml$/, ""))),
+                ),
+              };
+            },
+          }),
+      };
+      await command(
+        { options: { format: "json", y: true }, arguments: { name: dir } },
+        deps,
+      );
+      assert.equal(spawned.length, 1);
+      // Security (checked-files-untrusted): the validator is the CLI's own or the pinned npx one, never the planted copy
+      assert.ok(!spawned[0].includes(spec), spawned[0]);
+      assert.ok(!spawned[0].includes(path.join(dir, "node_modules")));
+      assert.equal(fs.existsSync(ran), false);
+    }
+  } finally {
+    process.stdout.write = realWrite;
+    process.exitCode = undefined;
+  }
+});
+
+test("hax plugin validate on a pack: a skipped skeleton is not a warning, so --strict gives the Kit check's answer", async () => {
+  const dir = brokenKit();
+  const realWrite = process.stdout.write;
+  process.stdout.write = () => true;
+  try {
+    const r = await plugin.validatePlugins(
+      {
+        options: { format: "json", strict: true },
+        arguments: { name: dir },
+      },
+      {
+        runValidator: async () => ({
+          ok: true,
+          via: "local",
+          reports: [skippedReport(dir)],
+        }),
+      },
+    );
+    assert.deepEqual(r.plugins[0].warnings, []);
+    assert.equal(r.plugins[0].kit.valid, true);
+    assert.equal(r.valid, true);
   } finally {
     process.stdout.write = realWrite;
     process.exitCode = undefined;
