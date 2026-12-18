@@ -1,0 +1,96 @@
+name: publish
+# Publishes @haxtheweb/create to npm with npm trusted publishing (OIDC), so no npm token is
+# stored anywhere and npm adds provenance on its own (haxtheweb/issues#3543).
+#
+# It publishes the commit that ubiquity tagged v<version>, and only runs when
+# started by hand (or, later, by the private ubiquity
+# conductor through workflow_dispatch). Merging to the default branch never
+# publishes, and ubiquity's local `npm publish` keeps working until it is
+# switched over.
+#
+# Setup on npmjs.com (once): add a trusted publisher for @haxtheweb/create pointing at
+# haxtheweb/create, workflow file publish.yml, environment "release"
+# (scripts/npm-trust.sh in haxtheweb/webcomponents does this for every package).
+# In this repo: create a "release" environment that requires maintainer approval.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish, e.g. 26.12.1. Publishes the commit tagged v<version>, which must have that version in package.json."
+        required: true
+        type: string
+      dry-run:
+        description: "Pack and run npm publish --dry-run only"
+        required: false
+        default: false
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    name: "npm publish @haxtheweb/create"
+    # Only a run started from the default branch can publish.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      HUSKY: "0"
+    steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/v${{ inputs.version }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+      - name: Use npm 11 (trusted publishing needs 11.5.1 or later)
+        run: npm install -g npm@11.21.3
+      - name: Check the requested version
+        id: check
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          NAME=$(node -p "require('./package.json').name")
+          CURRENT=$(node -p "require('./package.json').version")
+          if [ "$REQUESTED" != "$CURRENT" ]; then
+            echo "::error::package.json at tag v$REQUESTED says $CURRENT, not $REQUESTED."
+            exit 1
+          fi
+          if npm view "$NAME@$CURRENT" version >/dev/null 2>&1; then
+            echo "$NAME@$CURRENT is already on npm; nothing to publish." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install
+        if: steps.check.outputs.skip != 'true'
+        run: npm ci --no-audit --no-fund
+      - name: Build
+        if: steps.check.outputs.skip != 'true'
+        run: npm run build
+      - name: Test
+        if: steps.check.outputs.skip != 'true'
+        run: npm test
+      - name: Publish
+        if: steps.check.outputs.skip != 'true'
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "$DRY_RUN" = "true" ]; then
+            npm publish --provenance --access public --dry-run
+          else
+            npm publish --provenance --access public
+            echo "Published $(node -p "require('./package.json').name")@$VERSION with provenance." >> "$GITHUB_STEP_SUMMARY"
+          fi
