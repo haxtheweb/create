@@ -923,6 +923,53 @@ test("setup:replit copies the .replit config into the site", opts, async () => {
   );
 });
 
+test(
+  "setup:vercel writes the 404 function and adds its rewrites after the site's own",
+  opts,
+  async () => {
+    resetMocks();
+    const config = path.join(SITE_DIR, "vercel.json");
+    const fn = path.join(SITE_DIR, "api", "haxcms-not-found.js");
+    fs.writeFileSync(
+      config,
+      JSON.stringify({
+        outputDirectory: "_static",
+        rewrites: [{ source: "/old", destination: "/new" }],
+      }),
+    );
+    try {
+      let exitCode = await runSite({
+        command: "site",
+        arguments: { action: "setup:vercel" },
+        options: { quiet: true, i: true, y: true },
+      });
+      assert.equal(exitCode, 0);
+      assert.ok(fs.existsSync(fn), "function written");
+      const written = JSON.parse(fs.readFileSync(config, "utf8"));
+      assert.equal(written.outputDirectory, "_static");
+      assert.equal(written.rewrites.length, 3);
+      assert.deepEqual(written.rewrites[0], {
+        source: "/old",
+        destination: "/new",
+      });
+      // again: nothing added twice
+      exitCode = await runSite({
+        command: "site",
+        arguments: { action: "setup:vercel" },
+        options: { quiet: true, i: true, y: true },
+      });
+      assert.equal(exitCode, 0);
+      assert.equal(
+        JSON.parse(fs.readFileSync(config, "utf8")).rewrites.length,
+        3,
+      );
+    } finally {
+      fs.rmSync(config, { force: true });
+      fs.rmSync(path.join(SITE_DIR, "api"), { recursive: true, force: true });
+    }
+  },
+);
+
 // --- site:html / site:md / site:schema ---
 
 test("site:html writes the whole site as HTML to --to-file", opts, async () => {

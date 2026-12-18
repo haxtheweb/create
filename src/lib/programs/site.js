@@ -83,6 +83,11 @@ import {
 // via invokeRoute() (same pattern as download-skeleton below), so no cloud
 // (open-apis.hax.cloud) URLs are referenced and the xlsx advisory is gone.
 import packageJson from "../../../package.json" with { type: "json" };
+import {
+  FUNCTION_FILE as VERCEL_FUNCTION_FILE,
+  apiSlugs as vercelApiSlugs,
+  setupVercel,
+} from "../vercel-setup.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 import * as allRoutesLib from "@haxtheweb/haxcms-nodejs/dist/lib/allRoutes.js";
 import * as josfile from "@haxtheweb/haxcms-nodejs/dist/lib/JSONOutlineSchema.js";
@@ -2650,6 +2655,7 @@ export function siteActions() {
     { value: "setup:github-actions", label: t("siteActionSetupGithubActions") },
     { value: "setup:gitlab-ci", label: t("siteActionSetupGitlabCi") },
     { value: "setup:replit", label: t("siteActionSetupReplit") },
+    { value: "setup:vercel", label: t("siteActionSetupVercel") },
     { value: "issue:general", label: t("siteActionIssueGeneral") },
     { value: "issue:theme", label: t("siteActionIssueTheme") },
   ];
@@ -4810,6 +4816,59 @@ export async function siteCommandDetected(commandRun) {
             );
           }
         } catch (e) {
+          log(formatErrorForLogging(e), "error");
+        }
+        break;
+      case "setup:vercel":
+        // missing paths answer agents with a JSON or markdown 404 on Vercel
+        // (haxtheweb/issues#3550); see src/lib/vercel-setup.js
+        try {
+          const done = setupVercel(
+            activeHaxsite.directory,
+            fs.readFileSync(
+              path.resolve(
+                __dirname,
+                "../../templates/sitedotfiles/_vercel_haxcms-not-found.js",
+              ),
+              "utf8",
+            ),
+            { overwrite: !!commandRun.options.y },
+          );
+          if (done.error) {
+            process.exitCode = 1;
+            log(
+              t(
+                done.error === "routes"
+                  ? "siteVercelSetupRoutes"
+                  : done.error === "function-exists"
+                    ? "siteVercelSetupFunctionExists"
+                    : "siteVercelSetupInvalid",
+                { file: VERCEL_FUNCTION_FILE },
+              ),
+              "error",
+            );
+            break;
+          }
+          const clash = vercelApiSlugs(activeHaxsite.manifest);
+          if (clash.length > 0) {
+            log(
+              t("siteVercelSetupApiSlugs", { slugs: clash.join(", ") }),
+              "warn",
+            );
+          }
+          if (commandRun.options.format) {
+            logStructuredOutput(commandRun, {
+              function: VERCEL_FUNCTION_FILE,
+              functionWritten: done.functionWritten,
+              configChanged: done.configChanged,
+            });
+          } else if (!commandRun.options.quiet) {
+            p.note(
+              `🚀 ${t("siteVercelSetupReady")}\n\n${t("siteNextSteps")}\n1. ${t("sitePushChanges", { command: color.bold('git add vercel.json api && git commit -m "Answer agents with readable 404s on Vercel" && git push') })}\n2. ${t("siteVercelSetupCheck", { command: color.bold("curl -i -H 'Accept: text/markdown' https://<your-site>/no-such-page") })}`,
+            );
+          }
+        } catch (e) {
+          process.exitCode = 1;
           log(formatErrorForLogging(e), "error");
         }
         break;
