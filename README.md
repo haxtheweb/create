@@ -451,6 +451,9 @@ setup:gitlab-ci - Setup GitLab CI deployment
 
 setup:replit - Setup Replit configuration
 
+setup:vercel - Setup Vercel 404s that agents can
+                                  read
+
 issue:general - Issue: Submit an issue or
                                   suggestion
 
