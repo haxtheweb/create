@@ -302,6 +302,17 @@ try {
   staticPagesLib = null;
 }
 
+// haxtheweb/issues#3513: which plugins a static copy carries and which of
+// its pages use blocks that need the live site. Older releases have none;
+// then nothing is reported.
+let staticPluginsLib = null;
+try {
+  // optional: only in haxcms-nodejs releases that carry plugin front ends
+  staticPluginsLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/staticPlugins.js");
+} catch {
+  staticPluginsLib = null;
+}
+
 // haxtheweb/issues#3364: importer plugins (import.platform) run through the
 // installed haxcms-nodejs's plugin system, the same one the dashboard and
 // haxcms-mcp use. Older releases have none; then only core's importers exist.
@@ -2349,6 +2360,22 @@ export async function buildStaticSite(
   stripServerOnlyFromStaticBuild(out);
   writeStaticRootMarkdown(out, site, domain);
   const cdn = staticBuildCdn(out, requestedCdn);
+  // what the copy carries of the site's plugins, and the pages whose blocks
+  // need the live site (haxtheweb/issues#3513), said before anything is drawn
+  let plugins = { carried: [], liveOnly: [] };
+  if (
+    staticPluginsLib &&
+    typeof staticPluginsLib.staticPluginReport === "function"
+  ) {
+    try {
+      plugins = await staticPluginsLib.staticPluginReport(site);
+    } catch {
+      plugins = { carried: [], liveOnly: [] };
+    }
+    if (options && typeof options.onPluginReport === "function") {
+      options.onPluginReport(plugins);
+    }
+  }
   const renderer = !!(
     staticPagesLib && typeof staticPagesLib.renderStaticPages === "function"
   );
@@ -2428,7 +2455,7 @@ export async function buildStaticSite(
       }
     }
   }
-  return { out, pages, renderer, cdn, shells };
+  return { out, pages, renderer, cdn, shells, plugins };
 }
 
 /**
@@ -5757,6 +5784,28 @@ export async function siteCommandDetected(commandRun) {
             ),
             commandRun.options.cdn,
             {
+              // pages whose plugin blocks need the live site, told first
+              // (haxtheweb/issues#3513); a notice stands in for each block
+              onPluginReport: (report) => {
+                if (
+                  commandRun.options.format ||
+                  commandRun.options.quiet ||
+                  !report ||
+                  !Array.isArray(report.liveOnly)
+                ) {
+                  return;
+                }
+                for (const plugin of report.liveOnly) {
+                  log(
+                    t("siteBuildStaticLiveOnly", {
+                      count: plugin.pages.length,
+                      title: plugin.title,
+                      pages: plugin.pages.join(", "),
+                    }),
+                    "warn",
+                  );
+                }
+              },
               // the theme's code for server-drawn pages, when the build has
               // none: asked first in a terminal unless --y
               installTheme:
