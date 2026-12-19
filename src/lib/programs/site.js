@@ -308,6 +308,7 @@ try {
 let staticPluginsLib = null;
 try {
   // optional: only in haxcms-nodejs releases that carry plugin front ends
+  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
   staticPluginsLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/staticPlugins.js");
 } catch {
   staticPluginsLib = null;
