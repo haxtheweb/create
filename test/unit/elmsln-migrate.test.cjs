@@ -34,6 +34,10 @@ const {
   suggestLink,
   tail,
   ElmslnMigrateError,
+  embedFromKey,
+  keyEntry,
+  parseCsv,
+  readMediaKey,
 } = require("../../src/lib/programs/elmsln-migrate.js");
 
 const PNG = Buffer.from(
@@ -984,4 +988,202 @@ test("fetchOnHosts refuses a first address off the named hosts, an odd scheme an
     fetchOnHosts("https://old.example.edu/a", options, loop),
   );
   assert.equal(calls, 6);
+});
+
+// --key: the key.csv the ELMS:LN media collection (migrationmedia.py) writes,
+// beside a files/<host>/<path> folder of everything already copied over
+function makeKey(root, rows, files) {
+  const dir = path.join(root, "media");
+  for (const [rel, data] of Object.entries(files)) {
+    const f = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(f), { recursive: true });
+    fs.writeFileSync(f, data);
+  }
+  const q = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+  const lines = [
+    "old_url,asset_key,kind,local_paths,external,elements,ready",
+    ...rows.map((r) =>
+      [
+        r.old,
+        r.key || "k",
+        r.kind || "file",
+        r.paths,
+        "",
+        r.elements || "",
+        r.ready || "yes",
+      ]
+        .map(q)
+        .join(","),
+    ),
+  ];
+  fs.writeFileSync(path.join(dir, "key.csv"), lines.join("\n") + "\n");
+  return path.join(dir, "key.csv");
+}
+
+test("parseCsv reads quoted fields, doubled quotes and CRLF", () => {
+  assert.deepEqual(parseCsv('a,b\r\n"x, y","say ""hi"""\n'), [
+    ["a", "b"],
+    ["x, y", 'say "hi"'],
+  ]);
+});
+
+test("--key: rescued, renamed and fallback files, and embeds, with no network", async () => {
+  const root = tmp("elmsln-mig-key-");
+  const M = "https://media.aanda.psu.edu";
+  const C = "https://courses.aanda.psu.edu";
+  const site = makeSite(path.join(root, "music011"), [
+    {
+      html: [
+        // a dead host, rescued from the courses host's legacy folder
+        '<p><img src="https://elimedia.psu.edu/sites/default/files/imagecache/none/images/q5.png" alt="Quiz 5"></p>',
+        // a PageSpeed name standing for the real image
+        `<p><img src="${C}/arch170n/sites/courses/aa/arch170n/files/xkatz.jpg.pagespeed.ic.AbC.webp" alt="Katz"></p>`,
+        // a caption name that only exists without its _0
+        `<p><a href="${M}/sites/media/aa/files/captions/caption-400_0.vtt">captions</a></p>`,
+        // media embeds: audio with captions, and H5P
+        `<iframe src="${M}/entity_iframe/node/1312" width="100%"></iframe>`,
+        `<iframe src="${M}/entity_iframe/node/477"></iframe>`,
+        // in the key but not ready: left for the usual path (none, no download)
+        `<p><img src="${M}/sites/media/aa/files/gone.png" alt="Gone"></p>`,
+      ].join("\n"),
+    },
+  ]);
+  const key = makeKey(
+    root,
+    [
+      {
+        old: "https://elimedia.psu.edu/sites/default/files/imagecache/none/images/q5.png",
+        kind: "file (rescued)",
+        paths: "files/courses.aanda.psu.edu/courses/elimedia/images/q5.png",
+      },
+      {
+        old: `${C}/arch170n/sites/courses/aa/arch170n/files/xkatz.jpg.pagespeed.ic.AbC.webp`,
+        paths:
+          "files/courses.aanda.psu.edu/arch170n/sites/courses/aa/arch170n/files/katz building.jpg",
+      },
+      {
+        old: `${M}/sites/media/aa/files/captions/caption-400_0.vtt`,
+        paths:
+          "files/media.aanda.psu.edu/sites/media/aa/files/captions/caption-400_0.vtt",
+      },
+      {
+        old: `${M}/entity_iframe/node/1312`,
+        kind: "media node",
+        elements: "a11y-media-player,source,track",
+        paths:
+          "files/media.aanda.psu.edu/sites/media/aa/files/audio/west end.mp3 files/media.aanda.psu.edu/sites/media/aa/files/captions/west.vtt",
+      },
+      {
+        old: `${M}/entity_iframe/node/477`,
+        kind: "media node",
+        elements: "h5p",
+        paths:
+          "files/media.aanda.psu.edu/sites/media/aa/files/h5p/exports/quiz-477.h5p",
+      },
+      {
+        old: `${M}/sites/media/aa/files/gone.png`,
+        paths: "files/media.aanda.psu.edu/x/gone.png",
+        ready: "no",
+      },
+    ],
+    {
+      "files/courses.aanda.psu.edu/courses/elimedia/images/q5.png": PNG,
+      "files/courses.aanda.psu.edu/arch170n/sites/courses/aa/arch170n/files/katz building.jpg":
+        Buffer.from([
+          0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0,
+        ]),
+      "files/media.aanda.psu.edu/sites/media/aa/files/captions/caption-400_0.vtt":
+        "WEBVTT\n\n1\n00:00.000 --> 00:01.000\nhi\n",
+      "files/media.aanda.psu.edu/sites/media/aa/files/audio/west end.mp3":
+        Buffer.from("ID3\u0003\u0000\u0000\u0000\u0000\u0000\u0000audio"),
+      "files/media.aanda.psu.edu/sites/media/aa/files/captions/west.vtt":
+        "WEBVTT\n\n1\n00:00.000 --> 00:01.000\nwest\n",
+      "files/media.aanda.psu.edu/sites/media/aa/files/h5p/exports/quiz-477.h5p":
+        Buffer.from("PK\u0003\u0004h5p"),
+    },
+  );
+
+  const k = readMediaKey(key);
+  assert.equal(k.usable, 5);
+  assert.ok(
+    keyEntry(
+      k,
+      "http://elimedia.psu.edu/sites/default/files/imagecache/none/images/q5.png",
+    ),
+  );
+  assert.equal(keyEntry(k, `${M}/sites/media/aa/files/gone.png`), null);
+  const audio = embedFromKey(k, `${M}/entity_iframe/node/1312`);
+  assert.match(audio.video.source, /west%20end\.mp3$/);
+  assert.match(audio.video.track, /west\.vtt$/);
+  assert.match(
+    embedFromKey(k, `${M}/entity_iframe/node/477`).url,
+    /quiz-477\.h5p$/,
+  );
+
+  const options = {
+    hosts: "*.aanda.psu.edu,elimedia.psu.edu",
+    site,
+    key,
+    noDownload: true,
+  };
+  const page = path.join(site, "pages/item-0/index.html");
+  const before = fs.readFileSync(page, "utf8");
+  let ops = null;
+  const deps = { opsFor: (s) => (ops = fakeOps(s)) };
+  // anything reaching the network fails the test
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => {
+    throw new Error("network used");
+  };
+  try {
+    const dry = await runElmslnMigrate({ options: { ...options } }, root, deps);
+    assert.equal(fs.readFileSync(page, "utf8"), before);
+    assert.deepEqual(ops.calls, []);
+    assert.match(dry.markdown, /found in the media key/);
+    assert.match(dry.markdown, /quiz-477\.h5p/);
+
+    const applied = await runElmslnMigrate(
+      { options: { ...options, apply: true } },
+      root,
+      deps,
+    );
+    assert.equal(applied.data.counts.failed, 0);
+    const after = fs.readFileSync(page, "utf8");
+    assert.match(after, /<img src="files\/images\/q5\.png" alt="Quiz 5">/);
+    assert.match(
+      after,
+      /<img src="files\/images\/katz-building\.jpg" alt="Katz">/,
+    );
+    assert.match(after, /href="files\/[a-z]+\/caption-400_0\.vtt"/);
+    assert.match(
+      after,
+      /<video-player source="files\/[a-z]+\/west-end\.mp3" track="files\/[a-z]+\/west\.vtt"><\/video-player>/,
+    );
+    assert.match(
+      after,
+      /<h5p-element source="files\/[a-z0-9]+\/quiz-477\.h5p"><\/h5p-element>/,
+    );
+    assert.doesNotMatch(after, /entity_iframe/);
+    // not ready in the key and no download: still the old address, for a person
+    assert.match(after, /gone\.png/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("--key that is not a media key is refused", async () => {
+  const root = tmp("elmsln-mig-badkey-");
+  const site = makeSite(path.join(root, "s"), ["<p>x</p>"]);
+  const bad = path.join(root, "bad.csv");
+  fs.writeFileSync(bad, "a,b\n1,2\n");
+  await assert.rejects(
+    runElmslnMigrate(
+      { options: { hosts: "*.aanda.psu.edu", site, key: bad } },
+      root,
+      {
+        opsFor: (s) => fakeOps(s),
+      },
+    ),
+    ElmslnMigrateError,
+  );
 });

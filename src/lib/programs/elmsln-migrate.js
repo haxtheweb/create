@@ -764,6 +764,186 @@ export function stagingPath(staging, url) {
   return full.startsWith(root + path.sep) ? full : null;
 }
 
+/**
+ * Parse CSV text (RFC 4180: quoted fields, doubled quotes, CRLF or LF) into
+ * rows of strings.
+ */
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  const src = String(text).replace(/^\uFEFF/, "");
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        field += c;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ",") {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += c;
+    }
+  }
+  if (field !== "" || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.length > 1 || r[0] !== "");
+}
+
+/** the forms an address can take in a page, for looking it up in a --key */
+export function keyForms(url) {
+  const out = new Set();
+  const base = htmlUnescape(String(url || "").trim())
+    .replace(/#.*$/, "")
+    .replace(/^\/\//, "https://")
+    .replace(/^http:\/\//i, "https://");
+  if (!base) return [];
+  out.add(base);
+  let decoded = base;
+  try {
+    decoded = decodeURI(base);
+  } catch {
+    // keep it as it is
+  }
+  out.add(decoded);
+  try {
+    out.add(encodeURI(decoded));
+  } catch {
+    // a lone surrogate: skip this form
+  }
+  return [...out];
+}
+
+/** a key's local path (files/<host>/<path>) as the address it was copied from */
+function keyPathUrl(rel) {
+  const m = /^files\/([^/]+)\/(.+)$/.exec(rel);
+  return m ? encodeURI(`https://${m[1]}/${m[2]}`) : "";
+}
+
+/**
+ * --key: the key.csv written by the ELMS:LN media collection script
+ * (migrationmedia.py). Each row maps an old address, as pages hold it, to the
+ * files already copied under the key's folder (files/<host>/<path>), with
+ * what an embed held (a player, an image, H5P). Only rows marked ready, with
+ * every file present, are used; anything else falls back to the usual order.
+ * Paths stay inside the key's folder.
+ */
+export function readMediaKey(file) {
+  const dir = path.resolve(path.dirname(file));
+  const rows = parseCsv(fs.readFileSync(file, "utf8"));
+  const head = rows.shift() || [];
+  const col = (name) => head.indexOf(name);
+  const need = ["old_url", "local_paths", "ready"];
+  if (need.some((n) => col(n) === -1)) {
+    throw new ElmslnMigrateError(t("elmslnMigBadKey", { file }));
+  }
+  const index = new Map();
+  let usable = 0;
+  for (const r of rows) {
+    if ((r[col("ready")] || "").trim() !== "yes") continue;
+    // local paths are space separated and may hold spaces themselves; every
+    // one starts with files/
+    const rels = (r[col("local_paths")] || "")
+      .split(/\s+(?=files\/)/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+    const files = [];
+    for (const rel of rels) {
+      const abs = path.resolve(dir, rel);
+      if (!abs.startsWith(dir + path.sep) || !fs.existsSync(abs)) {
+        files.length = 0;
+        break;
+      }
+      files.push({ path: abs, url: keyPathUrl(rel) });
+    }
+    if (files.length === 0) continue;
+    const entry = {
+      files,
+      kind: col("kind") === -1 ? "" : r[col("kind")] || "",
+      elements: col("elements") === -1 ? "" : r[col("elements")] || "",
+    };
+    usable++;
+    for (const f of keyForms(r[col("old_url")])) index.set(f, entry);
+    // the copied files answer to their own addresses too
+    for (const f of files) {
+      for (const form of keyForms(f.url)) {
+        if (!index.has(form)) index.set(form, { files: [f], kind: "file" });
+      }
+    }
+  }
+  return { dir, index, usable };
+}
+
+/** a --key entry for an address, or null */
+export function keyEntry(key, url) {
+  if (!key) return null;
+  for (const f of keyForms(url)) {
+    const e = key.index.get(f);
+    if (e) return e;
+  }
+  return null;
+}
+
+const KEY_MEDIA = new Set([
+  "mp4",
+  "m4v",
+  "mov",
+  "webm",
+  "mp3",
+  "m4a",
+  "wav",
+  "ogg",
+  "aac",
+  "flac",
+]);
+
+/**
+ * What an ELMS:LN media embed held, from a --key instead of the old server:
+ * { url } for an H5P package, { video } for a player, or null when the key
+ * has nothing usable (an image embed stays for a person: its alt text is
+ * not in the key).
+ */
+export function embedFromKey(key, embedUrl) {
+  const e = keyEntry(key, embedUrl);
+  if (!e) return null;
+  const ext = (f) => extOf(f.url).toLowerCase();
+  const h5p = e.files.find((f) => ext(f) === "h5p");
+  if (h5p) return { url: h5p.url, fromKey: true };
+  const media = e.files.find((f) => KEY_MEDIA.has(ext(f)));
+  if (media) {
+    const track = e.files.find((f) => ext(f) === "vtt");
+    return {
+      video: {
+        source: media.url,
+        track: track ? track.url : "",
+        thumbnailSrc: "",
+      },
+      base: media.url,
+      fromKey: true,
+    };
+  }
+  return null;
+}
+
 // redirects followed by hand, so every hop can be checked against --hosts
 const MAX_REDIRECTS = 5;
 
@@ -869,6 +1049,22 @@ async function downloadOne(url, dest, options) {
 async function fetchFile(urls, workdir, options) {
   let last = null;
   for (const url of urls) {
+    const keyed = keyEntry(options.key, url);
+    if (keyed && keyed.files.length > 0) {
+      const f = keyed.files[0];
+      const size = fs.statSync(f.path).size;
+      if (size > options.maxBytes) {
+        last = new DownloadError(t("elmslnMigOverMax"));
+        continue;
+      }
+      if (size > 0) {
+        const dest = path.join(workdir, safeFileName(f.url || url));
+        fs.copyFileSync(f.path, dest);
+        // the key's file may have another name than the old address (a
+        // PageSpeed .webp that was really a .jpg): check against its own
+        return { file: dest, from: "key", ext: urlExtension(f.url || url) };
+      }
+    }
     const dest = path.join(workdir, safeFileName(url));
     const local = localRootPath(options.localRoots, url);
     if (local) {
@@ -1546,6 +1742,7 @@ export async function migrateSite(site, scan, ctx) {
     hosts: options.hosts,
     localRoots: options.localRoots || [],
     staging: options.staging,
+    key: options.mediaKey || null,
     noDownload: !!options.noDownload,
     timeoutMs: ctx.timeoutMs,
     maxBytes: ctx.maxBytes,
@@ -1553,7 +1750,7 @@ export async function migrateSite(site, scan, ctx) {
   };
   const store = async (urls, folder, workdir) => {
     const got = await fetchFile(urls, workdir, fetchOpts);
-    const fixed = fixExtension(got.file, urlExtension(urls[0]));
+    const fixed = fixExtension(got.file, got.ext || urlExtension(urls[0]));
     const digest = fileHash(fixed.file);
     let saved =
       byHash.get(digest) ||
@@ -1599,6 +1796,8 @@ export async function migrateSite(site, scan, ctx) {
         let staged = "";
         if (urls.some((u) => localRootPath(options.localRoots, u))) {
           staged = "local";
+        } else if (urls.some((u) => keyEntry(options.mediaKey, u))) {
+          staged = "key";
         } else if (
           options.staging &&
           urls.some((u) => {
@@ -1615,9 +1814,11 @@ export async function migrateSite(site, scan, ctx) {
           item,
           staged === "local"
             ? "elmslnMigBringInLocal"
-            : staged
-              ? "elmslnMigBringInStaged"
-              : "elmslnMigBringIn",
+            : staged === "key"
+              ? "elmslnMigBringInKey"
+              : staged
+                ? "elmslnMigBringInStaged"
+                : "elmslnMigBringIn",
           { folder },
           e.pages,
           { source: staged || "download" },
@@ -1759,11 +1960,12 @@ export async function migrateSite(site, scan, ctx) {
         ]);
         continue;
       }
-      if (!apply && !options.check) {
+      const keyed = embedFromKey(options.mediaKey, emb.url);
+      if (!keyed && !apply && !options.check) {
         act("fix", "embeds", emb.src, "elmslnMigEmbedMaybeH5p", {}, [emb.page]);
         continue;
       }
-      const found = await inspectEmbed(emb.url, fetchOpts);
+      const found = keyed || (await inspectEmbed(emb.url, fetchOpts));
       if (!found.url && !found.video) {
         act(
           "person",
@@ -2217,7 +2419,7 @@ export function pageLinksFor(site, sitesBase = "") {
 }
 
 function countSources(sites) {
-  const c = { local: 0, staging: 0, download: 0, site: 0 };
+  const c = { key: 0, local: 0, staging: 0, download: 0, site: 0 };
   for (const s of sites) {
     for (const a of s.actions) {
       if (a.outcome === "fixed" && a.source && a.source in c) {
@@ -2405,6 +2607,21 @@ export async function runElmslnMigrate(
   options.localRoots = options.localRoot
     ? parseLocalRoots(options.localRoot, cwd)
     : [];
+  options.mediaKey = null;
+  if (options.key) {
+    const keyFile = path.resolve(cwd, options.key);
+    if (!fs.existsSync(keyFile) || !fs.statSync(keyFile).isFile()) {
+      throw new ElmslnMigrateError(t("elmslnMigBadKey", { file: keyFile }));
+    }
+    options.mediaKey = readMediaKey(keyFile);
+    // the key's files folder is laid out <host>/<path>: a staging folder
+    if (!options.staging) {
+      const staged = path.join(options.mediaKey.dir, "files");
+      if (fs.existsSync(staged) && fs.statSync(staged).isDirectory()) {
+        options.staging = staged;
+      }
+    }
+  }
   const only = parseOnly(options.only);
   if (options.rootHost && !/^https?:\/\/[^/]+/i.test(options.rootHost)) {
     throw new ElmslnMigrateError(t("elmslnMigBadRootHost"));

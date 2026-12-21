@@ -852,6 +852,7 @@ async function main() {
     .option("--apply", t("cliOptElmslnApply"))
     .option("--local-root <char>", t("cliOptElmslnLocalRoot"))
     .option("--staging <char>", t("cliOptElmslnStaging"))
+    .option("--key <char>", t("cliOptElmslnKey"))
     .option("--only <char>", t("cliOptElmslnOnly"))
     .option("--no-download", t("cliOptElmslnNoDownload"))
     .option("--check", t("cliOptElmslnCheck"))
