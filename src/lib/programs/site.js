@@ -64,6 +64,12 @@ import {
   phpInstallError,
 } from "../login-link.js";
 import {
+  loadSiteAddress,
+  renameContext,
+  renameSiteFolder,
+  noticeLines,
+} from "../site-rename.js";
+import {
   validateSite,
   parseRebuildTargets,
   defaultArchivePath,
@@ -2654,6 +2660,7 @@ export function siteActions() {
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
     { value: "site:rebuild", label: t("siteActionSiteRebuild") },
+    { value: "site:rename", label: t("siteActionSiteRename") },
     { value: "site:archive", label: t("siteActionSiteArchive") },
     { value: "site:restore", label: t("siteActionSiteRestore") },
     { value: "site:logs", label: t("siteActionSiteLogs") },
@@ -5863,6 +5870,92 @@ export async function siteCommandDetected(commandRun) {
           if (built.cdn === "./" && !staticBuildShipsOwnBuild(built.out)) {
             process.exitCode = 1;
             log(t("siteBuildStaticNoBuild", { out: built.out }), "warn");
+          }
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      }
+      // haxtheweb/issues#3548: the checks the workbench's Change address has.
+      // --y alone is never a yes: it needs the new name spelled out too
+      case "site:rename": {
+        try {
+          const siteAddress = await loadSiteAddress();
+          const context = renameContext(HAXCMS, activeHaxsite);
+          if (context.served && !siteAddress.isRenameEnabled(context.haxcms)) {
+            throw new siteAddress.SiteAddressError("disabled");
+          }
+          const interactive =
+            commandRun.options.i !== false && !commandRun.options.y;
+          let newName = commandRun.options.newName;
+          if (!newName && interactive) {
+            newName = await p.text({
+              message: t("siteRenameNamePrompt"),
+              validate: (value) =>
+                siteAddress.checkRename(
+                  context.haxcms,
+                  activeHaxsite,
+                  value || "-",
+                ).message || undefined,
+            });
+          }
+          if (!newName || p.isCancel(newName)) {
+            log(t("siteRenameNameRequired"), "error");
+            process.exitCode = 1;
+            break;
+          }
+          const check = siteAddress.checkRename(
+            context.haxcms,
+            activeHaxsite,
+            newName,
+          );
+          if (!check.valid) {
+            throw new siteAddress.SiteAddressError(check.problem);
+          }
+          if (!commandRun.options.y) {
+            if (!interactive) {
+              log(t("siteRenameNeedsConfirm"), "error");
+              process.exitCode = 1;
+              break;
+            }
+            p.note(
+              [
+                `${context.basePath}${context.name}/ → ${context.basePath}${check.newName}/`,
+                "",
+                t("siteRenameBreaks"),
+                ...noticeLines(check.notices),
+              ].join("\n"),
+              t("siteRenameTitle"),
+            );
+            const typed = await p.text({
+              message: t("siteRenameTypeName", { name: context.name }),
+            });
+            if (p.isCancel(typed) || String(typed).trim() !== context.name) {
+              log(t("siteRenameNotConfirmed"), "error");
+              process.exitCode = 1;
+              break;
+            }
+          }
+          const renamed = await renameSiteFolder(
+            siteAddress,
+            context,
+            activeHaxsite,
+            newName,
+            commandRun.options,
+          );
+          activeHaxsite = await systemStructureContext();
+          if (commandRun.options.format) {
+            logStructuredOutput(commandRun, renamed);
+          } else if (!commandRun.options.quiet) {
+            noticeLines(renamed.notices).forEach((line) => p.log.warn(line));
+            p.outro(
+              `${color.green("✓")} ${t("siteRenameDone", {
+                from: renamed.previousName,
+                to: renamed.name,
+                path: renamed.siteDirectory,
+              })}`,
+            );
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");

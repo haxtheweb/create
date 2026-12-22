@@ -395,6 +395,9 @@ site:validate - Validate site structure and
 site:rebuild - Rebuild generated files
                                   (feeds, sitemap, search, llms.txt)
 
+site:rename - Change the site's folder and
+                                  address
+
 site:archive - Archive the whole site to a
                                   .tar.gz
 

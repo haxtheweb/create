@@ -271,6 +271,13 @@ hax site site:rebuild --y
 hax site site:rebuild --only search,llms --y
 ```
 
+Change the site's folder and address. The name is cleaned to lowercase letters, numbers and dashes; links from elsewhere to the old address are listed, not updated. `--y` works only together with `--new-name`. A HAXcms server sends visitors from the old address to the new one unless you pass `--no-redirect`
+
+```bash
+hax site site:rename
+hax site site:rename --new-name art-101-fall --y
+```
+
 Archive the whole site (including its git history, without node_modules) to `~/.haxtheweb/archives/<site>/`, or to a file you name
 
 ```bash
