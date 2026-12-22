@@ -1,0 +1,83 @@
+name: release
+# Creates the GitHub Release for a version tag and attaches what someone
+# reviewing the CLI needs (haxtheweb/issues#3092, haxtheweb/issues#3470):
+#   - the package tarball, built from the tagged commit,
+#   - sbom.cdx.json, a CycloneDX SBOM of the production dependencies with
+#     their licenses (same asset name as webcomponents, haxcms-nodejs and
+#     haxcms-php), and
+#   - SHA256SUMS for both.
+#
+# ubiquity pushes the v* tag; this only reacts to it. It does NOT publish to
+# npm (publish.yml does) and holds no npm credentials. To add a release or its
+# files to an existing tag, run it by hand with that tag. Safe to re-run: a
+# release that exists keeps its notes and only gets its files refreshed.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to make or refresh the release for, e.g. v26.12.0"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  release:
+    name: "Release notes, tarball, SBOM and checksums"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      # Needed to create the release and upload its assets. Nothing else.
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      HUSKY: "0"
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Generate CycloneDX SBOM
+        # Same generator as sbom.yml, which checks it on every PR.
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          npx --yes @cyclonedx/cyclonedx-npm@6.0.1 \
+            --omit dev --mc-type application --spec-version 1.6 \
+            --output-format JSON \
+            --output-file "$RUNNER_TEMP/release/sbom.cdx.json"
+          test "$(jq '.components | length' "$RUNNER_TEMP/release/sbom.cdx.json")" -gt 0
+      - name: Build, pack and checksum
+        # --ignore-scripts: the build already ran; do not trigger husky.
+        run: |
+          npm run build
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          sha256sum ./*.tgz sbom.cdx.json > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Create or refresh the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; only refreshing its files."
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber \
+              ./*.tgz sbom.cdx.json SHA256SUMS
+          else
+            prerelease=()
+            case "$TAG" in *-*) prerelease=(--prerelease) ;; esac
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "$TAG" --generate-notes "${prerelease[@]}" \
+              ./*.tgz sbom.cdx.json SHA256SUMS
+          fi
