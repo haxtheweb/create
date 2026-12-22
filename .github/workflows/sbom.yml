@@ -2,14 +2,14 @@ name: sbom
 # haxtheweb/issues#3092: CycloneDX SBOM for the create (HAX CLI) package.
 #
 # Generates a CycloneDX 1.6 JSON SBOM of the production dependencies and
-# uploads it as the `create-sbom.cdx.json` workflow artifact. This is an
-# informational artifact only: nothing is published, signed, or attached to
-# a release, and the existing `build` workflow is untouched.
+# uploads it as the `create-sbom.cdx.json` workflow artifact, so a broken
+# generator is caught in the PR. release.yml makes the same SBOM for a version
+# tag and attaches it to the GitHub Release.
 #
-# The SBOM is generated from package-lock.json (--package-lock-only), so it
-# needs no `install` and runs no package lifecycle scripts. cyclonedx-npm
-# reads npm lockfiles only; it cannot read yarn.lock. See the PR description
-# for the yarn.lock / package-lock.json divergence this implies.
+# The versions come from package-lock.json (`npm ci`; cyclonedx-npm reads npm
+# lockfiles only, not yarn.lock). The packages are installed, without running
+# any of their scripts, because the lockfile leaves out some licenses and each
+# installed package.json has its own.
 on:
   push:
     branches: [main]
@@ -30,16 +30,32 @@ jobs:
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24
+      - name: Install production dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Generate SBOM
         run: >
           npx --yes @cyclonedx/cyclonedx-npm@6.0.1
-          --package-lock-only
           --omit dev
           --mc-type application
           --spec-version 1.6
           --output-format JSON
           --output-file "$RUNNER_TEMP/create-sbom.cdx.json"
           --validate
+      - name: Check components and licenses
+        # A few old packages declare no license in a form npm reads; those are
+        # listed. Fewer than 9 in 10 with a license means the SBOM is broken.
+        env:
+          SBOM: ${{ runner.temp }}/create-sbom.cdx.json
+        run: |
+          total=$(jq '.components | length' "$SBOM")
+          missing=$(jq -r '.components[] | select((.licenses // []) | length == 0) | "- \(.name)@\(.version)"' "$SBOM")
+          licensed=$(jq '[.components[] | select((.licenses // []) | length > 0)] | length' "$SBOM")
+          {
+            echo "### SBOM: $total components, $licensed with a license"
+            if [ -n "$missing" ]; then printf 'No license recorded:\n%s\n' "$missing"; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$total" -gt 0
+          test $((licensed * 10)) -ge $((total * 9))
       - name: Upload SBOM
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
