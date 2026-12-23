@@ -1187,3 +1187,97 @@ test("--key that is not a media key is refused", async () => {
     ElmslnMigrateError,
   );
 });
+
+test("--key: addresses inside an encoded JSON attribute are found and rewritten", async () => {
+  const root = tmp("elmsln-mig-json-");
+  const M = "https://media.aanda.psu.edu";
+  const vtt = `${M}/sites/media/aa/files/captions/summer112l3_2_a.vtt`;
+  const vtt2 = `${M}/sites/media/aa/files/captions/summer112l3_2_b.vtt`;
+  const site = makeSite(path.join(root, "aa100"), [
+    {
+      html: [
+        // tracks as HAX writes it: JSON with every quote encoded
+        `<video-player source="${M}/sites/media/aa/files/video/x.mp4" tracks="[{&quot;src&quot;:&quot;${vtt}&quot;,&quot;srclang&quot;:&quot;en&quot;,&quot;label&quot;:&quot;English&quot;,&quot;kind&quot;:&quot;subtitles&quot;}]"></video-player>`,
+        // the same, encoded twice
+        `<p data-x="[{&amp;quot;src&amp;quot;:&amp;quot;${vtt2}&amp;quot;}]"></p>`,
+      ].join("\n"),
+    },
+  ]);
+  const WEBVTT = "WEBVTT\n\n1\n00:00.000 --> 00:01.000\nhi\n";
+  const key = makeKey(
+    root,
+    [
+      {
+        old: `${M}/sites/media/aa/files/video/x.mp4`,
+        paths: "files/media.aanda.psu.edu/sites/media/aa/files/video/x.mp4",
+      },
+      {
+        old: vtt,
+        paths:
+          "files/media.aanda.psu.edu/sites/media/aa/files/captions/summer112l3_2_a.vtt",
+      },
+      {
+        old: vtt2,
+        paths:
+          "files/media.aanda.psu.edu/sites/media/aa/files/captions/summer112l3_2_b.vtt",
+      },
+    ],
+    {
+      "files/media.aanda.psu.edu/sites/media/aa/files/video/x.mp4": Buffer.from(
+        [0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32],
+      ),
+      "files/media.aanda.psu.edu/sites/media/aa/files/captions/summer112l3_2_a.vtt":
+        WEBVTT,
+      "files/media.aanda.psu.edu/sites/media/aa/files/captions/summer112l3_2_b.vtt":
+        WEBVTT.replace("hi", "part b"),
+    },
+  );
+  const scan = scanSite(site, { hosts: ["*.aanda.psu.edu"] });
+  assert.ok(scan.media.has(vtt));
+  assert.ok(scan.media.has(vtt2));
+  const options = { hosts: "*.aanda.psu.edu", site, key, noDownload: true };
+  const page = path.join(site, "pages/item-0/index.html");
+  const deps = { opsFor: (s) => fakeOps(s) };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => {
+    throw new Error("network used");
+  };
+  try {
+    const applied = await runElmslnMigrate(
+      { options: { ...options, apply: true } },
+      root,
+      deps,
+    );
+    assert.equal(applied.data.counts.failed, 0);
+    const after = fs.readFileSync(page, "utf8");
+    assert.doesNotMatch(after, /aanda\.psu\.edu/);
+    // the JSON around each address is kept, quotes and all
+    assert.match(
+      after,
+      /tracks="\[\{&quot;src&quot;:&quot;files\/[a-z]+\/summer112l3_2_a\.vtt&quot;,&quot;srclang&quot;:&quot;en&quot;,/,
+    );
+    assert.match(
+      after,
+      /data-x="\[\{&amp;quot;src&amp;quot;:&amp;quot;files\/[a-z]+\/summer112l3_2_b\.vtt&amp;quot;\}\]"/,
+    );
+    const again = await runElmslnMigrate(
+      { options: { ...options } },
+      root,
+      deps,
+    );
+    assert.equal(again.data.counts.fix || 0, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("cleanMatch cuts an address at an encoded quote", () => {
+  const { cleanMatch } = require("../../src/lib/programs/elmsln-audit.js");
+  const u = "https://media.aanda.psu.edu/a/b.vtt";
+  assert.equal(cleanMatch(`${u}&quot;,&quot;srclang`), u);
+  assert.equal(cleanMatch(`${u}&amp;quot;}]`), u);
+  assert.equal(cleanMatch(`${u}&#39;x`), u);
+  assert.equal(cleanMatch(`${u}&#x22;x`), u);
+  // a query string keeps its encoded ampersands
+  assert.equal(cleanMatch(`${u}?a=1&amp;b=2.`), `${u}?a=1&amp;b=2`);
+});

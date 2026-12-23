@@ -219,6 +219,18 @@ export function decodeEntities(value) {
   });
 }
 
+// an encoded quote (&quot;, &#34;, &#39;, &apos;, or one encoded twice) ends
+// an address: a JSON attribute like tracks="[{&quot;src&quot;:&quot;…&quot;}]"
+// holds whole addresses between them
+const ENCODED_QUOTE_RE = /&(?:amp;)?(?:quot|#0*34|#0*39|#x0*2[27]|apos);/i;
+
+/** a URL_RE match cut at the first encoded quote, then trimmed */
+export function cleanMatch(match) {
+  const m = String(match);
+  const at = m.search(ENCODED_QUOTE_RE);
+  return trimJunk(at === -1 ? m : m.substring(0, at));
+}
+
 export function trimJunk(url) {
   let u = url;
   while (u.length > 0 && TRAILING_JUNK.includes(u[u.length - 1])) {
@@ -290,7 +302,7 @@ export function auditHtml(html, hosts, siteDir = null) {
     }
   }
   for (const m of text.matchAll(URL_RE)) {
-    const value = trimJunk(decodeEntities(m[0]));
+    const value = decodeEntities(cleanMatch(m[0]));
     const kind = classifyUrl(value, hosts, false);
     if (kind && kind !== "page-link") {
       add(kind, null, attrOf.get(value) || null, value);
@@ -467,7 +479,7 @@ export function auditSite(siteDir, hosts, includeUnrelated = false) {
   // site.json: old-host files named outside any page (e.g. a site image)
   const outside = [];
   for (const m of siteText.matchAll(URL_RE)) {
-    const value = trimJunk(m[0]);
+    const value = cleanMatch(m[0]);
     const kind = classifyUrl(value, hosts, false);
     if (
       (kind === "file" || kind === "h5p") &&
