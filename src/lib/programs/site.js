@@ -6865,8 +6865,12 @@ export function pageBreakForItem(item, overrides = {}) {
   const attrs = [
     ["item-id", item.id],
     ["title", item.title],
-    ["slug", item.slug],
   ];
+  // a page from before pages had slugs has none: leave it out, or it is saved
+  // as the word "undefined" and every such page gets the same address
+  if (item.slug) {
+    attrs.push(["slug", item.slug]);
+  }
   if (item.parent) {
     attrs.push(["parent", item.parent]);
   }

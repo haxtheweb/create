@@ -387,6 +387,16 @@ test("pageBreakForItem echoes state and escapes values", opts, () => {
   );
 });
 
+test("pageBreakForItem leaves out a slug the page doesn't have", opts, () => {
+  // sites from before pages had slugs: saving one must not name it "undefined"
+  for (const slug of [undefined, null, ""]) {
+    const html = pageBreakForItem({ id: "item-1", title: "Old page", slug });
+    assert.doesNotMatch(html, /slug=/);
+    assert.doesNotMatch(html, /undefined|null/);
+    assert.match(html, /item-id="item-1" title="Old page" order="0"/);
+  }
+});
+
 test(
   "applyNodeEdits refuses a --move that is not a direction",
   opts,
