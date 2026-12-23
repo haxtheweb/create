@@ -877,6 +877,7 @@
   "siteActionSiteValidate": "Validate site structure and content",
   "siteActionSiteRebuild": "Rebuild generated files (feeds, sitemap, search, llms.txt)",
   "siteActionSiteBuildStatic": "Build for a static host (every page with its metadata and text)",
+  "siteActionSiteRename": "Change the site's folder and address",
   "siteActionSiteArchive": "Archive the whole site to a .tar.gz",
   "siteActionSiteRestore": "Restore the site from an archive",
   "siteActionSiteLogs": "Show recent CLI log entries",
@@ -1291,5 +1292,19 @@
   "elmslnMigVideoReplaced": "replaced with a video-player playing {saved}",
   "elmslnMigVideoFailed": "an ELMS media video, but bringing it in failed: {reason}",
   "elmslnMigCatSite": "Whole site",
-  "elmslnMigCantWrite": "skipped: {user} can't write to {folders}; nothing was changed. Run it as the user that owns the site files, e.g. sudo -u www-data -H node <hax-create>/dist/create.js elmsln-migrate ..."
+  "elmslnMigCantWrite": "skipped: {user} can't write to {folders}; nothing was changed. Run it as the user that owns the site files, e.g. sudo -u www-data -H node <hax-create>/dist/create.js elmsln-migrate ...",
+  "cliOptNewName": "new folder and address for the site (site:rename)",
+  "cliOptNoRedirect": "don't send visitors from the old address to the new one (site:rename)",
+  "siteRenameTitle": "Change the site's address?",
+  "siteRenameNamePrompt": "New address (lowercase letters, numbers and dashes)",
+  "siteRenameNameRequired": "Pass the new address with --new-name",
+  "siteRenameNeedsConfirm": "Changing the address breaks links to this site; pass --y with --new-name to go ahead",
+  "siteRenameBreaks": "Links from courses, bookmarks, embeds, published copies, and domains or server settings mapped to this folder still point at the old address. None of them are updated for you.",
+  "siteRenameTypeName": "Type {name} to confirm",
+  "siteRenameNotConfirmed": "The address was not changed",
+  "siteRenameDone": "{from} is now {to}. The site is in {path}",
+  "siteRenameNoticeDomain": "This site's domain: {value}",
+  "siteRenameNoticeGitRemote": "Git remote still points at: {value}",
+  "siteRenameNoticePublishTarget": "Still published at: {value}",
+  "siteRenameUnsupported": "This version of HAXcms can't change a site's address; update with: npm install --global @haxtheweb/create@latest"
 }

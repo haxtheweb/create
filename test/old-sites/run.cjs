@@ -8,12 +8,14 @@
 //
 // Two legs per fixture, three with --php, each on its own copy of the site:
 //   cli     the HAX CLI: site:rebuild (the upgrade), site:validate,
-//           node:add, node:edit content, site:theme, site:validate again
+//           node:add, node:edit content, site:theme, site:rename,
+//           site:validate again
 //   nodejs  haxcms-nodejs, booted with that repo's own e2e harness (real
 //           auth, temp directory, ephemeral localhost port): render the home
 //           page and a deep page, open the editor's API path, save page
 //           content, saveOutline add / move / reorder / delete, theme and
-//           settings changes, then render everything again
+//           settings changes, render everything again, then change the
+//           site's address and render it there
 //   php     the same steps as the nodejs leg against haxcms-php: a fresh
 //           copy of the --php checkout, installed by its own installer and
 //           served by `php -S` on a free port (../parity/php-server.cjs).
@@ -336,7 +338,7 @@ async function cliLeg(fx, work, markers) {
   const rec = new Recorder(fx.year, "cli");
   const home = path.join(work, "home");
   fs.mkdirSync(home, { recursive: true });
-  const dir = path.join(work, fx.meta.siteName);
+  let dir = path.join(work, fx.meta.siteName);
   copyDir(fx.dir, dir);
   gitInit(dir);
   const count = itemsOf(readSite(dir)).length;
@@ -423,6 +425,16 @@ async function cliLeg(fx, work, markers) {
       `theme is ${site.metadata.theme.element}`,
     );
   });
+  await rec.step("site:rename", async () => {
+    const newName = `${fx.meta.siteName}-moved`;
+    await haxOk(["site", "site:rename", "--new-name", newName], dir, home);
+    assert(!fs.existsSync(dir), "the old folder is still there");
+    dir = path.join(work, newName);
+    const others = Object.assign({}, markers);
+    delete others[deep.title];
+    assertClean(checkSiteOnDisk(dir, { count: count + 1, markers: others }));
+    assertRenamed(dir, newName);
+  });
   await rec.step("site:validate at the end", validate);
   if (hasContract())
     await rec.step("site folder contract: managed level", () =>
@@ -460,7 +472,12 @@ class Api {
     } catch (e) {
       json = null;
     }
-    return { status: res.status, text, json };
+    return {
+      status: res.status,
+      text,
+      json,
+      location: res.headers.get("location") || "",
+    };
   }
   async login() {
     const r = await this.raw(
@@ -582,12 +599,25 @@ async function render(api, name, dir, label) {
   return `home, /${deep.slug} and ${items.length} page files load`;
 }
 
+// site.json and manifest.json both have the site's new name
+function assertRenamed(dir, name) {
+  const site = readSite(dir).metadata.site.name;
+  assert(site === name, `metadata.site.name is ${site}`);
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(dir, "manifest.json"), "utf8"),
+  );
+  assert(
+    manifest.short_name === name && manifest.scope.endsWith(`/${name}/`),
+    `manifest.json has ${manifest.short_name}, ${manifest.scope}`,
+  );
+}
+
 // The same steps for either backend. runtime: { baseUrl, credentials,
 // runtimeRoot } where runtimeRoot holds the backend's _sites folder.
 async function backendLeg(legName, fx, runtime, api, markers) {
   const rec = new Recorder(fx.year, legName);
-  const name = fx.meta.siteName;
-  const dir = path.join(runtime.runtimeRoot, "_sites", name);
+  let name = fx.meta.siteName;
+  let dir = path.join(runtime.runtimeRoot, "_sites", name);
   copyDir(fx.dir, dir);
   gitInit(dir);
   const original = itemsOf(readSite(dir));
@@ -841,6 +871,34 @@ async function backendLeg(legName, fx, runtime, api, markers) {
   await rec.step("render after every write", () =>
     render(api, name, dir, "re-render"),
   );
+  // haxtheweb/issues#3548
+  await rec.step("change the site's address", async () => {
+    const newName = `${name}-moved`;
+    const r = await api.raw(
+      "POST",
+      `/system/api/v1/sites/${name}/rename`,
+      api.headers(),
+      { newName },
+    );
+    assert(r.status === 200, `rename -> ${r.status}: ${r.text.slice(0, 300)}`);
+    assert(!fs.existsSync(dir), "the old folder is still there");
+    const old = await api.raw("GET", `/_sites/${name}/`);
+    assert(
+      old.status === 301 && old.location === `./../${newName}/`,
+      `old address -> ${old.status} ${old.location}`,
+    );
+    name = newName;
+    dir = path.join(runtime.runtimeRoot, "_sites", name);
+    assertRenamed(dir, name);
+    assertClean(checkSiteOnDisk(dir, { count, markers: others }));
+    await api.openSite(name);
+    const saved = await api.site("PATCH", "/v1/site/seo", {
+      site: { name },
+      seo: { lang: "en" },
+    });
+    assert(saved.status === 200, `save after it -> ${saved.status}`);
+    return render(api, name, dir, "after the move");
+  });
   if (hasContract())
     await rec.step("site folder contract: managed level", () =>
       assertManagedSiteFolder(dir),
