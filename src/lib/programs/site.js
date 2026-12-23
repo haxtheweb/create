@@ -321,7 +321,7 @@ try {
 let staticPluginsLib = null;
 try {
   // optional: only in haxcms-nodejs releases that carry plugin front ends
-  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
+
   staticPluginsLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/staticPlugins.js");
 } catch {
   staticPluginsLib = null;
@@ -333,7 +333,7 @@ try {
 let pluginSystemLib = null;
 try {
   // optional: only in haxcms-nodejs releases with the plugin platform
-  // eslint-disable-next-line n/no-missing-require -- absent from older haxcms-nodejs releases, caught below
+
   pluginSystemLib = require("@haxtheweb/haxcms-nodejs/dist/lib/plugins/pluginSystem.js");
 } catch {
   pluginSystemLib = null;
@@ -2372,6 +2372,7 @@ export async function buildStaticSite(
     }
   }
   stripServerOnlyFromStaticBuild(out);
+  const ownLlmsMd = fs.existsSync(path.join(out, "llms.md"));
   writeStaticRootMarkdown(out, site, domain);
   const cdn = staticBuildCdn(out, requestedCdn);
   // what the copy carries of the site's plugins, and the pages whose blocks
@@ -2467,6 +2468,11 @@ export async function buildStaticSite(
       if (isRenderedPagePath(page.path)) {
         pages++;
       }
+    }
+    // the renderer wrote the final llms.txt just now, so the llms.md made from
+    // the earlier one is made again; a site's own llms.md stays
+    if (!ownLlmsMd && fs.existsSync(path.join(out, "llms.txt"))) {
+      fs.copyFileSync(path.join(out, "llms.txt"), path.join(out, "llms.md"));
     }
   }
   return { out, pages, renderer, cdn, shells, plugins };
