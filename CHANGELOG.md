@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [26.12.2](https://github.com/haxtheweb/create/compare/v26.12.0...v26.12.2) (2026-12-23)
+
+
+### Features
+
+* **elmsln-audit:** temporary read-only report of ELMS:LN links in HAX sites ([407e3e9](https://github.com/haxtheweb/create/commit/407e3e932d3d60b94fc2c374502cb257fd259f97)), closes [haxtheweb/issues#3533](https://github.com/haxtheweb/issues/issues/3533)
+* **elmsln-migrate:** --local-root, --only, html review page (haxtheweb/issues[#3533](https://github.com/haxtheweb/create/issues/3533)) ([b0a8bbd](https://github.com/haxtheweb/create/commit/b0a8bbd5f5c63b9fa2eebdb09a0e6c9052225ad3))
+* **elmsln-migrate:** temporary command that brings ELMS:LN media into HAX sites ([6a8c9e3](https://github.com/haxtheweb/create/commit/6a8c9e33026f6f28aba6734876a837d99a63139b)), closes [haxtheweb/issues#3533](https://github.com/haxtheweb/issues/issues/3533)
+* **elmsln:** video embeds, direct H5P embeds, unrelated-site filter, --max-upload-mb ([8b200c7](https://github.com/haxtheweb/create/commit/8b200c7fc28b0cdd43c69ab2385ac4bc39903d42)), closes [haxtheweb/issues#3533](https://github.com/haxtheweb/issues/issues/3533)
+* **site:** site:attribution turns attribution on or off (haxtheweb/issues[#2743](https://github.com/haxtheweb/create/issues/2743)) ([7140e8c](https://github.com/haxtheweb/create/commit/7140e8c69bd6d0c7190d0c84307ed1f2f1e3c408))
+* **site:** site:template-list, site:template-save and site:template-delete ([b61fb45](https://github.com/haxtheweb/create/commit/b61fb4546de4e7fb33a4d94a25467671deba49bc)), closes [haxtheweb/issues#3052](https://github.com/haxtheweb/issues/issues/3052)
+* **site:** site:theme-settings and site:theme-settings-save (haxtheweb/issues[#3467](https://github.com/haxtheweb/create/issues/3467)) ([8826ee9](https://github.com/haxtheweb/create/commit/8826ee9c17e559a94bfe547ead9f57f62f1a16f1))
+
+
+### Bug Fixes
+
+* **elmsln-audit:** decode entities in one pass; escape backslashes in report cells ([c852a23](https://github.com/haxtheweb/create/commit/c852a231c279865b5917dff50cc066f0f14cc34f))
+* **elmsln-audit:** match hax_media_localize.py's detection exactly ([73ff4e5](https://github.com/haxtheweb/create/commit/73ff4e533d00c3baf2d45683a7bf8e0a779bce8a))
+* **elmsln-migrate:** strip tags until none are left when reading heading text ([3734542](https://github.com/haxtheweb/create/commit/37345423d994601ca5dba09c1e32882a524cdb43))
+* **elmsln:** course-name matching, site-owned iframes, unwritable sites ([ac6fa4f](https://github.com/haxtheweb/create/commit/ac6fa4fec6048667baa20f1d393553852b7973a7)), closes [haxtheweb/issues#3533](https://github.com/haxtheweb/issues/issues/3533)
+* **lint:** keep the no-missing-require disable for the optional plugin system require ([4f75511](https://github.com/haxtheweb/create/commit/4f75511ae6637176835e6355dc2cc865e2108db0))
+
 ## [26.12.0](https://github.com/haxtheweb/create/compare/v26.11.0...v26.12.0) (2026-12-04)
 
 
