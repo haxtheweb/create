@@ -60,7 +60,7 @@ import {
   malformedReason,
   pageFiles,
   parseHosts,
-  trimJunk,
+  cleanMatch,
 } from "./elmsln-audit.js";
 
 export class ElmslnMigrateError extends Error {}
@@ -1509,7 +1509,7 @@ export function scanSite(site, options) {
       }
     }
     for (const m of text.matchAll(URL_RE)) {
-      const raw = trimJunk(m[0]);
+      const raw = cleanMatch(m[0]);
       const url = urlForDownload(raw);
       if (!hostMatches(hostOf(url), hosts)) {
         continue;
@@ -1648,7 +1648,7 @@ export function scanSite(site, options) {
   try {
     const raw = fs.readFileSync(path.join(site, "site.json"), "utf8");
     for (const m of raw.matchAll(URL_RE)) {
-      const url = urlForDownload(trimJunk(m[0]));
+      const url = urlForDownload(cleanMatch(m[0]));
       if (hostMatches(hostOf(url), hosts) && EXT_GROUP[urlExtension(url)]) {
         scan.outside.push(url);
       }
