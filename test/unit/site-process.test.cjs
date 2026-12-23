@@ -967,3 +967,88 @@ test(
     }
   },
 );
+
+// A Kit's plugins (haxtheweb/issues#3521)
+const PLUGIN_KIT = {
+  meta: { name: "plugin-kit", machineName: "plugin-kit" },
+  site: { theme: "clean-one", plugins: ["feeds", "glossary"] },
+  build: {
+    structure: "from-skeleton",
+    type: "skeleton",
+    items: [KIT.build.items[1]],
+    files: [],
+  },
+};
+
+async function runKit(name, options, kit = PLUGIN_KIT) {
+  resetMocks();
+  installedSkeleton = kit;
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-proc-plug-"));
+  try {
+    makeSiteDir(root, name);
+    if (options.skeletonFile) {
+      options.skeletonFile = path.join(root, "kit.json");
+      fs.writeFileSync(options.skeletonFile, JSON.stringify(kit));
+    }
+    await siteProcess(siteCommand(options), {
+      name,
+      type: "site",
+      path: root,
+      extras: [],
+    });
+    return sitesHandlerCalls[0].build;
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("an installed Kit's plugins are left to createSite", opts, async () => {
+  const build = await runKit("plug-all", { skeletonMachineName: "plugin-kit" });
+  assert.equal(build.plugins, undefined);
+});
+
+test("--kit-plugins narrows an installed Kit's plugins", opts, async () => {
+  let build = await runKit("plug-pick", {
+    skeletonMachineName: "plugin-kit",
+    kitPlugins: "feeds",
+  });
+  assert.deepEqual(build.plugins, ["feeds"]);
+  build = await runKit("plug-none", {
+    skeletonMachineName: "plugin-kit",
+    kitPlugins: "none",
+  });
+  assert.deepEqual(build.plugins, []);
+});
+
+test("an interactive run asks which plugins to turn on", opts, async () => {
+  stub.multiselect = async () => ["glossary"];
+  const build = await runKit("plug-ask", {
+    skeletonMachineName: "plugin-kit",
+    i: true,
+  });
+  assert.deepEqual(build.plugins, ["glossary"]);
+});
+
+test("a Kit file's plugins never go in the request", opts, async () => {
+  // createSite ignores plugins a request names; the CLI turns them on after
+  const build = await runKit("plug-file", {
+    skeletonFile: true,
+    kitPlugins: "feeds",
+  });
+  assert.equal(build.plugins, undefined);
+  assert.equal(build.items.length, 1);
+});
+
+test("--kit-plugins without a Kit is refused", opts, async () => {
+  resetMocks();
+  await assert.rejects(
+    siteProcess(siteCommand({ kitPlugins: "feeds" }), {
+      name: "no-kit",
+      type: "site",
+      path: os.tmpdir(),
+      extras: [],
+    }),
+    /--skeleton-machine-name/,
+  );
+  assert.equal(sitesHandlerCalls.length, 0);
+});

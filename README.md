@@ -42,6 +42,7 @@ hax start
   - in scripts and agents use `hax site mysite --y --no-i` so nothing prompts or launches a dev server (implied automatically when there is no TTY or `CI` is set)
 - `hax site mysite --skeleton-machine-name clean-one --y` - create a new HAXsite from an installed skeleton template
   - a Kit (skeleton) that asks questions takes its answers with `--choice id=value`, for example `--choice team=Biology --choice pages=news,people`; interactive runs ask any you leave out, scripted runs use each question's default (https://github.com/haxtheweb/issues/issues/3434)
+  - a Kit that names plugins turns them on; pick with `--kit-plugins comments,quick-poll` or `--kit-plugins none`. Interactive runs show them as a checklist, scripted runs turn on all of them, and any that can't be turned on are listed with the reason (https://github.com/haxtheweb/issues/issues/3521)
 - `hax wc --search "tooltip"` - Search existing HAX elements (tag, title, description, tags) before building a new one; `--format json` for scripts
 - `hax audit` - Audits web components for compliance with DDD (HAX design system)
 - `hax audit schema` - Validates `site.json`, skeletons, `haxProperties` (and their `demoSchema` / locales), `appstore.json`, Merlin commands and HAXcms plugins (`plugin.yaml` and its registries) against the HAX schemas
@@ -255,6 +256,9 @@ mdToSite
                                       id=value (repeat for each; pages take a
                                       comma-separated list, yes/no questions
                                       take true or false)
+  --kit-plugins <ids>                 which of a Kit's plugins to turn on,
+                                      comma-separated, or none (default: all the
+                                      Kit names)
   --search <char>                     search query text or simple selector (for
                                       site:search)
   --search-field <char>               comma-separated fields for text search

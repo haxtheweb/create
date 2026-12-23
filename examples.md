@@ -103,6 +103,8 @@ Create a new site called `zombocom` from a local skeleton JSON file
 
 ```bash
 hax site zombocom --skeleton-file ./my-site-template.json --y
+# from an installed Kit, turning on only some of its plugins (or none)
+hax site zombocom --skeleton-machine-name club-kit --kit-plugins comments,quick-poll --y
 ```
 
 Create a new site called `zombocom`, that has a custom theme called `custom-zombocom-theme` using the `base` template to get started

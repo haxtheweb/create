@@ -38,6 +38,13 @@ import {
   resolveLocalPath,
   sanitizeIfString,
 } from "../site-security.js";
+import {
+  enableKitFilePlugins,
+  kitPluginIds,
+  kitPluginReport,
+  parseKitPlugins,
+  promptKitPlugins,
+} from "../kit-plugins.js";
 import { t, getLanguage } from "../i18n.js";
 import {
   BACKEND_CONFIG_FILE,
@@ -7577,6 +7584,45 @@ function createSiteFailure(body) {
   return new Error(apiMessage(body, t("siteNoApiResponse")));
 }
 
+// the Kit's plugins as a checklist, by the names the plugin system has for them
+async function askKitPlugins(skeleton) {
+  let registry = [];
+  try {
+    registry = await pluginSystemLib.registry(null, { user: null });
+  } catch {
+    // no plugin system here: the ids are shown, and the result says why
+  }
+  return promptKitPlugins(kitPluginIds(skeleton), registry);
+}
+
+// the site is made either way: a failure here is reported, never thrown
+async function turnOnKitFilePlugins(project, skeleton, requested) {
+  try {
+    const site = await systemStructureContext(
+      path.join(project.path, project.name),
+    );
+    const user = pluginSystemLib?.userRecord
+      ? pluginSystemLib.userRecord(HAXCMS.getActiveUserName())
+      : null;
+    const result = await enableKitFilePlugins(site, skeleton, requested, {
+      user,
+    });
+    if (result?.enabled.length) {
+      await cliSiteCommit(site, "Kit plugins turned on", "createSite");
+    }
+    return result;
+  } catch (e) {
+    log(formatErrorForLogging(e), "error");
+    return {
+      enabled: [],
+      skipped: (requested || kitPluginIds(skeleton)).map((id) => ({
+        id,
+        reason: "refused",
+      })),
+    };
+  }
+}
+
 export async function siteProcess(commandRun, project, port = "3000") {
   // auto select operations to perform if requested
   // Security (npm-client-allowlist): defense-in-depth re-check of --npm-client at the point it
@@ -7639,6 +7685,19 @@ export async function siteProcess(commandRun, project, port = "3000") {
       }),
     );
   }
+  // which of the Kit's plugins to turn on; null leaves it to the Kit
+  // (haxtheweb/issues#3521)
+  let kitPlugins = parseKitPlugins(commandRun.options.kitPlugins);
+  if (kitPlugins && !skeletonFilePath && !skeletonMachineName) {
+    throw new Error(
+      t("siteKitPluginsNeedKit", {
+        nameFlag: "--skeleton-machine-name",
+        fileFlag: "--skeleton-file",
+      }),
+    );
+  }
+  // a Kit file whose plugins are turned on once its site is made
+  let kitFile = null;
   // the Kit's questions are asked only in an interactive run
   const askChoices = Boolean(
     commandRun.options.i && !commandRun.options.auto && !commandRun.options.y,
@@ -7683,6 +7742,12 @@ export async function siteProcess(commandRun, project, port = "3000") {
       if (choices.length || Object.keys(answers).length > 0) {
         siteRequest.build.choices = answers;
       }
+      if (!kitPlugins && askChoices && kitPluginIds(installedSkeleton).length) {
+        kitPlugins = await askKitPlugins(installedSkeleton);
+      }
+      if (kitPlugins) {
+        siteRequest.build.plugins = kitPlugins;
+      }
     } else if (skeletonFilePath) {
       const skeletonFileData = loadSkeletonFileData(skeletonFilePath);
       let skeleton = skeletonFileData.skeleton;
@@ -7714,6 +7779,12 @@ export async function siteProcess(commandRun, project, port = "3000") {
           );
         }
         skeleton = answered.skeleton;
+      }
+      if (kitPlugins || kitPluginIds(skeleton).length) {
+        kitFile = skeleton;
+        if (!kitPlugins && askChoices) {
+          kitPlugins = await askKitPlugins(skeleton);
+        }
       }
       siteRequest.build.structure = skeleton.build.structure;
       siteRequest.build.type = skeleton.build.type;
@@ -7996,6 +8067,11 @@ export async function siteProcess(commandRun, project, port = "3000") {
     throw createSiteFailure(res.data);
   }
 
+  // a Kit file's plugins; an installed Kit's are in createSite's answer
+  const kitPluginResult = kitFile
+    ? await turnOnKitFilePlugins(project, kitFile, kitPlugins)
+    : res?.data?.data?.plugins;
+
   // so we run it and then clear the screen
   // this is a bit of a hack but it works to give the user the feedback that the site was
   // created successfully, but only if not in quiet mode (default)
@@ -8017,6 +8093,11 @@ export async function siteProcess(commandRun, project, port = "3000") {
   if (!commandRun.options.quiet) {
     s.stop(merlinSays(t("siteCreatedSuccessfully", { name: project.name })));
     await setTimeout(500);
+    const kitReport = kitPluginReport(kitPluginResult);
+    if (kitReport.on) {
+      p.log.info(kitReport.on);
+    }
+    kitReport.off.forEach((line) => p.log.warn(line));
   }
 
   // Write theme template to site/custom
