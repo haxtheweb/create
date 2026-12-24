@@ -1331,9 +1331,21 @@ test(
         "docker",
         ".htaccess",
         "files/.htaccess",
-        ".well-known/api-catalog",
       ]) {
         assert.ok(!fs.existsSync(path.join(out, rel)), `${rel} shipped`);
+      }
+      // nor does the site's own API catalog: newer haxcms-nodejs releases write
+      // one for the static files instead, older ones write none
+      const catalogFile = path.join(out, ".well-known", "api-catalog");
+      if (fs.existsSync(catalogFile)) {
+        const catalog = fs.readFileSync(catalogFile, "utf8");
+        assert.doesNotMatch(catalog, /\/x\/api/);
+        const [entry] = JSON.parse(catalog).linkset;
+        assert.equal(
+          entry["service-desc"][0].href,
+          "https://static.example/openapi.json",
+        );
+        assert.ok(fs.existsSync(path.join(out, "openapi.json")));
       }
       assert.doesNotMatch(
         fs.readFileSync(path.join(out, "llms.txt"), "utf8"),
@@ -1374,12 +1386,13 @@ test(
           const llms = fs.readFileSync(path.join(out, "llms.txt"), "utf8");
           assert.equal(llms.indexOf("x/api"), -1);
           assert.match(llms, /https:\/\/static\.example\/llms-full\.txt/);
-          // a static host has no API to catalog
-          assert.ok(
-            !fs.existsSync(path.join(out, ".well-known", "api-catalog")),
-          );
-          assert.ok(
-            fs.existsSync(path.join(root, ".well-known", "api-catalog")),
+          // the site keeps its own API catalog as it was
+          assert.equal(
+            fs.readFileSync(
+              path.join(root, ".well-known", "api-catalog"),
+              "utf8",
+            ),
+            '{"linkset":[]}',
           );
         }
       } else {
