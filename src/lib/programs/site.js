@@ -101,6 +101,7 @@ import {
   apiSlugs as vercelApiSlugs,
   setupVercel,
 } from "../vercel-setup.js";
+import { shipLocalAssets } from "./local-assets.js";
 import {
   PUBLISH_PROVIDERS,
   ghPagesTarget,
@@ -2366,6 +2367,17 @@ export async function buildStaticSite(
   stripServerOnlyFromStaticBuild(out);
   const ownLlmsMd = fs.existsSync(path.join(out, "llms.md"));
   writeStaticRootMarkdown(out, site, domain);
+  // --local-assets: the front-end files this site uses go along, unless the
+  // site already holds a build of its own (haxtheweb/issues#3407)
+  const localAssets =
+    !!(options && options.localAssets) && !staticBuildShipsOwnBuild(out);
+  let assets = null;
+  if (options && options.localAssets && requestedCdn && requestedCdn !== "./") {
+    throw new Error("Use --local-assets or --cdn, not both");
+  }
+  if (localAssets) {
+    assets = shipLocalAssets(out, options.assetsFrom);
+  }
   const cdn = staticBuildCdn(out, requestedCdn);
   // what the copy carries of the site's plugins, and the pages whose blocks
   // need the live site (haxtheweb/issues#3513), said before anything is drawn
@@ -2467,7 +2479,19 @@ export async function buildStaticSite(
       fs.copyFileSync(path.join(out, "llms.txt"), path.join(out, "llms.md"));
     }
   }
-  return { out, pages, renderer, cdn, shells, plugins };
+  if (localAssets) {
+    // once more, for what the drawn pages brought in
+    assets = shipLocalAssets(out, options.assetsFrom);
+  }
+  return {
+    out,
+    pages,
+    renderer,
+    cdn,
+    shells,
+    plugins,
+    ...(assets ? { assets } : {}),
+  };
 }
 
 /**
@@ -5474,6 +5498,7 @@ export async function siteCommandDetected(commandRun) {
             p.outro(
               `${color.green("✓")} ${t("siteBuildStaticDone", { out: built.out, pages: built.pages })}`,
             );
+            logLocalAssets(built);
             if (!built.renderer) {
               log(t("siteBuildStaticNoRenderer"), "warn");
             } else if (built.shells && built.shells.drawn > 0) {
@@ -7219,10 +7244,22 @@ function createSiteFailure(body) {
   return new Error(apiMessage(body, t("siteNoApiResponse")));
 }
 
+function logLocalAssets(built) {
+  if (built.assets) {
+    log(
+      t("siteBuildStaticLocalAssets", {
+        count: built.assets.files,
+        size: (built.assets.bytes / 1048576).toFixed(1),
+      }),
+    );
+  }
+}
+
 // what a static build asks and tells the person, the same for
 // site:build-static and site:publish
 function staticBuildOptions(commandRun) {
   return {
+    localAssets: commandRun.options.localAssets === true,
     // pages whose plugin blocks need the live site, told first
     // (haxtheweb/issues#3513); a notice stands in for each block
     onPluginReport: (report) => {
@@ -7457,6 +7494,7 @@ async function publishSite(provider, activeHaxsite, commandRun) {
     }
     if (!options.quiet && !options.format) {
       log(t("siteBuildStaticDone", { out: built.out, pages: built.pages }));
+      logLocalAssets(built);
     }
     let published = true;
     if (provider === "surge") {
