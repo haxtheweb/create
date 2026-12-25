@@ -135,7 +135,7 @@ Actions to perform on site include:
 \- Rsync site to remote/local directory
 .br
 .B site:build\-static
-\- Build the site for a static host into \-\-out\-dir (default <site>\-static beside it): every published page as its own HTML file with its metadata and text, generated files rebuilt; the site is not changed
+\- Build the site for a static host into \-\-out\-dir (default <site>\-static beside it): every published page as its own HTML file with its metadata and text, generated files rebuilt; the site is not changed. HAX loads from the CDN; \-\-local\-assets puts the front\-end files this site uses into the build instead
 .br
 .B site:publish
 \- Build the site for a static host and publish that build: \-\-provider surge, netlify, vercel or gh\-pages. gh\-pages adds a commit to that branch of the site's own repository. site:surge, site:netlify and site:vercel do the same for one host

@@ -534,6 +534,17 @@ Build a HAX site that can be published and transported anywhere. Your users migh
 - Theme development starting point to be able to build themes locally
 - Primed to publish to gh-pages, vercel and more
 
+### Publishing with local assets
+
+A static build loads HAX from the CDN. To have the published site serve HAX itself, add `--local-assets`:
+
+```bash
+hax site site:build-static --local-assets
+hax site site:publish --provider gh-pages --local-assets
+```
+
+Only the front-end files the site uses are included: they are traced from its theme, the elements on its pages and its language. The editor is left out. Links in your content that point at another host stay as they are.
+
 ## HAX Audit
 
 Audits your HAX based web components to suggest improvements to better align with DDD, the design system built into HAX components.
