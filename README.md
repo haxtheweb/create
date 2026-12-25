@@ -545,6 +545,14 @@ hax site site:publish --provider gh-pages --local-assets
 
 Only the front-end files the site uses are included: they are traced from its theme, the elements on its pages and its language. The editor is left out. Links in your content that point at another host stay as they are.
 
+### Plugin blocks that need the live site
+
+Some plugin blocks (a comment form, a poll) only work on a running HAXcms. In a static build a notice stands in for them, and the build lists the pages first. Pass the running site's address to link the notice there:
+
+```bash
+hax site site:build-static --live-url https://example.edu/sites/my-course/
+```
+
 ## HAX Audit
 
 Audits your HAX based web components to suggest improvements to better align with DDD, the design system built into HAX components.

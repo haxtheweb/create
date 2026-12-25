@@ -102,6 +102,7 @@ import {
   setupVercel,
 } from "../vercel-setup.js";
 import { shipLocalAssets } from "./local-assets.js";
+import { recordPluginAssets } from "./static-plugin-assets.js";
 import {
   PUBLISH_PROVIDERS,
   ghPagesTarget,
@@ -2395,6 +2396,9 @@ export async function buildStaticSite(
       options.onPluginReport(plugins);
     }
   }
+  if (!inPlace) {
+    recordPluginAssets(out, plugins);
+  }
   const renderer = !!(
     staticPagesLib && typeof staticPagesLib.renderStaticPages === "function"
   );
@@ -2431,6 +2435,8 @@ export async function buildStaticSite(
       rendered = await staticPagesLib.renderStaticPages(site, {
         domain,
         cdn,
+        // where a notice for a block that needs the live site points
+        liveUrl: (options && options.liveUrl) || "",
         renderShell: drawing.renderShell,
         shellStyles: drawing.shellStyles,
         siteChrome: drawing.siteChrome,
@@ -7255,10 +7261,28 @@ function logLocalAssets(built) {
   }
 }
 
+// --live-url: a web address, or nothing
+function staticBuildLiveUrl(value) {
+  if (!value) {
+    return "";
+  }
+  let url = null;
+  try {
+    url = new URL(String(value));
+  } catch {
+    url = null;
+  }
+  if (!url || !["http:", "https:"].includes(url.protocol)) {
+    throw new Error(t("siteBuildStaticLiveUrlInvalid", { url: value }));
+  }
+  return url.href;
+}
+
 // what a static build asks and tells the person, the same for
 // site:build-static and site:publish
 function staticBuildOptions(commandRun) {
   return {
+    liveUrl: staticBuildLiveUrl(commandRun.options.liveUrl),
     localAssets: commandRun.options.localAssets === true,
     // pages whose plugin blocks need the live site, told first
     // (haxtheweb/issues#3513); a notice stands in for each block
