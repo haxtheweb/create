@@ -101,6 +101,15 @@ import {
   apiSlugs as vercelApiSlugs,
   setupVercel,
 } from "../vercel-setup.js";
+import {
+  PUBLISH_PROVIDERS,
+  ghPagesTarget,
+  githubPagesAddress,
+  netlifyPublishArgs,
+  prepareVercelBuild,
+  publishGhPages,
+  rememberPublish,
+} from "./site-publish.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 import * as allRoutesLib from "@haxtheweb/haxcms-nodejs/dist/lib/allRoutes.js";
 import * as josfile from "@haxtheweb/haxcms-nodejs/dist/lib/JSONOutlineSchema.js";
@@ -133,9 +142,14 @@ exec("surge --version", (error, stdout) => {
 });
 
 let sysNetlify = true;
-exec("netlify --version", (error) => {
+// from 21 on `netlify deploy` builds first unless told not to
+let sysNetlifyVersion = null;
+exec("netlify --version", (error, stdout) => {
   if (error) {
     sysNetlify = false;
+  } else {
+    const versionMatch = String(stdout).match(/\d+\.\d+\.\d+/);
+    sysNetlifyVersion = versionMatch ? versionMatch[0] : null;
   }
 });
 
@@ -1395,28 +1409,6 @@ export function unstashStaticPublishArtifacts(siteDirectory) {
     }
   }
   return restored;
-}
-
-function logStaticPublishPrepared(state, commandRun) {
-  if (!state || commandRun.options.quiet) {
-    return;
-  }
-  const parts = [];
-  if (state.indexSwapped) {
-    parts.push("ghpages.html → index.html");
-  }
-  if (state.stash && state.stash.moved.length > 0) {
-    parts.push(`moved aside: ${state.stash.moved.join(", ")}`);
-  }
-  if (parts.length > 0) {
-    log(`Prepared site for static publish (${parts.join("; ")})`, "info");
-  }
-  if (state.stash && state.stash.skipped.length > 0) {
-    log(
-      `Left in place (could not be moved aside): ${state.stash.skipped.join(", ")}`,
-      "warn",
-    );
-  }
 }
 
 // pages written into a site for a static publish are listed here (in the
@@ -2692,6 +2684,7 @@ export function siteActions() {
     { value: "site:sync", label: t("siteActionSiteSync") },
     { value: "site:rsync", label: t("siteActionSiteRsync") },
     { value: "site:build-static", label: t("siteActionSiteBuildStatic") },
+    { value: "site:publish", label: t("siteActionSitePublish") },
     { value: "site:surge", label: t("siteActionSiteSurge") },
     { value: "site:netlify", label: t("siteActionSiteNetlify") },
     { value: "site:vercel", label: t("siteActionSiteVercel") },
@@ -4384,351 +4377,20 @@ export async function siteCommandDetected(commandRun) {
           console.error(color.red(e));
         }
         break;
-      case "site:surge": {
-        let surgePrepared = false;
-        try {
-          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
-          // Clean up broken symlinks and fix legacy ignore files before publishing
-          let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
-          let fixedIgnore = fixLegacyIgnoreFile(
-            activeHaxsite.directory,
-            ".surgeignore",
-          );
-          if (cleaned.length > 0 && !commandRun.options.quiet) {
-            log(
-              `Removed ${cleaned.length} broken symlinks: ${cleaned.join(", ")}`,
-              "info",
-            );
-          }
-          if (fixedIgnore && !commandRun.options.quiet) {
-            log(`Updated legacy .surgeignore to exclude node_modules/`, "info");
-          }
-          // Prepare for static publish: swap ghpages.html in as index.html and clean local artifacts
-          surgePrepared = prepareSiteForStaticPublish(activeHaxsite.directory);
-          logStaticPublishPrepared(surgePrepared, commandRun);
-          if (surgePrepared) {
-            const pagesWritten = await writeStaticPublishPages(
-              activeHaxsite.directory,
-              staticPublishDomain(
-                activeHaxsite.directory,
-                commandRun.options.domain,
-              ),
-            );
-            if (pagesWritten > 0 && !commandRun.options.quiet) {
-              log(
-                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
-                "info",
-              );
-            }
-          }
-          // attempt to install; implies they asked to publish with surge but
-          // system test did not see it globally
-          if (!sysSurge) {
-            await confirmPublishCliInstall("surge", commandRun);
-            let s = p.spinner();
-            s.start(merlinSays(t("siteSurgeInstalling")));
-            let execOutput = await installPublishCli("surge");
-            s.stop(merlinSays(t("siteSurgeInstalled")));
-            log(execOutput.stdout.trim());
-            sysSurge = true;
-            // a fresh global install ships the modern CLI (>= 0.40)
-            sysSurgeVersion = null;
-          }
-          // surge 0.40+ publishes with `surge . <domain>` or `surge . publish`;
-          // a bare `surge .` only prints project info and never publishes, so
-          // always resolve a target. Priority: explicit --domain, then the
-          // domain surge remembered in the project's CNAME from a previous
-          // publish, then (with --y, so scripts/agents get a deterministic
-          // first-publish target) haxcli-<name>.surge.sh
-          let surgeDomain = commandRun.options.domain;
-          const rememberedDomain = readSurgeCnameDomain(
-            activeHaxsite.directory,
-          );
-          if (!surgeDomain && rememberedDomain) {
-            // Security (validated-cli-options): the CNAME file is read from disk and passed
-            // to the publish tool, so it gets the same strict hostname charset
-            // validation --domain receives at the option boundary.
-            try {
-              surgeDomain = validateDomain(rememberedDomain);
-              if (!commandRun.options.quiet) {
-                log(
-                  `Publishing to the domain remembered in CNAME: https://${surgeDomain}`,
-                  "info",
-                );
-              }
-            } catch {
-              if (!commandRun.options.quiet) {
-                log(
-                  `Ignoring invalid domain in CNAME (${rememberedDomain}); pass --domain to publish somewhere specific.`,
-                  "warn",
-                );
-              }
-            }
-          }
-          if (!surgeDomain && commandRun.options.y) {
-            surgeDomain = `haxcli-${activeHaxsite.name}.surge.sh`;
-          }
-          let execOutput;
-          if (commandRun.options.y) {
-            // scripted / automated publish (issue #3116 agent path): --y
-            // always resolves a domain above, and `surge . <domain>` publishes
-            // with no prompts on every surge version
-            let s = p.spinner();
-            s.start(merlinSays(t("siteSurgeSending")));
-            // Security (no-shell-strings): directory as cwd, domain as an argument
-            execOutput = await runCommand("surge", [".", surgeDomain], {
-              cwd: activeHaxsite.directory,
-            });
-            log(execOutput.stdout.trim());
-            s.stop(
-              merlinSays(
-                t("siteSitePublished", { url: `https://${surgeDomain}` }),
-              ),
-            );
-          } else {
-            let surgeArgs = ["."];
-            if (surgeDomain) {
-              // explicit --domain or CNAME-remembered domain: path + domain
-              // publishes on every surge version without prompting
-              surgeArgs.push(surgeDomain);
-            } else if (surgeUsesNewGrammar()) {
-              // first publish on surge >= 0.40: the publish verb asks for a
-              // domain (suggesting one based on the directory) and remembers
-              // it in CNAME; pre-0.40 surge still prompts + publishes on a
-              // bare `surge .`
-              surgeArgs.push("publish");
-            }
-            execOutput = await interactiveExec("surge", surgeArgs, {
-              cwd: activeHaxsite.directory,
-            });
-            if (surgeDomain) {
-              log(
-                merlinSays(
-                  t("siteSitePublished", { url: `https://${surgeDomain}` }),
-                ),
-              );
-            } else {
-              log(merlinSays(t("siteSitePublishedNoUrl")));
-            }
-          }
-        } catch (e) {
-          log(formatErrorForLogging(e), "error");
-        } finally {
-          // the static-host llms-full.txt is removed even when the
-          // ghpages.html swap didn't happen (#3104)
-          removeStaticLlmsFull(activeHaxsite.directory);
-          if (surgePrepared) {
-            let restored = restoreSiteAfterStaticPublish(
-              activeHaxsite.directory,
-            );
-            if (restored && !commandRun.options.quiet) {
-              log(
-                `Restored original index.html and local build artifacts after publish`,
-                "info",
-              );
-            }
-          }
-        }
-        break;
-      }
-      case "site:netlify": {
-        let netlifyPrepared = false;
-        try {
-          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
-          // Clean up broken symlinks and fix legacy ignore files before publishing
-          let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
-          let fixedIgnore = fixLegacyIgnoreFile(
-            activeHaxsite.directory,
-            ".netlifyignore",
-          );
-          if (cleaned.length > 0 && !commandRun.options.quiet) {
-            log(
-              `Removed ${cleaned.length} broken symlinks: ${cleaned.join(", ")}`,
-              "info",
-            );
-          }
-          if (fixedIgnore && !commandRun.options.quiet) {
-            log(
-              `Updated legacy .netlifyignore to exclude node_modules/`,
-              "info",
-            );
-          }
-          // Prepare for static publish: swap ghpages.html in as index.html and clean local artifacts
-          netlifyPrepared = prepareSiteForStaticPublish(
-            activeHaxsite.directory,
-          );
-          logStaticPublishPrepared(netlifyPrepared, commandRun);
-          if (netlifyPrepared) {
-            const pagesWritten = await writeStaticPublishPages(
-              activeHaxsite.directory,
-              staticPublishDomain(
-                activeHaxsite.directory,
-                commandRun.options.domain,
-              ),
-            );
-            if (pagesWritten > 0 && !commandRun.options.quiet) {
-              log(
-                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
-                "info",
-              );
-            }
-          }
-          // attempt to install; implies they asked to publish with netlify but
-          // system test did not see it globally
-          if (!sysNetlify) {
-            await confirmPublishCliInstall("netlify", commandRun);
-            let s = p.spinner();
-            s.start(merlinSays(t("siteNetlifyInstalling")));
-            let execOutput = await installPublishCli("netlify");
-            s.stop(merlinSays(t("siteNetlifyInstalled")));
-            log(execOutput.stdout.trim());
-            sysNetlify = true;
-          }
-          let execOutput;
-          if (commandRun.options.y) {
-            let s = p.spinner();
-            s.start(merlinSays(t("siteNetlifyDeploying")));
-            // Security (no-shell-strings): directory as cwd, values as arguments.
-            // With --domain, deploy to that existing site; otherwise netlify
-            // creates a new site or uses the existing site config.
-            const netlifyArgs = ["deploy", "--prod"];
-            if (commandRun.options.domain) {
-              // Security (no-leading-dash): --site=<v> so the value can never be read as a
-              // separate option by the publish CLI
-              netlifyArgs.push(`--site=${commandRun.options.domain}`);
-            }
-            execOutput = await runCommand("netlify", netlifyArgs, {
-              cwd: activeHaxsite.directory,
-            });
-            log(execOutput.stdout.trim());
-            s.stop(merlinSays(t("siteNetlifyDeployed")));
-          } else {
-            let netlifyArgs = ["deploy", "--prod"];
-            if (commandRun.options.domain) {
-              // Security (no-leading-dash): --site=<v> so the value can never be read as a
-              // separate option by the publish CLI
-              netlifyArgs.push(`--site=${commandRun.options.domain}`);
-            }
-            execOutput = await interactiveExec("netlify", netlifyArgs, {
-              cwd: activeHaxsite.directory,
-            });
-            log(merlinSays(t("siteNetlifyDeployed")));
-          }
-        } catch (e) {
-          log(formatErrorForLogging(e), "error");
-        } finally {
-          // the static-host llms-full.txt is removed even when the
-          // ghpages.html swap didn't happen (#3104)
-          removeStaticLlmsFull(activeHaxsite.directory);
-          if (netlifyPrepared) {
-            let restored = restoreSiteAfterStaticPublish(
-              activeHaxsite.directory,
-            );
-            if (restored && !commandRun.options.quiet) {
-              log(
-                `Restored original index.html and local build artifacts after publish`,
-                "info",
-              );
-            }
-          }
-        }
-        break;
-      }
+      // haxtheweb/issues#3407: one publish path for every host. The older
+      // names stay as aliases of site:publish --provider <name>
+      case "site:publish":
+      case "site:surge":
+      case "site:netlify":
       case "site:vercel": {
-        let vercelPrepared = false;
         try {
-          remindShareAlikeOnPublish(activeHaxsite.directory, commandRun);
-          // Clean up broken symlinks and fix legacy ignore files before publishing
-          let cleaned = cleanupSiteForPublish(activeHaxsite.directory);
-          let fixedIgnore = fixLegacyIgnoreFile(
-            activeHaxsite.directory,
-            ".vercelignore",
-          );
-          if (cleaned.length > 0 && !commandRun.options.quiet) {
-            log(
-              `Removed ${cleaned.length} broken symlinks: ${cleaned.join(", ")}`,
-              "info",
-            );
-          }
-          if (fixedIgnore && !commandRun.options.quiet) {
-            log(
-              `Updated legacy .vercelignore to exclude node_modules/`,
-              "info",
-            );
-          }
-          // Prepare for static publish: swap ghpages.html in as index.html and clean local artifacts
-          vercelPrepared = prepareSiteForStaticPublish(activeHaxsite.directory);
-          logStaticPublishPrepared(vercelPrepared, commandRun);
-          if (vercelPrepared) {
-            const pagesWritten = await writeStaticPublishPages(
-              activeHaxsite.directory,
-              staticPublishDomain(
-                activeHaxsite.directory,
-                commandRun.options.domain,
-              ),
-            );
-            if (pagesWritten > 0 && !commandRun.options.quiet) {
-              log(
-                `Rendered ${pagesWritten} pages with their metadata and content for the static host`,
-                "info",
-              );
-            }
-          }
-          // attempt to install; implies they asked to publish with vercel but
-          // system test did not see it globally
-          if (!sysVercel) {
-            await confirmPublishCliInstall("vercel", commandRun);
-            let s = p.spinner();
-            s.start(merlinSays(t("siteVercelInstalling")));
-            let execOutput = await installPublishCli("vercel");
-            s.stop(merlinSays(t("siteVercelInstalled")));
-            log(execOutput.stdout.trim());
-            sysVercel = true;
-          }
-          let execOutput;
-          if (commandRun.options.y) {
-            let s = p.spinner();
-            s.start(merlinSays(t("siteVercelDeploying")));
-            // Security (no-shell-strings): directory as cwd, values as arguments.
-            // --domain sets the project name; otherwise default settings.
-            const vercelArgs = ["--prod"];
-            if (commandRun.options.domain) {
-              // Security (no-leading-dash): --name=<v>, see netlify above
-              vercelArgs.push(`--name=${commandRun.options.domain}`);
-            }
-            execOutput = await runCommand("vercel", vercelArgs, {
-              cwd: activeHaxsite.directory,
-            });
-            log(execOutput.stdout.trim());
-            s.stop(merlinSays(t("siteVercelDeployed")));
-          } else {
-            let vercelArgs = ["--prod"];
-            if (commandRun.options.domain) {
-              // Security (no-leading-dash): --name=<v>, see netlify above
-              vercelArgs.push(`--name=${commandRun.options.domain}`);
-            }
-            execOutput = await interactiveExec("vercel", vercelArgs, {
-              cwd: activeHaxsite.directory,
-            });
-            log(merlinSays(t("siteVercelDeployed")));
+          const provider = await publishProvider(commandRun);
+          if (provider) {
+            await publishSite(provider, activeHaxsite, commandRun);
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
-        } finally {
-          // the static-host llms-full.txt is removed even when the
-          // ghpages.html swap didn't happen (#3104)
-          removeStaticLlmsFull(activeHaxsite.directory);
-          if (vercelPrepared) {
-            let restored = restoreSiteAfterStaticPublish(
-              activeHaxsite.directory,
-            );
-            if (restored && !commandRun.options.quiet) {
-              log(
-                `Restored original index.html and local build artifacts after publish`,
-                "info",
-              );
-            }
-          }
+          process.exitCode = 1;
         }
         break;
       }
@@ -5804,44 +5466,7 @@ export async function siteCommandDetected(commandRun) {
               commandRun.options.domain,
             ),
             commandRun.options.cdn,
-            {
-              // pages whose plugin blocks need the live site, told first
-              // (haxtheweb/issues#3513); a notice stands in for each block
-              onPluginReport: (report) => {
-                if (
-                  commandRun.options.format ||
-                  commandRun.options.quiet ||
-                  !report ||
-                  !Array.isArray(report.liveOnly)
-                ) {
-                  return;
-                }
-                for (const plugin of report.liveOnly) {
-                  log(
-                    t("siteBuildStaticLiveOnly", {
-                      count: plugin.pages.length,
-                      title: plugin.title,
-                      pages: plugin.pages.join(", "),
-                    }),
-                    "warn",
-                  );
-                }
-              },
-              // the theme's code for server-drawn pages, when the build has
-              // none: asked first in a terminal unless --y
-              installTheme:
-                commandRun.options.y || !process.stdin.isTTY
-                  ? true
-                  : async (packages) => {
-                      const approved = await p.confirm({
-                        message: t("siteBuildStaticInstallConfirm", {
-                          packages: packages.join(" "),
-                        }),
-                        initialValue: true,
-                      });
-                      return !p.isCancel(approved) && approved === true;
-                    },
-            },
+            staticBuildOptions(commandRun),
           );
           if (commandRun.options.format) {
             logStructuredOutput(commandRun, built);
@@ -7592,6 +7217,310 @@ async function loadSkeletonChoicesResolver() {
 // a createSite refusal (or a local Kit refusal) in the user's language
 function createSiteFailure(body) {
   return new Error(apiMessage(body, t("siteNoApiResponse")));
+}
+
+// what a static build asks and tells the person, the same for
+// site:build-static and site:publish
+function staticBuildOptions(commandRun) {
+  return {
+    // pages whose plugin blocks need the live site, told first
+    // (haxtheweb/issues#3513); a notice stands in for each block
+    onPluginReport: (report) => {
+      if (
+        commandRun.options.format ||
+        commandRun.options.quiet ||
+        !report ||
+        !Array.isArray(report.liveOnly)
+      ) {
+        return;
+      }
+      for (const plugin of report.liveOnly) {
+        log(
+          t("siteBuildStaticLiveOnly", {
+            count: plugin.pages.length,
+            title: plugin.title,
+            pages: plugin.pages.join(", "),
+          }),
+          "warn",
+        );
+      }
+    },
+    // the theme's code for server-drawn pages, when the build has
+    // none: asked first in a terminal unless --y
+    installTheme:
+      commandRun.options.y || !process.stdin.isTTY
+        ? true
+        : async (packages) => {
+            const approved = await p.confirm({
+              message: t("siteBuildStaticInstallConfirm", {
+                packages: packages.join(" "),
+              }),
+              initialValue: true,
+            });
+            return !p.isCancel(approved) && approved === true;
+          },
+  };
+}
+
+/**
+ * The host to publish to: the action's own name (site:surge), --provider,
+ * or asked for in a terminal. Null when the question was cancelled.
+ */
+async function publishProvider(commandRun) {
+  const action = commandRun.arguments.action;
+  let provider =
+    action === "site:publish"
+      ? commandRun.options.provider
+      : action.replace("site:", "");
+  if (!provider && !commandRun.options.y && commandRun.options.i !== false) {
+    provider = await p.select({
+      message: t("sitePublishProviderPrompt"),
+      options: PUBLISH_PROVIDERS.map((value) => ({
+        value,
+        label: PUBLISH_PROVIDER_NAMES[value],
+      })),
+    });
+    if (p.isCancel(provider)) {
+      return null;
+    }
+  }
+  if (!PUBLISH_PROVIDERS.includes(provider)) {
+    throw new Error(
+      t("sitePublishProviderUnknown", {
+        providers: PUBLISH_PROVIDERS.join(", "),
+      }),
+    );
+  }
+  return provider;
+}
+
+// brand names, the same in every language
+const PUBLISH_PROVIDER_NAMES = {
+  surge: "Surge",
+  netlify: "Netlify",
+  vercel: "Vercel",
+  "gh-pages": "GitHub Pages",
+};
+
+// a host's own CLI, installed after asking when it isn't here
+async function ensurePublishCli(provider, installed, commandRun) {
+  if (installed) {
+    return;
+  }
+  const said = {
+    surge: [t("siteSurgeInstalling"), t("siteSurgeInstalled")],
+    netlify: [t("siteNetlifyInstalling"), t("siteNetlifyInstalled")],
+    vercel: [t("siteVercelInstalling"), t("siteVercelInstalled")],
+  }[provider];
+  await confirmPublishCliInstall(provider, commandRun);
+  const s = p.spinner();
+  s.start(merlinSays(said[0]));
+  const execOutput = await installPublishCli(provider);
+  s.stop(merlinSays(said[1]));
+  log(execOutput.stdout.trim());
+}
+
+// run a host's CLI: with --y no question can stop it, otherwise the person
+// answers it in the terminal
+async function runPublishCli(command, args, cwd, commandRun, messages) {
+  if (commandRun.options.y) {
+    const s = p.spinner();
+    s.start(merlinSays(messages.start));
+    let execOutput;
+    try {
+      execOutput = await runCommand(command, args, { cwd });
+    } catch (e) {
+      s.stop(merlinSays(t("sitePublishFailed")));
+      throw e;
+    }
+    log(execOutput.stdout.trim());
+    s.stop(merlinSays(messages.done));
+  } else {
+    await interactiveExec(command, args, { cwd });
+    log(merlinSays(messages.done));
+  }
+}
+
+// surge 0.40+ publishes with `surge . <domain>` or `surge . publish`; a bare
+// `surge .` only prints project info, so there is always a target: --domain,
+// then the domain remembered from the last publish, then (with --y, so
+// scripts get the same first target every time) haxcli-<name>.surge.sh
+function surgeTarget(activeHaxsite, commandRun) {
+  if (commandRun.options.domain) {
+    return commandRun.options.domain;
+  }
+  const remembered = readSurgeCnameDomain(activeHaxsite.directory);
+  if (remembered) {
+    // Security (validated-cli-options): the CNAME file is read from disk and
+    // passed to the publish tool, so it gets the check --domain gets
+    try {
+      const domain = validateDomain(remembered);
+      if (!commandRun.options.quiet) {
+        log(
+          `Publishing to the domain remembered in CNAME: https://${domain}`,
+          "info",
+        );
+      }
+      return domain;
+    } catch {
+      if (!commandRun.options.quiet) {
+        log(
+          `Ignoring invalid domain in CNAME (${remembered}); pass --domain to publish somewhere specific.`,
+          "warn",
+        );
+      }
+    }
+  }
+  return commandRun.options.y ? `haxcli-${activeHaxsite.name}.surge.sh` : "";
+}
+
+/**
+ * Publish a site to a host (haxtheweb/issues#3407): build it for a static
+ * host, then send that build. The build goes to --out-dir when given, and to
+ * a temporary folder that is removed afterwards when not.
+ */
+async function publishSite(provider, activeHaxsite, commandRun) {
+  const site = path.resolve(activeHaxsite.directory);
+  const options = commandRun.options;
+  remindShareAlikeOnPublish(site, commandRun);
+  // an earlier version published the site folder itself; if one was stopped
+  // halfway, put the site back the way it was first
+  restoreSiteAfterStaticPublish(site);
+  let address = "";
+  let domain = options.domain || "";
+  let pagesTarget = null;
+  if (provider === "surge") {
+    domain = surgeTarget(activeHaxsite, commandRun);
+    address = staticPublishDomain(site, domain);
+  } else if (provider === "gh-pages") {
+    pagesTarget = await ghPagesTarget(site);
+    if (!pagesTarget) {
+      throw new Error(t("sitePublishGhPagesNoRepo"));
+    }
+    address =
+      staticPublishDomain(site, domain || pagesTarget.cname) ||
+      githubPagesAddress(pagesTarget.remote);
+    if (!options.y) {
+      if (options.i === false) {
+        throw new Error(t("sitePublishGhPagesNeedsConfirm"));
+      }
+      const approved = await p.confirm({
+        message: t("sitePublishGhPagesConfirm", {
+          remote: pagesTarget.remote.replace(/\/\/[^/@]+@/, "//"),
+        }),
+        initialValue: true,
+      });
+      if (p.isCancel(approved) || !approved) {
+        return;
+      }
+    }
+  } else {
+    address = staticPublishDomain(site, domain);
+  }
+  // the host's tool first, so a refused install doesn't cost a build
+  if (provider === "surge") {
+    await ensurePublishCli(provider, sysSurge, commandRun);
+    if (!sysSurge) {
+      sysSurge = true;
+      // a fresh global install ships the modern CLI (>= 0.40)
+      sysSurgeVersion = null;
+    }
+  } else if (provider === "netlify") {
+    await ensurePublishCli(provider, sysNetlify, commandRun);
+    if (!sysNetlify) {
+      sysNetlify = true;
+      sysNetlifyVersion = null;
+    }
+  } else if (provider === "vercel") {
+    await ensurePublishCli(provider, sysVercel, commandRun);
+    sysVercel = true;
+  }
+  const scratch = options.outDir
+    ? ""
+    : fs.realpathSync(
+        fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-publish-")),
+      );
+  // named after the site: Vercel suggests the folder's name for a new project
+  const out = options.outDir
+    ? resolveLocalPath(options.outDir)
+    : path.join(scratch, path.basename(site));
+  try {
+    const built = await buildStaticSite(
+      site,
+      out,
+      address,
+      options.cdn,
+      staticBuildOptions(commandRun),
+    );
+    if (built.cdn === "./" && !staticBuildShipsOwnBuild(built.out)) {
+      throw new Error(t("siteBuildStaticNoBuild", { out: built.out }));
+    }
+    if (!options.quiet && !options.format) {
+      log(t("siteBuildStaticDone", { out: built.out, pages: built.pages }));
+    }
+    let published = true;
+    if (provider === "surge") {
+      const args = ["."];
+      if (domain) {
+        args.push(domain);
+      } else if (surgeUsesNewGrammar()) {
+        // the publish verb asks for a domain and remembers it in CNAME
+        args.push("publish");
+      }
+      await runPublishCli("surge", args, built.out, commandRun, {
+        start: t("siteSurgeSending"),
+        done: domain
+          ? t("siteSitePublished", { url: `https://${domain}` })
+          : t("siteSitePublishedNoUrl"),
+      });
+    } else if (provider === "netlify") {
+      // from the site folder: its netlify.toml and its link to a project
+      await runPublishCli(
+        "netlify",
+        netlifyPublishArgs(built.out, domain, sysNetlifyVersion),
+        site,
+        commandRun,
+        { start: t("siteNetlifyDeploying"), done: t("siteNetlifyDeployed") },
+      );
+    } else if (provider === "vercel") {
+      prepareVercelBuild(site, built.out);
+      const args = ["--prod"];
+      if (domain) {
+        // Security (no-leading-dash): --name=<v>, never a separate argument
+        args.push(`--name=${domain}`);
+      }
+      await runPublishCli("vercel", args, built.out, commandRun, {
+        start: t("siteVercelDeploying"),
+        done: t("siteVercelDeployed"),
+      });
+    } else {
+      const result = await publishGhPages(site, built.out, pagesTarget);
+      published = result.pushed;
+      if (!options.quiet && !options.format) {
+        log(
+          merlinSays(
+            published
+              ? t("sitePublishGhPagesDone", { url: address || "gh-pages" })
+              : t("sitePublishGhPagesUnchanged"),
+          ),
+        );
+      }
+    }
+    rememberPublish(provider, site, built.out);
+    if (options.format) {
+      logStructuredOutput(commandRun, {
+        provider,
+        published,
+        url: address,
+        pages: built.pages,
+        out: options.outDir ? built.out : null,
+      });
+    }
+  } finally {
+    if (scratch) {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }
 }
 
 // the Kit's plugins as a checklist, by the names the plugin system has for them

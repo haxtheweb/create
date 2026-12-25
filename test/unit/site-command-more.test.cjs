@@ -140,6 +140,36 @@ fs.writeFileSync(path.join(SITE_DIR, "ghpages.html"), "ghpages entry");
 fs.mkdirSync(path.join(SITE_DIR, "build"), { recursive: true });
 fs.writeFileSync(path.join(SITE_DIR, "build", "artifact.js"), "x");
 fs.writeFileSync(path.join(SITE_DIR, "wc-registry.json"), "{}");
+fs.writeFileSync(
+  path.join(SITE_DIR, "site.json"),
+  JSON.stringify({
+    id: "fake-site-id",
+    title: "Fake Site",
+    description: "A fake site",
+    metadata: {
+      author: {},
+      site: { name: "fakesite", created: 1717000000, updated: 1717000000 },
+      theme: { name: "clean-one", element: "clean-one" },
+    },
+    items: [
+      {
+        id: "item-1",
+        title: "Page One",
+        indent: 0,
+        parent: null,
+        order: 0,
+        slug: "page-one",
+        location: "pages/page-1/index.html",
+        metadata: { published: true },
+      },
+    ],
+  }),
+);
+fs.mkdirSync(path.join(SITE_DIR, "pages", "page-1"), { recursive: true });
+fs.writeFileSync(
+  path.join(SITE_DIR, "pages", "page-1", "index.html"),
+  "<p>hello world</p>",
+);
 fs.mkdirSync(path.join(SITE_DIR, "assets"), { recursive: true });
 fs.writeFileSync(path.join(SITE_DIR, "assets", "babel-polyfill.js"), "x");
 // site:element + theme flows write into custom/src
@@ -239,16 +269,46 @@ haxcmsLib.HAXCMS.getThemes = async () => ({
 // --- no real subprocesses (module-load version probes included) ---
 const utils = require("../../src/lib/utils.js");
 const execCalls = [];
+let publishError = null;
 utils.exec = async (cmd, cmdOpts) => {
   execCalls.push({ cmd, opts: cmdOpts });
   return { stdout: "", stderr: "" };
 };
+// what a host was handed: the folder is gone once the publish is over
+function handedOver(args, cmdOpts) {
+  const dir =
+    (args.find((arg) => arg.startsWith("--dir=")) || "").slice(6) ||
+    (cmdOpts && cmdOpts.cwd) ||
+    "";
+  const read = (file) =>
+    fs.existsSync(path.join(dir, file))
+      ? fs.readFileSync(path.join(dir, file), "utf8")
+      : null;
+  return {
+    dir,
+    page: read("page-one.html") || read("page-one/index.html"),
+    vercel: read("vercel.json"),
+    link: read(".vercel/project.json"),
+  };
+}
 utils.interactiveExec = async (cmd, args, cmdOpts) => {
-  execCalls.push({ cmd: `${cmd} ${args.join(" ")}`, opts: cmdOpts });
+  execCalls.push({
+    cmd: `${cmd} ${args.join(" ")}`,
+    opts: cmdOpts,
+    handed: handedOver(args, cmdOpts),
+  });
 };
 // Security (R2-L-1): non-interactive commands run as argument arrays
 utils.runCommand = async (cmd, args = [], cmdOpts = {}) => {
-  execCalls.push({ cmd: `${cmd} ${args.join(" ")}`, args, opts: cmdOpts });
+  execCalls.push({
+    cmd: `${cmd} ${args.join(" ")}`,
+    args,
+    opts: cmdOpts,
+    handed: handedOver(args, cmdOpts),
+  });
+  if (publishError && ["surge", "netlify", "vercel"].includes(cmd)) {
+    throw publishError;
+  }
   return { stdout: "", stderr: "" };
 };
 
@@ -721,63 +781,149 @@ test(
 
 // --- surge / netlify / vercel publish flows ---
 
-for (const publisher of ["surge", "netlify", "vercel"]) {
-  test(
-    `site:${publisher} prepares the static site, publishes, and restores index.html`,
-    opts,
-    async () => {
-      resetMocks();
+// haxtheweb/issues#3407: the static build goes out, never the site folder
+function siteFiles() {
+  return fs
+    .readdirSync(SITE_DIR, { recursive: true })
+    .map((file) => {
+      const full = path.join(SITE_DIR, file);
+      return fs.statSync(full).isFile()
+        ? `${file}:${fs.readFileSync(full, "utf8")}`
+        : file;
+    })
+    .sort();
+}
+
+const hostArgs = {
+  surge: "surge . my-site.example.com",
+  netlify: "--site=my-site.example.com",
+  vercel: "--name=my-site.example.com",
+};
+for (const publisher of Object.keys(hostArgs)) {
+  for (const action of [`site:${publisher}`, "site:publish"]) {
+    test(
+      `${action} sends the static build to ${publisher} and leaves the site alone`,
+      opts,
+      async () => {
+        resetMocks();
+        const before = siteFiles();
+        const exitCode = await runSite({
+          command: "site",
+          arguments: { action },
+          options: {
+            quiet: true,
+            i: false,
+            y: true,
+            domain: "my-site.example.com",
+            ...(action === "site:publish" ? { provider: publisher } : {}),
+          },
+        });
+        assert.equal(exitCode, 0);
+        const calls = execCalls.filter(
+          (c) => c.cmd.startsWith(`${publisher} `) && c.args,
+        );
+        const publish = calls[calls.length - 1];
+        assert.ok(publish, `${publisher} publish executed`);
+        // Security (R2-M-1): the domain is --opt=<value>, never an option
+        assert.ok(publish.cmd.includes(hostArgs[publisher]), publish.cmd);
+        assert.ok(
+          publish.handed.page && publish.handed.page.includes("hello world"),
+          "the page is its own file with its text",
+        );
+        assert.ok(!publish.handed.dir.startsWith(SITE_DIR));
+        assert.ok(!fs.existsSync(publish.handed.dir), "cleaned up after");
+        assert.deepEqual(siteFiles(), before);
+        if (publisher === "netlify") {
+          assert.equal(publish.opts.cwd, fs.realpathSync(SITE_DIR));
+        }
+      },
+    );
+  }
+}
+
+test(
+  "site:publish to vercel says the folder is built and keeps the site's own settings and link",
+  opts,
+  async () => {
+    resetMocks();
+    const config = path.join(SITE_DIR, "vercel.json");
+    const link = path.join(SITE_DIR, ".vercel", "project.json");
+    const own = JSON.stringify({
+      buildCommand: "npm run build",
+      ignoreCommand: "exit 0",
+      headers: [{ source: "/(.*)", headers: [] }],
+    });
+    fs.writeFileSync(config, own);
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.writeFileSync(link, '{"projectId":"p"}');
+    try {
       const exitCode = await runSite({
         command: "site",
-        arguments: { action: `site:${publisher}` },
-        options: {
-          quiet: true,
-          i: true,
-          y: true,
-          domain: "my-site.example.com",
-        },
+        arguments: { action: "site:publish" },
+        options: { quiet: true, i: false, y: true, provider: "vercel" },
       });
       assert.equal(exitCode, 0);
-      const publish = execCalls.find((c) => c.cmd.includes(publisher));
-      assert.ok(publish, `${publisher} publish executed`);
-      // Security (R2-M-1): netlify/vercel get the domain in --opt=<value>
-      // form so it can never be parsed as a separate option
-      if (publisher === "netlify") {
-        assert.ok(
-          publish.cmd.includes("--site=my-site.example.com"),
-          `netlify --site=<domain>: ${publish.cmd}`,
-        );
-      }
-      if (publisher === "vercel") {
-        assert.ok(
-          publish.cmd.includes("--name=my-site.example.com"),
-          `vercel --name=<domain>: ${publish.cmd}`,
-        );
-      }
-      // the publish swapped ghpages.html in; the finally block restored it
-      // (restore copies the .bak back over index.html and removes the .bak)
-      assert.equal(
-        fs.readFileSync(path.join(SITE_DIR, "index.html"), "utf8"),
-        "original index",
-      );
-      assert.ok(
-        !fs.existsSync(path.join(SITE_DIR, "index.html.bak")),
-        "backup cleaned up by restore",
-      );
-      // local build artifacts were moved aside for the static publish and
-      // moved back afterwards, never deleted from the live site
-      assert.ok(
-        fs.existsSync(path.join(SITE_DIR, "wc-registry.json")),
-        "wc-registry restored",
-      );
-      assert.ok(fs.existsSync(path.join(SITE_DIR, "build")), "build/ restored");
-      assert.ok(
-        !fs.existsSync(siteModule.staticPublishStashDir(SITE_DIR)),
-        "stash dir cleaned up",
-      );
-    },
-  );
-}
+      const { handed } = execCalls.find((c) => c.cmd === "vercel --prod");
+      assert.deepEqual(JSON.parse(handed.vercel), {
+        headers: [{ source: "/(.*)", headers: [] }],
+        framework: null,
+        installCommand: "",
+        buildCommand: "",
+        outputDirectory: ".",
+      });
+      assert.equal(handed.link, '{"projectId":"p"}');
+      assert.equal(fs.readFileSync(config, "utf8"), own);
+    } finally {
+      fs.rmSync(config, { force: true });
+      fs.rmSync(path.dirname(link), { recursive: true, force: true });
+    }
+  },
+);
+
+test("site:publish keeps the build in --out-dir", opts, async () => {
+  resetMocks();
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "out-")), "dist");
+  try {
+    const exitCode = await runSite({
+      command: "site",
+      arguments: { action: "site:publish" },
+      options: {
+        quiet: true,
+        i: false,
+        y: true,
+        provider: "surge",
+        outDir: out,
+      },
+    });
+    assert.equal(exitCode, 0);
+    assert.ok(fs.existsSync(path.join(out, "index.html")));
+  } finally {
+    fs.rmSync(path.dirname(out), { recursive: true, force: true });
+  }
+});
+
+test(
+  "site:publish fails with an exit code: no host named, an unknown one, or the host refused",
+  opts,
+  async () => {
+    const publish = (options) =>
+      runSite({
+        command: "site",
+        arguments: { action: "site:publish" },
+        options: { quiet: true, i: false, y: true, ...options },
+      });
+    resetMocks();
+    assert.equal(await publish({}), 1);
+    assert.equal(await publish({ provider: "ftp" }), 1);
+    assert.ok(!execCalls.some((c) => /^(surge|netlify|vercel) /.test(c.cmd)));
+    publishError = new Error("not signed in");
+    try {
+      assert.equal(await publish({ provider: "surge" }), 1);
+    } finally {
+      publishError = null;
+    }
+  },
+);
 
 // --- surge 0.40+ grammar: scripted / interactive publish targeting ---
 // surge 0.40 stopped publishing on a bare `surge .` (it only prints project
