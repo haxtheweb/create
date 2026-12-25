@@ -137,6 +137,9 @@ Actions to perform on site include:
 .B site:build\-static
 \- Build the site for a static host into \-\-out\-dir (default <site>\-static beside it): every published page as its own HTML file with its metadata and text, generated files rebuilt; the site is not changed
 .br
+.B site:publish
+\- Build the site for a static host and publish that build: \-\-provider surge, netlify, vercel or gh\-pages. gh\-pages adds a commit to that branch of the site's own repository. site:surge, site:netlify and site:vercel do the same for one host
+.br
 .B site:surge
 \- Publish site to Surge.sh
 .br

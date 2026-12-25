@@ -255,6 +255,7 @@ async function main() {
     .option("--new-name <char>", t("cliOptNewName"))
     .option("--no-redirect", t("cliOptNoRedirect"))
     .option("--domain <char>", t("cliOptDomain"))
+    .option("--provider <char>", t("cliOptProvider"))
     .option("--cdn <char>", t("cliOptCdn"))
     .option("--out-dir <char>", t("cliOptOutDir"))
     .option("--waypoint <char>", t("cliOptWaypoint"))
@@ -399,6 +400,7 @@ async function main() {
     )
     .option("--name <char>", t("cliOptSiteName"))
     .option("--domain <char>", t("cliOptDomain"))
+    .option("--provider <char>", t("cliOptProvider"))
     .option("--cdn <char>", t("cliOptCdn"))
     .option("--out-dir <char>", t("cliOptOutDir"))
     .option("--waypoint <char>", t("cliOptWaypoint"))
@@ -1165,7 +1167,11 @@ async function main() {
       commandRun.options.domain =
         commandRun.command === "site" &&
         commandRun.arguments &&
-        commandRun.arguments.action === "site:build-static"
+        (commandRun.arguments.action === "site:build-static" ||
+          // a GitHub Pages project site lives under a path, and the value
+          // never reaches a command there either
+          (commandRun.arguments.action === "site:publish" &&
+            commandRun.options.provider === "gh-pages"))
           ? validateSiteUrl(commandRun.options.domain)
           : validateDomain(commandRun.options.domain);
     }

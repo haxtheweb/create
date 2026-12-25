@@ -436,6 +436,10 @@ site:sync - Sync git repo
 site:rsync - Rsync site to remote/local
                                   directory
 
+site:publish - Publish the static build to Surge,
+                                  Netlify, Vercel or GitHub Pages
+                                  (--provider)
+
 site:surge - Publish site to Surge.sh
 
 site:netlify - Publish site to Netlify
