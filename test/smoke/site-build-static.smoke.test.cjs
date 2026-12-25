@@ -62,3 +62,29 @@ test("the default CDN build does not warn", opts, () => {
   assert.equal(res.status, 0, res.describe);
   assert.doesNotMatch(res.stderr, /has no build\/ folder/);
 });
+
+test("--live-url takes a web address only", opts, () => {
+  const siteDir = createSite(env, workDir, "static-live-url");
+  const run = (name, address) =>
+    hax(
+      env,
+      [
+        "site",
+        "site:build-static",
+        "--out-dir",
+        path.join(workDir, name),
+        "--live-url",
+        address,
+        "--format",
+        "json",
+        ...NI,
+      ],
+      siteDir,
+    );
+  const bad = run("out-live-bad", "javascript:alert(1)");
+  assert.equal(bad.status, 1, bad.describe);
+  assert.match(bad.stderr + bad.stdout, /--live-url takes a web address/);
+  assert.ok(!fs.existsSync(path.join(workDir, "out-live-bad")));
+  const good = run("out-live-good", "https://example.edu/sites/my-course/");
+  assert.equal(good.status, 0, good.describe);
+});
