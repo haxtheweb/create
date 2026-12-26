@@ -131,7 +131,7 @@
     "L3"
   ],
   "pages": {
-    "L0": "<p>Intro with <strong>bold</strong> and <em>italic</em> and a <a href=\"https://hax.psu.edu\">link</a>.</p><ol><li>Numbered one</li><li>Numbered two<ul><li>nested bullet</li></ul></li></ol><p><media-image source=\"files/unit-one.jpg\" alt=\"Red square\"></media-image></p><p>Red square</p><a></a>",
+    "L0": "<p>Table of Contents</p><a></a><p>Intro with <strong>bold</strong> and <em>italic</em> and a <a href=\"https://hax.psu.edu\">link</a>.</p><ol><li>Numbered one</li><li>Numbered two<ul><li>nested bullet</li></ul></li></ol><p><media-image source=\"files/unit-one.jpg\" alt=\"Red square\"></media-image></p><p>Red square</p><a></a>",
     "L1": "<table><thead><tr><th><p>Name</p></th><th><p>Value</p></th></tr></thead><tbody><tr><td><p>A</p></td><td><p>1</p></td></tr></tbody></table><a></a>",
     "L2": "<p>Text B.</p><a></a>",
     "L3": "<p>Final text.</p>"
