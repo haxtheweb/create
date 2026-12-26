@@ -71,7 +71,9 @@
           "overridePathauto": false,
           "readtime": 1,
           "videos": [],
-          "images": [],
+          "images": [
+            "files/pink.png"
+          ],
           "files": [
             "FILE1"
           ]
