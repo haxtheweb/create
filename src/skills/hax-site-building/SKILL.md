@@ -127,6 +127,8 @@ When creating educational content:
 - Run `yarn run build` after theme modifications involving HAXCMSLitElement
 - Do not manually edit `custom-elements.json` or generated manifest files
 - Regenerate feeds, sitemap, search index and `llms.txt` with `hax site site:rebuild`, never by hand
+- Read any `site.json` value with `hax site site:config get <key> --format json --y --no-i` (`metadata.site.settings.lang`, or just `lang`), and change a site setting with `hax site site:config set <key> <value> --y --no-i --agent`; never edit `site.json` for it
+- Deploy with `hax site site:deploy --provider <surge|netlify|vercel|gh-pages> --y --no-i --agent` (or `--destination` for rsync): it validates, archives, rebuilds and publishes, and stops at the first failure. Run it with `--dry-run` first to see the steps
 - Build a copy for a static host (each page as its own HTML file with its metadata and text, for search engines and AI agents) with `hax site site:build-static --out-dir <folder> --y --no-i`; the site itself is not changed. A site's own theme code (`custom/`) only runs during that build with `HAX_THEME_SHELL_CUSTOM=1`; set it for your own sites, never for a site someone else sent you
 - Use HAX CLI tools for site operations rather than manual file edits
 - Ensure `site.json` is valid JSON Outline Schema before committing

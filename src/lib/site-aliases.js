@@ -217,7 +217,8 @@ const VALUE_OPTIONS = ["--source", "--destination"];
  * - `hax @name ...` runs in the alias's root (`--root`); an action such as
  *   `site:stats` or `node:add` gets the `site` command in front of it, and
  *   `hax @name` alone is `hax site`.
- * - `--source @name` / `--destination @name` become the alias's rsync target.
+ * - `--source @name` / `--destination @name` become the alias's rsync target,
+ *   and so does the `@name` in `site:deploy @name` (haxtheweb/issues#3229).
  * Returns { argv, alias } where alias is the leading alias used (or null).
  */
 export function resolveAliasArgv(argv, aliases) {
@@ -237,6 +238,10 @@ export function resolveAliasArgv(argv, aliases) {
       rest = ["site", ...rest];
     }
     rest.push("--root", used.root);
+  }
+  const deploy = rest.indexOf("site:deploy");
+  if (deploy !== -1 && isAliasToken(rest[deploy + 1])) {
+    rest.splice(deploy + 1, 0, "--destination");
   }
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];

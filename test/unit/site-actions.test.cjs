@@ -65,6 +65,7 @@ test("siteActions returns the expected fixed list of actions", opts, () => {
     "site:theme-settings",
     "site:theme-settings-save",
     "site:attribution",
+    "site:config",
     "site:revisions",
     "site:validate",
     "site:report",
@@ -86,6 +87,7 @@ test("siteActions returns the expected fixed list of actions", opts, () => {
     "site:rsync",
     "site:build-static",
     "site:publish",
+    "site:deploy",
     "site:surge",
     "site:netlify",
     "site:vercel",
@@ -116,7 +118,7 @@ test(
     const b = siteActions();
     assert.notEqual(a, b);
     a.push({ value: "mutated", label: "mutated" });
-    assert.equal(b.length, 58);
+    assert.equal(b.length, 60);
   },
 );
 

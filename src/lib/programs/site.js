@@ -120,6 +120,13 @@ import {
   publishGhPages,
   rememberPublish,
 } from "./site-publish.js";
+import { parseSiteConfigArgs, readSiteConfig } from "../site-config.js";
+import {
+  DEPLOY_STEPS,
+  deployRsyncArgs,
+  deployTarget,
+  runDeploy,
+} from "../site-deploy.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
 import * as allRoutesLib from "@haxtheweb/haxcms-nodejs/dist/lib/allRoutes.js";
 import * as josfile from "@haxtheweb/haxcms-nodejs/dist/lib/JSONOutlineSchema.js";
@@ -2700,6 +2707,7 @@ export function siteActions() {
       label: t("siteActionSiteThemeSettingsSave"),
     },
     { value: "site:attribution", label: t("siteActionSiteAttribution") },
+    { value: "site:config", label: t("siteActionSiteConfig") },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
     { value: "site:report", label: t("siteActionSiteReport") },
@@ -2724,6 +2732,7 @@ export function siteActions() {
     { value: "site:rsync", label: t("siteActionSiteRsync") },
     { value: "site:build-static", label: t("siteActionSiteBuildStatic") },
     { value: "site:publish", label: t("siteActionSitePublish") },
+    { value: "site:deploy", label: t("siteActionSiteDeploy") },
     { value: "site:surge", label: t("siteActionSiteSurge") },
     { value: "site:netlify", label: t("siteActionSiteNetlify") },
     { value: "site:vercel", label: t("siteActionSiteVercel") },
@@ -4530,7 +4539,14 @@ export async function siteCommandDetected(commandRun) {
         try {
           const provider = await publishProvider(commandRun);
           if (provider) {
-            await publishSite(provider, activeHaxsite, commandRun);
+            const published = await publishSite(
+              provider,
+              activeHaxsite,
+              commandRun,
+            );
+            if (published && commandRun.options.format) {
+              logStructuredOutput(commandRun, published);
+            }
           }
         } catch (e) {
           log(formatErrorForLogging(e), "error");
@@ -4538,6 +4554,15 @@ export async function siteCommandDetected(commandRun) {
         }
         break;
       }
+      // haxtheweb/issues#3229: validate, archive, rebuild and publish in one
+      case "site:deploy":
+        try {
+          await siteDeployCommand(activeHaxsite, commandRun);
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "setup:github-actions":
         try {
           let s = p.spinner();
@@ -5066,6 +5091,15 @@ export async function siteCommandDetected(commandRun) {
           );
           logStructuredOutput(commandRun, set);
           if (set.status >= 400) process.exitCode = 1;
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
+      // haxtheweb/issues#3229: read or change one of the site's settings
+      case "site:config":
+        try {
+          await siteConfigCommand(activeHaxsite, commandRun);
         } catch (e) {
           log(formatErrorForLogging(e), "error");
           process.exitCode = 1;
@@ -6415,6 +6449,204 @@ export async function siteAttributionRequest(activeHaxsite, attribution) {
   return res.data;
 }
 
+/**
+ * site:config get [key] | set <key> <value>. Reading is site.json as loaded;
+ * writing is PATCH /x/api/v1/site/settings, in-process.
+ */
+export async function siteConfigCommand(activeHaxsite, commandRun) {
+  const asked = parseSiteConfigArgs(commandRun.arguments.params);
+  if (asked.verb === "get") {
+    const value = readSiteConfig(activeHaxsite.manifest, asked.key);
+    if (commandRun.options.format) {
+      logStructuredOutput(commandRun, value);
+    } else if (value !== null && typeof value === "object") {
+      writeData(JSON.stringify(value, null, 2));
+    } else {
+      writeData(value === null ? "" : String(value));
+    }
+    return;
+  }
+  const map = allRoutesLib.allRoutes.site.map.patch;
+  const handler = map ? map["v1/site/settings"] : null;
+  if (!handler) {
+    throw new Error(t("siteConfigUnsupported"));
+  }
+  const res = await invokeRoute(
+    handler,
+    { settings: { [asked.key]: asked.value } },
+    {
+      siteName: activeHaxsite.name,
+      user_token: "fakeToken",
+      site_token: "fakeToken",
+    },
+  );
+  const saved = res.data;
+  if (!saved || saved.status !== 200) {
+    throw new Error(apiMessage(saved, t("siteNoApiResponse")));
+  }
+  const value = saved.data.settings[asked.key];
+  if (commandRun.options.format) {
+    logStructuredOutput(commandRun, { key: asked.key, value: value });
+  } else if (!commandRun.options.quiet) {
+    p.outro(
+      `${color.green("✓")} ${
+        value === null
+          ? t("siteConfigRemoved", { key: asked.key })
+          : t("siteConfigSaved", {
+              key: asked.key,
+              value: typeof value === "object" ? JSON.stringify(value) : value,
+            })
+      }`,
+    );
+  }
+}
+
+// the build of a site sent to a folder or server with rsync
+async function deployRsync(activeHaxsite, destination, commandRun) {
+  const site = path.resolve(activeHaxsite.directory);
+  const options = commandRun.options;
+  remindShareAlikeOnPublish(site, commandRun);
+  const scratch = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), "hax-site-deploy-")),
+  );
+  try {
+    const built = await buildStaticSite(
+      site,
+      path.join(scratch, path.basename(site)),
+      staticPublishDomain(site, options.domain),
+      options.cdn,
+      staticBuildOptions(commandRun),
+    );
+    if (built.cdn === "./" && !staticBuildShipsOwnBuild(built.out)) {
+      throw new Error(t("siteBuildStaticNoBuild", { out: built.out }));
+    }
+    await runCommand(
+      "rsync",
+      deployRsyncArgs(built.out, destination, options.delete === true),
+    );
+    return { published: true, pages: built.pages };
+  } finally {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+/** site:deploy: validate, archive, rebuild, then publish to one target. */
+export async function siteDeployCommand(activeHaxsite, commandRun) {
+  const options = commandRun.options;
+  let target = deployTarget(options);
+  if (!target && options.dryRun) {
+    throw new Error(t("siteDeployTargetRequired"));
+  }
+  if (!target) {
+    const provider = await publishProvider(commandRun);
+    if (!provider) {
+      return;
+    }
+    target = { type: "provider", provider: provider };
+  }
+  // known now, so found out before the site is archived and rebuilt
+  if (target.type === "rsync" && !options.dryRun) {
+    const problem = sysRsync
+      ? rsyncArgError(target.destination, "destination")
+      : t("siteRsyncRequired");
+    if (problem) {
+      throw new Error(problem);
+    }
+  }
+  const where =
+    target.type === "rsync"
+      ? target.destination
+      : PUBLISH_PROVIDER_NAMES[target.provider];
+  const labels = {
+    validate: t("siteDeployStepValidate"),
+    archive: t("siteDeployStepArchive"),
+    rebuild: t("siteDeployStepRebuild"),
+    publish: t("siteDeployStepPublish", { target: where }),
+  };
+  if (options.dryRun) {
+    if (options.format) {
+      logStructuredOutput(commandRun, {
+        dryRun: true,
+        target: target,
+        steps: DEPLOY_STEPS,
+      });
+    } else {
+      writeData(
+        DEPLOY_STEPS.map((step, i) => `${i + 1}. ${labels[step]}`).join("\n"),
+      );
+    }
+    return;
+  }
+  const result = await runDeploy(
+    target,
+    {
+      validate: () => {
+        const report = validateSite(
+          activeHaxsite.siteDirectory,
+          activeHaxsite.manifest,
+          loadElementRegistry(activeHaxsite.siteDirectory),
+        );
+        report.errors.forEach((e) => log(e.message, "error"));
+        return {
+          errors: report.errors.length,
+          warnings: report.warnings.length,
+        };
+      },
+      archive: async () => ({
+        archive: await createSiteArchive(
+          activeHaxsite.siteDirectory,
+          defaultArchivePath(activeHaxsite.name),
+        ),
+      }),
+      rebuild: async () => {
+        const rebuilt = await rebuildSiteTargets(
+          activeHaxsite,
+          parseRebuildTargets(),
+        );
+        await cliSiteCommit(
+          activeHaxsite,
+          // commit messages stay English, like logs
+          `Rebuilt ${rebuilt.join(" ")}`,
+          "upgradeManagedFiles",
+        );
+        return { rebuilt: rebuilt };
+      },
+      publish: () =>
+        target.type === "rsync"
+          ? deployRsync(activeHaxsite, target.destination, commandRun)
+          : publishSite(target.provider, activeHaxsite, commandRun),
+    },
+    (step) => {
+      if (!options.format && !options.quiet) {
+        log(labels[step]);
+      }
+    },
+  );
+  const steps = result.steps.map((step) =>
+    step.error ? { ...step, error: formatErrorForLogging(step.error) } : step,
+  );
+  const last = steps[steps.length - 1];
+  if (options.format) {
+    logStructuredOutput(commandRun, { ...result, steps: steps });
+  }
+  if (result.ok) {
+    if (!options.format && !options.quiet) {
+      p.outro(`${color.green("✓")} ${t("siteDeployDone", { target: where })}`);
+    }
+    return;
+  }
+  process.exitCode = 1;
+  if (last.status === "cancelled") {
+    log(t("siteDeployCancelled"), "warn");
+    return;
+  }
+  log(last.error || t("siteDeployHasErrors", { errors: last.errors }), "error");
+  const backup = steps.find((step) => step.archive);
+  if (backup) {
+    log(t("siteDeployBackup", { path: backup.archive }));
+  }
+}
+
 // a page's content as a template: every block but Page details
 export function pageTemplateContent(html) {
   const dom = parse(`<div id="fullpage">${html || ""}</div>`);
@@ -7453,7 +7685,7 @@ function staticBuildOptions(commandRun) {
 async function publishProvider(commandRun) {
   const action = commandRun.arguments.action;
   let provider =
-    action === "site:publish"
+    action === "site:publish" || action === "site:deploy"
       ? commandRun.options.provider
       : action.replace("site:", "");
   if (!provider && !commandRun.options.y && commandRun.options.i !== false) {
@@ -7561,7 +7793,8 @@ function surgeTarget(activeHaxsite, commandRun) {
 /**
  * Publish a site to a host (haxtheweb/issues#3407): build it for a static
  * host, then send that build. The build goes to --out-dir when given, and to
- * a temporary folder that is removed afterwards when not.
+ * a temporary folder that is removed afterwards when not. Answers what was
+ * published, or null when the person said no.
  */
 async function publishSite(provider, activeHaxsite, commandRun) {
   const site = path.resolve(activeHaxsite.directory);
@@ -7595,7 +7828,7 @@ async function publishSite(provider, activeHaxsite, commandRun) {
         initialValue: true,
       });
       if (p.isCancel(approved) || !approved) {
-        return;
+        return null;
       }
     }
   } else {
@@ -7692,15 +7925,13 @@ async function publishSite(provider, activeHaxsite, commandRun) {
       }
     }
     rememberPublish(provider, site, built.out);
-    if (options.format) {
-      logStructuredOutput(commandRun, {
-        provider,
-        published,
-        url: address,
-        pages: built.pages,
-        out: options.outDir ? built.out : null,
-      });
-    }
+    return {
+      provider,
+      published,
+      url: address,
+      pages: built.pages,
+      out: options.outDir ? built.out : null,
+    };
   } finally {
     if (scratch) {
       fs.rmSync(scratch, { recursive: true, force: true });
