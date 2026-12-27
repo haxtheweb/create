@@ -2816,15 +2816,20 @@ export function formatAgentOrientation(agent) {
   return lines.join("\n");
 }
 
-// haxtheweb/issues#3574: Reports' settings people changed for a site, kept
-// outside the site folder. Older haxcms-nodejs releases have none.
-let insightsStoreLib = null;
-try {
-  // optional: only in haxcms-nodejs releases that keep Reports settings
-
-  insightsStoreLib = require("@haxtheweb/haxcms-nodejs/dist/lib/insightsStore.js");
-} catch {
-  insightsStoreLib = null;
+/**
+ * Reports' settings people changed for a site, kept outside the site folder
+ * (haxtheweb/issues#3574); {} on a haxcms-nodejs release that keeps none.
+ */
+async function reportSettings(siteUuid) {
+  try {
+    // optional: only in haxcms-nodejs releases after 26.12.2
+    const optionalModule = "@haxtheweb/haxcms-nodejs/dist/lib/insightsStore.js";
+    const mod = await import(optionalModule);
+    const store = mod.readRecord ? mod : mod.default;
+    return store.readRecord(HAXCMS.configDirectory, siteUuid).settings || {};
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -2873,10 +2878,7 @@ async function siteReportCommand(commandRun, activeHaxsite) {
       ? manifest.findBranch(root.id)
       : manifest.orderTree(manifest.items),
     rootId: root ? root.id : null,
-    settings: insightsStoreLib
-      ? insightsStoreLib.readRecord(HAXCMS.configDirectory, manifest.id)
-          .settings
-      : {},
+    settings: await reportSettings(manifest.id),
   });
   if (settingsSkipped) {
     log(t("siteReportSettingsSkipped"), "warn");
