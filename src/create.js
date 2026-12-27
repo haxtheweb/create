@@ -314,6 +314,7 @@ async function main() {
     .option("--user <char>", t("cliOptUser"))
     // haxtheweb/issues#3228
     .option("--only <char>", t("cliOptOnly"))
+    .option("--fail-on <char>", t("cliOptFailOn"))
     .option("--count <char>", t("cliOptCount"))
     .option("--rsync <char>", t("cliOptRsync"))
     .option("--project", t("cliOptProject"))
@@ -458,6 +459,7 @@ async function main() {
     .option("--ttl <char>", t("cliOptTtl"))
     .option("--user <char>", t("cliOptUser"))
     .option("--only <char>", t("cliOptOnly"))
+    .option("--fail-on <char>", t("cliOptFailOn"))
     .option("--count <char>", t("cliOptCount"))
     .option("--rsync <char>", t("cliOptRsync"))
     .option("--project", t("cliOptProject"))

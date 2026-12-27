@@ -90,6 +90,14 @@ import {
   placeholderPageHtml,
   copyToPrivateTemp,
 } from "../site-tools.js";
+import {
+  REPORT_SECTIONS,
+  REPORT_FAIL_ON,
+  analyzerFolder,
+  analyzeSiteFiles,
+  buildSiteReport,
+  reportSections,
+} from "../site-report.js";
 
 // Security (in-process-converters): the deprecated @haxtheweb/open-apis npm dependency was
 // removed; converter calls now route in-process through haxcms-nodejs handlers
@@ -2694,6 +2702,7 @@ export function siteActions() {
     { value: "site:attribution", label: t("siteActionSiteAttribution") },
     { value: "site:revisions", label: t("siteActionSiteRevisions") },
     { value: "site:validate", label: t("siteActionSiteValidate") },
+    { value: "site:report", label: t("siteActionSiteReport") },
     { value: "site:rebuild", label: t("siteActionSiteRebuild") },
     { value: "site:rename", label: t("siteActionSiteRename") },
     { value: "site:archive", label: t("siteActionSiteArchive") },
@@ -2767,6 +2776,7 @@ export function siteAgentOrientation(siteDirectory) {
       "hax site site:items-import --items-import ./items.json --y --no-i",
       "hax site site:files-upload --source ./photo.jpg --y --no-i",
       "hax site site:validate --format json --y --no-i",
+      "hax site site:report --format json --y --no-i",
       "hax site site:archive --y --no-i",
       "hax site site:rebuild --y --no-i",
       "hax site site:export --y --no-i",
@@ -2804,6 +2814,110 @@ export function formatAgentOrientation(agent) {
     lines.push(t("siteAgentTip", { tip }));
   });
   return lines.join("\n");
+}
+
+/**
+ * Reports' settings people changed for a site, kept outside the site folder
+ * (haxtheweb/issues#3574); {} on a haxcms-nodejs release that keeps none.
+ */
+async function reportSettings(siteUuid) {
+  try {
+    // optional: only in haxcms-nodejs releases after 26.12.2
+    const optionalModule = "@haxtheweb/haxcms-nodejs/dist/lib/insightsStore.js";
+    const mod = await import(optionalModule);
+    const store = mod.readRecord ? mod : mod.default;
+    return store.readRecord(HAXCMS.configDirectory, siteUuid).settings || {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * `hax site site:report`: run the analyzer behind Reports on the site's files
+ * and print what it found. Reads only; exits 1 when --fail-on names a
+ * severity that was found, so a build can depend on it.
+ */
+async function siteReportCommand(commandRun, activeHaxsite) {
+  const { only, failOn, itemId, format, quiet, toFile } = commandRun.options;
+  const sections = reportSections(only);
+  if (!sections) {
+    throw new Error(
+      t("siteReportUnknownSection", {
+        sections: only,
+        valid: REPORT_SECTIONS.join(", "),
+      }),
+    );
+  }
+  if (failOn !== undefined && !REPORT_FAIL_ON.includes(failOn)) {
+    throw new Error(
+      t("siteReportUnknownFailOn", {
+        value: failOn,
+        valid: REPORT_FAIL_ON.join(", "),
+      }),
+    );
+  }
+  const manifest = activeHaxsite.manifest;
+  let root = null;
+  if (itemId) {
+    root = manifest.items.find(
+      (item) => item.id === itemId || item.slug === itemId,
+    );
+    if (!root) {
+      throw new Error(t("siteReportNoPage", { id: itemId }));
+    }
+  }
+  const folder = analyzerFolder();
+  if (!folder) {
+    throw new Error(t("siteReportUnavailable"));
+  }
+  const { results, settingsSkipped } = await analyzeSiteFiles({
+    folder,
+    siteDirectory: activeHaxsite.siteDirectory,
+    manifest,
+    items: root
+      ? manifest.findBranch(root.id)
+      : manifest.orderTree(manifest.items),
+    rootId: root ? root.id : null,
+    settings: await reportSettings(manifest.id),
+  });
+  if (settingsSkipped) {
+    log(t("siteReportSettingsSkipped"), "warn");
+  }
+  const report = buildSiteReport(results, { sections, failOn });
+  if (format || quiet) {
+    logStructuredOutput(commandRun, report);
+  } else {
+    report.findings.forEach((finding) => {
+      const pages = finding.pageList.map((page) => page.slug || page.title);
+      const more = finding.pages - pages.length;
+      log(
+        [
+          `[${finding.section}] ${finding.title}`,
+          finding.detail,
+          pages.length ? t("siteReportPages", { pages: pages.join(", ") }) : "",
+          pages.length && more > 0 ? t("siteReportMore", { count: more }) : "",
+        ]
+          .filter(Boolean)
+          .join("\n  "),
+        { error: "error", warning: "warn" }[finding.severity] || "info",
+      );
+    });
+    p.outro(
+      t("siteReportSummary", {
+        score: report.score === null ? "–" : report.score,
+        errors: report.summary.errors,
+        warnings: report.summary.warnings,
+        info: report.summary.info,
+        pages: report.totals.pages,
+      }),
+    );
+  }
+  if (toFile) {
+    fs.writeFileSync(toFile, formatStructuredOutput(commandRun, report));
+  }
+  if (report.failed) {
+    process.exitCode = 1;
+  }
 }
 
 export async function siteCommandDetected(commandRun) {
@@ -5456,6 +5570,15 @@ export async function siteCommandDetected(commandRun) {
         }
         break;
       }
+      // haxtheweb/issues#3574: what Reports shows in the editor
+      case "site:report":
+        try {
+          await siteReportCommand(commandRun, activeHaxsite);
+        } catch (e) {
+          log(formatErrorForLogging(e), "error");
+          process.exitCode = 1;
+        }
+        break;
       case "site:rebuild": {
         try {
           const targets = parseRebuildTargets(commandRun.options.only);
