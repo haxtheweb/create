@@ -863,6 +863,28 @@ const CASES = [
     ],
   },
   {
+    id: "13d-hidden-toolbar-buttons",
+    title: "Hide text toolbar buttons, then change the audience alone",
+    legs: "api",
+    steps: [
+      {
+        type: "sitePatch",
+        path: "/v1/site/editor",
+        body: {
+          platform: {
+            audience: "expert",
+            hiddenButtons: ["keyboardKey", "code", "code"],
+          },
+        },
+      },
+      {
+        type: "sitePatch",
+        path: "/v1/site/editor",
+        body: { platform: { audience: "novice" } },
+      },
+    ],
+  },
+  {
     id: "13c-allowed-blocks",
     title: "Limit the blocks authors can add",
     legs: "api",
