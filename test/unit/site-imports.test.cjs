@@ -209,3 +209,72 @@ test(
     }
   },
 );
+
+// --- --import-include (haxtheweb/issues#3585) ---
+
+test(
+  "--import-include takes only kinds the importer says can be chosen",
+  opts,
+  () => {
+    const { importIncludeKinds } = siteModule;
+    const counted = { selectable: ["page", "assignment", "quiz"] };
+    assert.deepEqual(importIncludeKinds("page, quiz,page", counted), [
+      "page",
+      "quiz",
+    ]);
+    // a misspelled kind would be dropped by the importer, which could then
+    // bring everything over
+    assert.throws(
+      () => importIncludeKinds("quizes", counted),
+      /can't pick out: quizes\. Choose from: page, assignment, quiz/,
+    );
+    assert.throws(
+      () => importIncludeKinds(" , ", counted),
+      /Choose from: page/,
+    );
+    for (const none of [null, {}, { counted: false }, { selectable: [] }]) {
+      assert.throws(
+        () => importIncludeKinds("quiz", none),
+        /no kinds of content to choose from/,
+      );
+    }
+  },
+);
+
+test("the man page and README document --import-include", opts, () => {
+  const root = path.join(__dirname, "..", "..");
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  assert.match(read("src/docs/hax.1"), /import\\-include/);
+  assert.match(read("README.md"), /--import-include/);
+});
+
+test(
+  "--import-include with nothing to import fails for a script, in one line",
+  opts,
+  () => {
+    const { spawnSync } = require("node:child_process");
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "hax-import-include-"));
+    try {
+      const run = spawnSync(
+        process.execPath,
+        [
+          path.join(__dirname, "..", "..", "dist", "create.js"),
+          "site",
+          "nothing",
+          "--import-include",
+          "page",
+          "--y",
+          "--no-i",
+          "--quiet",
+        ],
+        { cwd, encoding: "utf8", env: { ...process.env, HOME: cwd } },
+      );
+      assert.equal(run.status, 1, run.stderr);
+      assert.match(run.stderr, /needs --import-site/);
+      assert.doesNotMatch(run.stderr, /\n\s+at /);
+      assert.equal(fs.existsSync(path.join(cwd, "nothing")), false);
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  },
+);
