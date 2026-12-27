@@ -92,6 +92,9 @@ Actions to perform on site include:
 .B site:validate
 \- Validate site structure and content; exits 1 on errors (alias site:doctor)
 .br
+.B site:report
+\- What Reports shows in the editor: accessibility, content, links and more (\-\-only, \-\-item\-id, \-\-fail\-on)
+.br
 .B site:rebuild
 \- Rebuild generated files: feeds, sitemap, search index, llms.txt, managed files, agent skills (\-\-only)
 .br
@@ -618,6 +621,9 @@ Add a page from markdown and print the new page (id, title, slug, parent, order)
 .TP
 .B hax site site:validate \--format json
 Check site.json and every page for broken structure, dead links, missing files and unknown elements
+.TP
+.B hax site site:report \--only accessibility \--fail\-on error
+Report accessibility problems and exit 1 when there are errors, for use in CI
 .TP
 .B hax site site:rebuild \--only search,llms
 Regenerate the search index and llms.txt

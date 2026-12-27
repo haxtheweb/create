@@ -137,6 +137,7 @@ cd my-hax-site && hax serve
 - `hax list --format json` describes every command, action and option, so you can discover the CLI without parsing `--help`.
 - `hax @name site:stats` runs against a site named in `~/.haxtheweb/aliases.yml` or a project `hax.aliases.yml`, from any folder. Create them with `hax alias add <name>` (inside the site, or `--root <folder>`), list them with `hax alias`, remove with `hax alias remove <name>`.
 - `hax site site:validate` exits 1 when a site has structural errors; run it before and after bulk changes.
+- `hax site site:report` runs the analyzer behind Reports on the site's files, without a server and without changing the site. `--only accessibility,links` picks sections, `--item-id <id-or-slug>` checks one page and those below it, and `--fail-on error` (or `warning`) exits 1 when it finds any, so it can gate CI.
 - Waypoints (`site:beam`, `site:preview`, `site:launch`): `--y` does not skip the trust check. When a `--trust-list` does not certify the place, the send stops unless you pass `--allow-uncertified`, which says why on stderr. A pass in `WAYPOINT_TOKEN` is sent only when `WAYPOINT_TOKEN_ORIGIN` names the Waypoint's origin exactly (for example `https://sites.example.edu`); `--token` is used as given.
 - Every site ships `AGENTS.md`, `llms.txt` and `.well-known/agent-skills/index.json`. Read those before changing anything.
 
@@ -395,6 +396,10 @@ site:revisions - List or restore item
 
 site:validate - Validate site structure and
                                   content
+
+site:report - Report on content,
+                                  accessibility and links, as
+                                  Reports does in the editor
 
 site:rebuild - Rebuild generated files
                                   (feeds, sitemap, search, llms.txt)

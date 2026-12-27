@@ -105,6 +105,7 @@ When operating outside the `/hax` slash command, use the HAX CLI directly:
 - `hax site node:delete --item-id=<id-or-slug> --y` — delete a page
 - `hax site site:theme --theme=<theme>` — change the site theme (same as the API's appearance settings)
 - `hax site site:validate --format json` — check a site's structure and content; exits 1 on errors
+- `hax site site:report --format json` — what Reports finds in the editor (accessibility, content, links, freshness); `--only <sections>`, `--item-id <id-or-slug>`, `--fail-on error|warning` to exit 1
 - `hax site site:archive` / `hax site site:restore --source <file>` — snapshot a site and put it back
 - `hax site site:rebuild` — regenerate feeds, sitemap, search index, `llms.txt` and managed files
 - `hax site site:list` — list the sites in a folder or a HAXcms `_sites/` root

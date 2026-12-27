@@ -266,6 +266,14 @@ Check site.json and every page for duplicate ids or slugs, missing parents, miss
 hax site site:validate --format json --y --no-i
 ```
 
+Report on content, accessibility, links and more: the same findings Reports shows in the editor. Nothing is served or changed. With `--fail-on` it exits 1, so a build can stop on accessibility errors
+
+```bash
+hax site site:report --y
+hax site site:report --only accessibility --fail-on error --y --no-i
+hax site site:report --item-id lesson-1 --format json --to-file ./report.json --y --no-i
+```
+
 Rebuild generated files (RSS/Atom, sitemap, search index, llms.txt, managed files, agent skills), or only some of them
 
 ```bash
