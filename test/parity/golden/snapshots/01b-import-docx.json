@@ -73,6 +73,9 @@
           "hideInMenu": false,
           "files": [
             "FILE1"
+          ],
+          "images": [
+            "files/unit-one.jpg"
           ]
         }
       },

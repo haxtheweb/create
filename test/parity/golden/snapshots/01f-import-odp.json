@@ -103,6 +103,9 @@
           "hideInMenu": false,
           "files": [
             "FILE1"
+          ],
+          "images": [
+            "files/picture-slide.jpg"
           ]
         }
       },

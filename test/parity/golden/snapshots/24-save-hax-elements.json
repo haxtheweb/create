@@ -85,7 +85,9 @@
           "locked": false,
           "hideInMenu": false,
           "images": [],
-          "videos": [],
+          "videos": [
+            "https://www.youtube.com/watch?v=zmext_0e4xQ"
+          ],
           "overridePathauto": false,
           "readtime": 1,
           "files": []
