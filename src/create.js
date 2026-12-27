@@ -37,6 +37,7 @@ import {
   siteActions,
   siteNodeOperations,
   siteProcess,
+  UsageError,
   siteCommandDetected,
   siteThemeList,
   isValidSiteTheme,
@@ -245,6 +246,7 @@ async function main() {
       "--import-structure <char>",
       `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rodtToSite\n\rpdfToSite\n\rpptxToSite\n\rodpToSite\n\rxlsxToSite\n\rodsToSite\n\rmdToSite`,
     )
+    .option("--import-include <char>", t("cliOptImportInclude"))
     .option("--node-op <char>", t("cliOptNodeOp"))
     .option("--item-id <char>", t("cliOptItemId"))
     .option("--template-id <char>", t("cliOptTemplateId"))
@@ -408,6 +410,7 @@ async function main() {
       "--import-structure <char>",
       `${t("cliOptImportStructure")}\n\rpressbooksToSite\n\relmslnToSite\n\rhaxcmsToSite\n\rnotionToSite\n\rgitbookToSite\n\revolutionToSite\n\rploneToSite\n\rwordpressPagesToSite\n\rdrupalToSite\n\ropenstaxToSite\n\rvitepressToSite\n\rquartoToSite\n\rhtmlToSite\n\rdocxToSite\n\rodtToSite\n\rpdfToSite\n\rpptxToSite\n\rodpToSite\n\rxlsxToSite\n\rodsToSite\n\rmdToSite`,
     )
+    .option("--import-include <char>", t("cliOptImportInclude"))
     .option("--name <char>", t("cliOptSiteName"))
     .option("--domain <char>", t("cliOptDomain"))
     .option("--provider <char>", t("cliOptProvider"))
@@ -2411,4 +2414,11 @@ export async function testForUpdates(commandRun) {
   }
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  if (err instanceof UsageError) {
+    console.error(color.red(err.message));
+    process.exitCode = 1;
+    return;
+  }
+  console.error(err);
+});

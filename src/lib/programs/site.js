@@ -602,6 +602,50 @@ export function defaultImportStructure(source, cwd) {
   }
   return "haxcmsToSite";
 }
+/**
+ * A command that was asked for wrongly: create.js prints the message alone,
+ * with no stack, and exits 1 so a script sees that nothing was made.
+ */
+export class UsageError extends Error {}
+
+/**
+ * The kinds of content --import-include names (haxtheweb/issues#3585), checked
+ * against what the importer says can be chosen for this source. A name it does
+ * not know is an error: the importer would drop it, and with none left bring
+ * everything over.
+ * @param {string} include the option's value, names separated by commas
+ * @param {Object|null} inspected site/import/:platform/inspect's data
+ * @returns {string[]}
+ */
+export function importIncludeKinds(include, inspected) {
+  const kinds = [
+    ...new Set(
+      String(include)
+        .split(",")
+        .map((kind) => kind.trim())
+        .filter((kind) => kind !== ""),
+    ),
+  ];
+  const available =
+    inspected && Array.isArray(inspected.selectable)
+      ? inspected.selectable
+      : [];
+  if (!available.length) {
+    throw new UsageError(
+      t("siteImportIncludeNoChoice", { flag: "--import-include" }),
+    );
+  }
+  const unknown = kinds.filter((kind) => !available.includes(kind));
+  if (unknown.length || !kinds.length) {
+    throw new UsageError(
+      t("siteImportIncludeUnknown", {
+        unknown: unknown.join(", ") || '""',
+        available: available.join(", "),
+      }),
+    );
+  }
+  return kinds;
+}
 // Build the build.files map for a scraped Drupal7 book-print-html page: each
 // <img src="/..."> (absolute-path, not protocol-relative //) is recorded as
 // files[relativeSrc] = absoluteImgUrl so the backend's bulk-import path can
@@ -8162,6 +8206,12 @@ export async function siteProcess(commandRun, project, port = "3000") {
       applyImportedSiteMetadata(siteRequest, skeleton.site);
     }
   }
+  const importInclude = commandRun.options.importInclude;
+  if (importInclude !== undefined && !commandRun.options.importSite) {
+    throw new UsageError(
+      t("siteImportIncludeNeedsSite", { flag: "--import-include" }),
+    );
+  }
   // allow for importSite option
   if (commandRun.options.importSite) {
     if (!commandRun.options.importStructure) {
@@ -8203,10 +8253,36 @@ export async function siteProcess(commandRun, project, port = "3000") {
         importConfig.plugin && importConfig.upload
           ? importFileUpload(commandRun.options.importSite)
           : null;
+      // only some kinds of content: ask the importer what this source holds
+      // that can be chosen, before anything is imported
+      const importBody = pluginUpload
+        ? {}
+        : { repoUrl: commandRun.options.importSite };
+      if (importInclude !== undefined) {
+        const inspectRoute =
+          allRoutesLib.allRoutes.system.map.post[
+            "site/import/:platform/inspect"
+          ];
+        let inspected = null;
+        if (importConfig.plugin && typeof inspectRoute === "function") {
+          const count = await invokeRoute(
+            inspectRoute,
+            importBody,
+            {},
+            { platform: importConfig.platform },
+            pluginUpload || undefined,
+          );
+          if (count.statusCode >= 400) {
+            throw createSiteFailure(count.data);
+          }
+          inspected = count.data && count.data.data ? count.data.data : null;
+        }
+        importBody.include = importIncludeKinds(importInclude, inspected);
+      }
       if (pluginUpload) {
         resp = await invokeRoute(
           allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
-          {},
+          importBody,
           {},
           { platform: importConfig.platform },
           pluginUpload,
@@ -8214,7 +8290,7 @@ export async function siteProcess(commandRun, project, port = "3000") {
       } else if (importConfig.platform) {
         resp = await invokeRoute(
           allRoutesLib.allRoutes.system.map.post["site/import/:platform"],
-          { repoUrl: commandRun.options.importSite },
+          importBody,
           {},
           { platform: importConfig.platform },
         );
@@ -8277,8 +8353,12 @@ export async function siteProcess(commandRun, project, port = "3000") {
         applyImportedSiteMetadata(siteRequest, importedData.site);
       }
     }
-    // hidden import methodologies
-    else if (commandRun.options.importStructure) {
+    // hidden import methodologies: none of them can leave anything out
+    else if (importInclude !== undefined) {
+      throw new UsageError(
+        t("siteImportIncludeNoChoice", { flag: "--import-include" }),
+      );
+    } else if (commandRun.options.importStructure) {
       if (commandRun.options.importStructure === "drupal7-book-print-html") {
         // Security (ssrf-guarded-fetch): fetch the import source through safeFetch so SSRF
         // targets (loopback/private/metadata) are rejected before the request.

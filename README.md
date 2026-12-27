@@ -236,6 +236,10 @@ xlsxToSite
 odsToSite
 
 mdToSite
+  --import-include <char>             bring over only these kinds of content,
+                                      separated by commas (e.g. page,quiz),
+                                      from an importer plugin that lets you
+                                      choose
   --node-op <char>                    node operation to perform
   --item-id <char>                    node ID to operate on
   --domain <char>                     published domain name
