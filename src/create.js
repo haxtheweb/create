@@ -368,10 +368,17 @@ async function main() {
     .command("site")
     .description(t("cliCmdSite"))
     .argument("[action]", t("cliArgSiteAction") + "\n\r" + strActions)
-    .action((action) => {
+    .argument("[params...]", t("cliArgSiteParams"))
+    .action((action, params = []) => {
+      // only site:config takes more words; anywhere else they are a mistake
+      if (params.length > 0 && action !== "site:config") {
+        program.error(
+          color.red(t("cliTooManyArguments", { extra: params.join(" ") })),
+        );
+      }
       commandRun = {
         command: "site",
-        arguments: {},
+        arguments: { params: params },
         options: {},
       };
       if (action) {
@@ -1176,8 +1183,13 @@ async function main() {
         (commandRun.arguments.action === "site:build-static" ||
           // a GitHub Pages project site lives under a path, and the value
           // never reaches a command there either
-          (commandRun.arguments.action === "site:publish" &&
-            commandRun.options.provider === "gh-pages"))
+          (["site:publish", "site:deploy"].includes(
+            commandRun.arguments.action,
+          ) &&
+            commandRun.options.provider === "gh-pages") ||
+          // nor for a deploy with rsync
+          (commandRun.arguments.action === "site:deploy" &&
+            commandRun.options.destination))
           ? validateSiteUrl(commandRun.options.domain)
           : validateDomain(commandRun.options.domain);
     }

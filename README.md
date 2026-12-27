@@ -391,6 +391,9 @@ site:theme-settings-save - Save the theme's settings
 
 site:attribution - Ask for credit when this site is remixed
 
+site:config - Read or change a site setting
+                                  (get [key], set <key> <value>)
+
 site:revisions - List or restore item
                                   revisions
 
@@ -444,6 +447,10 @@ site:rsync - Rsync site to remote/local
 site:publish - Publish the static build to Surge,
                                   Netlify, Vercel or GitHub Pages
                                   (--provider)
+
+site:deploy - Validate, archive, rebuild and
+                                  publish in one step (--provider
+                                  or --destination)
 
 site:surge - Publish site to Surge.sh
 
@@ -538,6 +545,29 @@ Build a HAX site that can be published and transported anywhere. Your users migh
 - Ability to create a new site from a local skeleton file or installed skeleton machine name
 - Theme development starting point to be able to build themes locally
 - Primed to publish to gh-pages, vercel and more
+
+### Reading and changing site settings
+
+```bash
+hax site site:config get                          # every setting
+hax site site:config get metadata.site --format json
+hax site site:config set lang fr
+hax site site:config set keywords "open source, education"
+hax site site:config set authorEmail ""           # "" removes a setting
+```
+
+`get` answers anything in `site.json`, by setting name (`lang`) or address (`metadata.site.settings.lang`). `set` changes the site's own settings, with the checks the settings screens use. Pages and theme values have their own commands.
+
+### Deploying in one step
+
+```bash
+hax site site:deploy --provider gh-pages          # or surge, netlify, vercel
+hax site site:deploy --destination user@host:/var/www/my-site
+hax @mysite site:deploy @prod                     # the alias's rsync address
+hax site site:deploy --provider surge --dry-run   # show the steps only
+```
+
+A deploy checks the site (and stops if it has errors), archives it as a backup, rebuilds the generated files, then builds and publishes. The first step that fails stops the rest. With `--destination`, files already there that the build doesn't have are kept unless you add `--delete`.
 
 ### Publishing with local assets
 
