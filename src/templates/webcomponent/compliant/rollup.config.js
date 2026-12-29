@@ -28,7 +28,13 @@ export default {
       target: ['chrome126', 'edge126', 'firefox128', 'safari17.5'],
     }),
     /** Bundle assets references via import.meta.url */
-    importMetaAssets(),
+    importMetaAssets({
+      // DDD picks a font's stylesheet by name at runtime (a URL built from
+      // a variable). This plugin cannot follow that at build time and stops
+      // the build, so leave that one file as written. Its font stylesheets
+      // are not copied into public/.
+      exclude: ['**/@haxtheweb/d-d-d/lib/fonts.js'],
+    }),
     /** Minify html and css tagged template literals */
     babel({
       plugins: [
