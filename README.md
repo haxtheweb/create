@@ -17,6 +17,8 @@ Rapidly build web components for the Web that work with HAX. HAX The Web's CLI t
 
 New to the HAX ecosystem? **[Start here](https://github.com/haxtheweb/issues/blob/master/CONTRIBUTING.md)** — the single onboarding guide covers prerequisites, cloning the core repos, installing, and running each project locally.
 
+Needs Node.js 22 or newer (26 is the latest LTS).
+
 ```bash
 # this allows you to then use hax command
 npm install @haxtheweb/create --global
