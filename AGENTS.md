@@ -155,6 +155,8 @@ Before starting any work, check the unified issue queue:
 
 - Use provided i18n wiring for web components (automatically included with `hax webcomponent`)
 - Support multiple languages from the start
+- **The CLI's own text** is in `src/locales/create.en.json`, used through `t()`; `create.<lang>.json` holds the other languages. A feature PR changes the English only.
+- **Reworded English is retranslated, not just missing strings**: `scripts/translation-sources.json` holds a hash of the English each translation was made from, and only the translation pass changes it. A pass starts with `npm run translation-sources` (`-- --json` for a tool), which lists strings reworded since they were translated; translate those along with the missing ones, then run `npm run translation-sources -- --record` and commit the file. A string stays listed until every language has new text. When the old translations still fit (a typo or punctuation fix), use `-- --record --keep <key>`. In a feature PR the list is expected and never blocks.
 
 ## Build System & Testing
 
