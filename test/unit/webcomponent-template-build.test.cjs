@@ -37,6 +37,10 @@ for (const template of ["training", "compliant"]) {
       /cpSync\(\s*fonts,\s*`\$\{options\.dir\}\/fonts`/,
       "the build copies DDD's fonts folder next to the bundle",
     );
-    assert.match(config, /^\s*copyDDDFonts\(\),$/m, "the copy step is in plugins");
+    assert.match(
+      config,
+      /^\s*copyDDDFonts\(\),$/m,
+      "the copy step is in plugins",
+    );
   });
 }
