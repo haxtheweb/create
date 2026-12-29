@@ -30,5 +30,17 @@ for (const template of ["training", "compliant"]) {
       /importMetaAssets\(\{[\s\S]*?exclude:\s*\[[^\]]*@haxtheweb\/d-d-d\/lib\/fonts\.js/,
       "importMetaAssets excludes @haxtheweb/d-d-d/lib/fonts.js",
     );
+    // that file asks for fonts/<family>/<family>.css beside the bundle at
+    // runtime, so the build has to put DDD's fonts folder there
+    assert.match(
+      config,
+      /cpSync\(\s*fonts,\s*`\$\{options\.dir\}\/fonts`/,
+      "the build copies DDD's fonts folder next to the bundle",
+    );
+    assert.match(
+      config,
+      /^\s*copyDDDFonts\(\),$/m,
+      "the copy step is in plugins",
+    );
   });
 }
