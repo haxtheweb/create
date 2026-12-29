@@ -926,7 +926,7 @@
   "siteValidateUnsafeLocation": "Page {id} has a location outside the site: {location}",
   "siteValidateMissingPage": "Page {id} has no content file at {location}",
   "siteValidateSummary": "{errors} errors, {warnings} warnings across {pages} pages",
-  "siteReportSummary": "Score {score} of 100. Errors: {errors}, warnings: {warnings}, notes: {info}. Pages checked: {pages}",
+  "siteReportSummary": "Site health: {score} of 100 (the share of its health checks that pass). Findings, counted on their own: errors {errors}, warnings {warnings}, notes {info}. Pages checked: {pages}",
   "siteReportPages": "Pages: {pages}",
   "siteReportMore": "and {count} more",
   "siteReportUnknownSection": "Unknown report section: {sections}. Valid sections: {valid}",
