@@ -1459,6 +1459,64 @@ test(
   },
 );
 
+// haxtheweb/issues#3580: the renderer returns a page at each address a page
+// used to have; the published list of redirects leaves out those to pages
+// that are not published, and the site keeps its own list
+test(
+  "buildStaticSite publishes old page addresses and leaves the site's list alone",
+  { ...opts, timeout: 60000 },
+  async () => {
+    const parent = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-buildstatic-moved-"),
+    );
+    try {
+      const root = makeBoilerplateSite(parent);
+      const manifest = JSON.parse(
+        fs.readFileSync(path.join(root, "site.json"), "utf8"),
+      );
+      const slug = manifest.items[0].slug;
+      const list = path.join(root, "_config", "settings", "redirects.json");
+      const own = JSON.stringify({
+        redirects: [
+          { from: "old/address", item: "item-1", source: "auto" },
+          { from: "was-draft", item: "item-draft", source: "auto" },
+        ],
+      });
+      fs.mkdirSync(path.dirname(list), { recursive: true });
+      fs.writeFileSync(list, own);
+      const plain = path.join(parent, "plain");
+      const out = path.join(parent, "out");
+      const built = await buildStaticSite(root, out, "https://static.example/");
+      if (!fs.existsSync(path.join(out, "old", "address.html"))) {
+        // an older haxcms-nodejs renderer: nothing to check yet
+        return;
+      }
+      for (const file of ["old/address.html", "old/address/index.html"]) {
+        assert.ok(
+          fs
+            .readFileSync(path.join(out, file), "utf8")
+            .includes(`url=/${slug}"`),
+          file,
+        );
+      }
+      assert.ok(!fs.existsSync(path.join(out, "was-draft")));
+      const published = path.join(out, "_config", "settings", "redirects.json");
+      assert.ok(!fs.readFileSync(published, "utf8").includes("draft"));
+      assert.equal(fs.readFileSync(list, "utf8"), own);
+      // redirects are not counted as pages
+      fs.rmSync(list);
+      const without = await buildStaticSite(
+        root,
+        plain,
+        "https://static.example/",
+      );
+      assert.equal(built.pages, without.pages);
+    } finally {
+      fs.rmSync(parent, { recursive: true, force: true });
+    }
+  },
+);
+
 test(
   "buildStaticSite only replaces a folder it made",
   { ...opts, timeout: 60000 },

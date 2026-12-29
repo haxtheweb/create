@@ -431,6 +431,9 @@ function isRenderedPagePath(relative) {
   return /(^|\/)index\.html$/.test(String(relative));
 }
 
+// the site's redirects (haxtheweb/issues#3580)
+const STATIC_REDIRECTS_FILE = "_config/settings/redirects.json";
+
 export function staticHostLiveOnlyFiles() {
   const list =
     staticPagesLib && Array.isArray(staticPagesLib.STATIC_HOST_LIVE_ONLY)
@@ -1646,7 +1649,7 @@ export async function writeStaticPublishPages(siteDirectory, domain = "") {
         fs.mkdirSync(folder);
       }
       fs.writeFileSync(target, page.html, { flag: "wx" });
-      if (isRenderedPagePath(page.path)) {
+      if (isRenderedPagePath(page.path) && !page.redirect) {
         written++;
       }
     }
@@ -2525,16 +2528,19 @@ export async function buildStaticSite(
       // index.html and 404.html are the renderer's own versions of the
       // shell and the redirect page (404.html says where the site lives,
       // haxtheweb/issues#3427); anything else the site already has stays
+      // (a copy's list of redirects is the renderer's too: it leaves out those
+      // to pages that are not published, haxtheweb/issues#3580)
       if (
         page.path !== "index.html" &&
         page.path !== "404.html" &&
+        (inPlace || page.path !== STATIC_REDIRECTS_FILE) &&
         fs.existsSync(target)
       ) {
         continue;
       }
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, page.html);
-      if (isRenderedPagePath(page.path)) {
+      if (isRenderedPagePath(page.path) && !page.redirect) {
         pages++;
       }
     }
