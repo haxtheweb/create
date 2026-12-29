@@ -50,7 +50,7 @@ git clone https://github.com/haxtheweb/haxcms-php.git
 haxcms-php needs no install step: every run installs a fresh copy of the
 checkout (see [What a run touches](#what-a-run-touches)).
 
-Needs Node.js 20+ (24 in CI), PHP 8.3+ with the extensions haxcms-php lists,
+Needs Node.js 22+ (26 in CI), PHP 8.3+ with the extensions haxcms-php lists,
 bash and git.
 
 ## Run
