@@ -287,6 +287,20 @@ function main() {
     );
   }
 
+  // Rewording English leaves every translation of it on the old meaning, and
+  // nothing about the files shows it. Advisory: the translation pass clears it
+  if (ALL || files.includes("src/locales/create.en.json")) {
+    console.log("\n▶ Translations made from older English");
+    const sources = spawnSync(
+      process.execPath,
+      [path.join(root, "scripts", "translation-sources.mjs"), "--strict"],
+      { cwd: root, stdio: "inherit" },
+    );
+    if (sources.status !== 0) {
+      advisories.push("Translations made from older English");
+    }
+  }
+
   // External Dependencies: JS builds, never TypeScript sources; cheap, so it always runs
   console.log("\n▶ External dependencies use JS builds");
   const jsBuilds = spawnSync(
