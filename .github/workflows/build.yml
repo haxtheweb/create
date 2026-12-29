@@ -56,7 +56,7 @@ jobs:
       # in the job summary. Never fails the PR: feature PRs only change
       # English, and the translation pass clears the list.
       - name: Translations made from older English (list only)
-        if: always() && matrix.node-version == 24
+        if: always() && matrix.node-version == 26
         run: npm run translation-sources
   # haxtheweb/issues#3116: the agent / CI path. Runs as root in a fresh
   # container with no TTY and no git identity, the context AI agents and
@@ -65,7 +65,7 @@ jobs:
   agent-path:
     name: "agent path: no TTY, no git identity"
     runs-on: ubuntu-latest
-    container: node:24
+    container: node:26
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

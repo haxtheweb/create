@@ -2,7 +2,7 @@
 # This file will automatically deploy your HAX site to GitLab Pages on every push to main/master
 
 # Docker image with Node.js for any potential build steps
-image: node:20-alpine
+image: node:26-alpine
 
 # Cache node_modules for faster builds
 cache:
