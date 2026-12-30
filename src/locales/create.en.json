@@ -1403,5 +1403,9 @@
   "blueprintBadCache": "{file} is not a page cache this command wrote; remove it or name another folder",
   "blueprintSeedGroup": "{group}: {read} of {sites} sites read, {pagesAnswered} of {pages} pages answered without a model, {known} of {templates} templates known from another site",
   "cliOptBlueprintCache": "folder to keep the pages read in, so a later run reads no site twice",
+  "blueprintProgressStart": "starting",
+  "blueprintProgressPages": "page {read} of {of}",
+  "blueprintProgressPause": "(this site asks for {seconds}s between pages)",
+  "blueprintProgressLeft": "about {time} left",
   "blueprintWrote": "Wrote {file}"
 }

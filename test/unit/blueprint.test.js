@@ -30,6 +30,11 @@ import {
   scanSite,
 } from "../../dist/lib/programs/blueprint.js";
 
+import {
+  duration,
+  progress,
+} from "../../dist/lib/programs/blueprint-progress.js";
+
 const words = (seed, n) =>
   Array.from({ length: n }, (_, i) => `${seed}${i}word`).join(" ");
 
@@ -649,6 +654,75 @@ test("command: says what is wrong with what it was given", async () => {
   await assert.rejects(run("scan"), /address/);
   await assert.rejects(run("scan", "https://a.example", { max: "0" }), /--max/);
   await assert.rejects(run("seed", "no-such-file.json"), /no-such-file/);
+});
+
+const screen = (isTTY, columns = 200) => {
+  const written = [];
+  return { isTTY, columns, written, write: (x) => written.push(x) };
+};
+
+test("progress: a terminal sees the site, page, pause and time left, on one line", () => {
+  assert.deepEqual([5, 75, 3700].map(duration), ["5s", "1m 15s", "1h 1m"]);
+  const out = screen(true);
+  let clock = 0;
+  const p = progress(6, { out, now: () => clock });
+  for (const n of [1, 2, 3]) {
+    p.begin(`https://${n}.example/`);
+    clock += 60000;
+    p.end(`ok  ${n}`);
+  }
+  assert.ok(!out.written.join("").includes("left"), "too early to say");
+  p.begin("https://4.example/");
+  p.step({ read: 14, of: 40, pause: 10000 });
+  const last = out.written.at(-1);
+  for (const part of [
+    "[4/6]",
+    "4.example",
+    "page 14 of 40",
+    "10s between",
+    "3m 0s",
+    "about 3m 0s left",
+  ])
+    assert.ok(last.includes(part), `${part} in ${last}`);
+  p.stop();
+  // a line longer than the terminal would wrap, and then could not be redrawn
+  const narrow = screen(true, 40);
+  const q = progress(1, { out: narrow, now: () => 0 });
+  q.begin(`https://${"long".repeat(20)}.example/`);
+  q.stop();
+  assert.ok(narrow.written.every((w) => w.length < 40));
+});
+
+test("progress: a log gets one plain line per finished site, and the result stays clean", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-"));
+  fs.writeFileSync(
+    path.join(dir, "sites.json"),
+    JSON.stringify({
+      sites: [
+        { url: "https://one.example/", platform: "wordpress" },
+        { url: "https://gone.example/", platform: "wix" },
+      ],
+    }),
+  );
+  const run = async (out) =>
+    runBlueprint(
+      { arguments: { action: "seed", target: "sites.json" }, options: {} },
+      dir,
+      {
+        ...serve(wordpress("one.example", "Lake")),
+        library: [],
+        progress: { out },
+      },
+    );
+  const log = screen(false);
+  const { data } = await run(log);
+  assert.equal(log.written.length, 2);
+  assert.match(log.written[0], /^\[1\/2\] ok {2}https:\/\/one/);
+  assert.match(log.written[1], /^\[2\/2\] -- /);
+  const tty = screen(true);
+  assert.deepEqual((await run(tty)).data, data);
+  assert.ok(tty.written.some((w) => w.includes("page 1 of")));
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("the shipped seed list covers each platform three times, and names where each claim comes from", () => {
