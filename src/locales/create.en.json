@@ -1416,6 +1416,11 @@
   "blueprintReviewPages": "{copies} sets of pages with the same text, {stale} pages unchanged for {years} years or more",
   "blueprintReviewForms": "{forms} forms to rebuild, {filters} that only filter a list",
   "blueprintReviewEmbeds": "embedded from: {hosts}",
+  "blueprintParts": "parts, by the names this platform gives them ({covered}% of the words stand in one): {kinds}",
+  "blueprintPartsOwn": "parts, by names this site made up itself ({covered}% of the words stand in one): {kinds}",
+  "blueprintPartsNone": "parts: no naming scheme found, so the content is taken as plain HTML",
+  "blueprintPartsUnknown": "what these are is not known: {names}",
+  "blueprintFamily": "built from the same parts: {sites} ({shared} names in common, {share}% of the smaller site's)",
   "blueprintBlank": "{count} pages of this template have nothing in the body. Look at them; their scripts may draw it:",
   "blueprintDrop": "less what the site repeats in it: {drop}",
   "blueprintWrote": "Wrote {file}"
