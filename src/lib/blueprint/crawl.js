@@ -126,10 +126,15 @@ export async function crawl(address, options) {
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
     onStep = () => {},
   } = options;
-  const tryFetch = async (url) => {
+  const tryFetch = async (url, again = true) => {
     try {
       return await fetcher(url);
     } catch (e) {
+      // a busy server gets one more chance; anything else (no such host, a bad certificate) will not change
+      if (again && /timed out|ECONNRESET|socket hang up/i.test(e.message)) {
+        await wait(5000);
+        return tryFetch(url, false);
+      }
       return {
         ok: false,
         status: 0,

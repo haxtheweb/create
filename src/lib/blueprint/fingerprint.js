@@ -13,6 +13,7 @@ import {
   escText,
   find,
   parseHtml,
+  selectAll,
   selectOne,
   textOf,
   walk,
@@ -28,9 +29,7 @@ const CONTENT = new Set(
     " ",
   ),
 );
-const SKIP = new Set(
-  "script style noscript template svg head link meta".split(" "),
-);
+const SKIP = new Set("script style template svg head link meta".split(" "));
 const STATE =
   /^(js|is|has|no)-|^(active|open|opened|closed|show|hide|hidden|visible|current|selected|loaded|loading|lazy.*|first|last|odd|even|clearfix|animated)$/i;
 export const SAME_TEMPLATE = 0.7;
@@ -40,6 +39,9 @@ export const HOLDS = 0.9;
 export const FITS = 0.8;
 // no more than this share of a body may be text the whole site repeats; more, and it is the theme, not a body
 export const EXTRA = 0.5;
+
+// fewer characters than this is a heading at most: nothing was found on that page
+export const BLANK = 25;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const round = (n) => Math.round(n * 100) / 100;
@@ -99,7 +101,7 @@ const isNav = (n) => n.tag === "nav" || n.attrs.get("role") === "navigation";
 const mediaKey = (n) => `${n.tag} ${n.attrs.get("src") || ""}`;
 
 /** Text (and media) that repeats across a site's pages: the theme. */
-export function chromeText(pages) {
+export function chromeText(pages, share = 0.4) {
   const seen = new Map();
   for (const p of pages) {
     const mine = new Set();
@@ -116,41 +118,46 @@ export function chromeText(pages) {
     go(p.body);
     for (const t of mine) seen.set(t, (seen.get(t) || 0) + 1);
   }
-  const least = Math.max(2, Math.ceil(pages.length * 0.4));
+  const least = Math.max(2, Math.ceil(pages.length * share));
   return new Set([...seen].filter(([, n]) => n >= least).map(([t]) => t));
 }
 
 /**
  * Measure every container of a page once: how much of what it holds is the page's own, and how much the site
- * repeats. The page's title is neither: a body need not hold it. Navigation is the site's however much it changes
- * from one section to the next, so nothing inside a nav counts as the page's own. Kept as page.sizes, a Map of node
- * to [own, repeated].
+ * repeats. The page's title is neither: a body need not hold it. Navigation and the site's footer are the site's
+ * however much they change from one section (or language) to the next, so nothing in them counts as the page's own.
+ * Kept as page.sizes, a Map of node to [own, repeated].
  */
 function sizeUp(page, chrome) {
   const sizes = new Map();
   const title = page.title;
-  const go = (n, inNav) => {
+  const go = (n, ofSite, inBody) => {
     let own = 0;
     let rep = 0;
     for (const c of n.children)
       if (typeof c === "string") {
         const t = norm(c);
         if (!t) continue;
-        if (inNav || chrome.has(t)) rep += t.length;
+        if (ofSite || chrome.has(t)) rep += t.length;
         else if (!(t.length > 3 && title.includes(t))) own += t.length;
       } else if (!SKIP.has(c.tag)) {
-        const [o, r] = go(c, inNav || isNav(c));
+        const [o, r] = go(
+          c,
+          // a footer inside an article is the article's
+          ofSite || isNav(c) || (c.tag === "footer" && !inBody),
+          inBody || c.tag === "main" || c.tag === "article",
+        );
         own += o;
         rep += r;
         if (MEDIA.has(c.tag)) {
-          if (inNav || chrome.has(mediaKey(c))) rep += 20;
+          if (ofSite || chrome.has(mediaKey(c))) rep += 20;
           else own += 20;
         }
       }
     sizes.set(n, [own, rep]);
     return [own, rep];
   };
-  go(page.body, false);
+  go(page.body, false, false);
   page.sizes = sizes;
 }
 const ownOf = (page, n) => (page.sizes.get(n) || [0, 0])[0];
@@ -281,7 +288,7 @@ const PLATFORMS = [
   {
     id: "google-sites",
     metas: ["https://sites.google.com"],
-    assets: ["ssl.gstatic.com/atari"],
+    assets: ["gstatic.com/atari", "gstatic.com/_/atari/"],
   },
   { id: "blogger", generator: ["blogger"], assets: ["blogger.com/static"] },
   { id: "ghost", generator: ["ghost "] },
@@ -522,6 +529,9 @@ function inferTitle(group, chrome) {
   return v.share >= 0.6 ? v.value : "title"; // the <title> element, less what every page's repeats
 }
 
+// a short page can miss the mark over one line that stands beside its content (a byline, a button)
+const holdsEnough = (held, all) =>
+  held >= all * HOLDS || (held >= all * 0.8 && all - held <= 250);
 /**
  * How well a body selector does on a template's pages: { fits, holds, extra }. fits is the share of pages where it
  * holds nearly all of the page's own content, holds is how much of that content it holds on average, and extra is
@@ -546,7 +556,7 @@ export function fitOf(pages, selector) {
     }
     const size = node && p.sizes.get(node);
     if (!size) continue;
-    if (size[0] >= all * HOLDS) fit++;
+    if (holdsEnough(size[0], all)) fit++;
     held += size[0] / all;
     mine += size[0];
     repeated += size[1];
@@ -558,8 +568,75 @@ export function fitOf(pages, selector) {
   };
 }
 const fitsWell = (f) => f.fits >= FITS && f.extra <= EXTRA;
-// a selector made of tag names alone (main, article) is a habit, not something learned from a site
-const isSpecific = (selector) => /[.#]/.test(selector);
+// names half the web uses. A body found by one is as good as any other, but it is a habit, not something learned from
+// a site: finding #content on two sites says nothing about how either was built
+const COMMON =
+  /^(main|content|main-?content|page|body|wrap|wrapper|container|inner|row|col|column|grid|flex|site|post|entry|section|full|region|block|relative|absolute|hidden|[wh]-\w+|(?:min|max)-[wh]-\w+|[mp][xytblr]?-\w+|col-\w+)$/i;
+export const isSpecific = (selector) =>
+  (selector.match(/[.#][\w-]+/g) || []).some((n) => !COMMON.test(n.slice(1)));
+
+/**
+ * What a body drags along that the whole site repeats, as selectors to take out of it: containers inside it that
+ * hold nothing of any page's own. Site builders often have no container for the content alone; the whole page less
+ * its shared parts is then the answer. Worked out on the pages in hand, like everything else.
+ */
+function dropsFor(pages, selector) {
+  const hits = new Map();
+  for (const p of pages) {
+    const body = selectOne(p.root, selector);
+    if (!body) continue;
+    const mine = new Set();
+    const go = (n) => {
+      for (const c of n.children) {
+        const size = typeof c !== "string" && p.sizes.get(c);
+        if (!size || !size[1]) continue;
+        if (size[0]) go(c);
+        else if (size[1] >= 20 && (isLayout(c.tag) || c.tag === "ul")) {
+          const s = selectorFor(p, c);
+          if (s) mine.add(s);
+        }
+      }
+    };
+    go(body);
+    for (const s of mine) hits.set(s, (hits.get(s) || 0) + 1);
+  }
+  // only what most pages have, and what takes next to nothing of any page's own with it
+  const total = pages.reduce((n, p) => n + ownOf(p, p.body), 0);
+  return [...hits]
+    .filter(([, n]) => n >= pages.length / 2)
+    .map(([s]) => s)
+    .filter((s) => {
+      let lost = 0;
+      let hurt = 0;
+      for (const p of pages) {
+        const own = selectAll(p.root, s).reduce((n, x) => n + ownOf(p, x), 0);
+        lost += own;
+        if (own > ownOf(p, p.body) * 0.1) hurt++;
+      }
+      return lost <= total * 0.01 && hurt <= pages.length * 0.05;
+    })
+    .sort(byText);
+}
+/** The share of a body that is still the site's once `drop` is taken out of it. */
+function extraAfter(pages, selector, drop) {
+  let mine = 0;
+  let repeated = 0;
+  for (const p of pages) {
+    const body = selectOne(p.root, selector);
+    if (!body) continue;
+    const out = new Set(drop.flatMap((s) => selectAll(p.root, s)));
+    const [o, r] = p.sizes.get(body) || [0, 0];
+    let less = 0;
+    walk(body, (n) => {
+      if (!out.has(n)) return true;
+      less += (p.sizes.get(n) || [0, 0])[1];
+      return false;
+    });
+    mine += o;
+    repeated += r - less;
+  }
+  return mine + repeated ? round(repeated / (mine + repeated)) : 0;
+}
 
 /** The site's menu: the outermost list of internal links that most pages repeat, header before footer. */
 export function inferMenu(pages, sameSite) {
@@ -677,10 +754,35 @@ export function titleAffix(titles) {
         : `${words.slice(0, words.findLastIndex((w) => SEPARATORS.has(w)) + 1).join(" ")} `;
     });
     const v = vote(parts, list.length);
-    return v.share >= 0.6 && v.value ? v.value : "";
+    // a third of a site's titles do not end the same way by chance
+    return v.share >= 0.3 && v.share * list.length >= 3 ? v.value : "";
   };
   return { before: pick(false), after: pick(true) };
 }
+const SEEN = new Set("img picture video audio iframe object embed".split(" "));
+/**
+ * What a blueprint takes from one page: how many characters, and whether that is nothing at all (no words and no
+ * picture or player either). A page can be empty while its template is right: a calendar or a shop its scripts draw.
+ */
+export function takenFrom(page, blueprint) {
+  const body = selectOne(page.root, blueprint.body);
+  if (!body) return { characters: 0, blank: true };
+  const without = new Set(
+    (blueprint.drop || []).flatMap((s) => selectAll(page.root, s)),
+  );
+  const characters = textOf(body, without).length;
+  let seen = false;
+  const look = (n) => {
+    for (const c of n.children)
+      if (typeof c !== "string" && !without.has(c)) {
+        if (SEEN.has(c.tag)) seen = true;
+        look(c);
+      }
+  };
+  if (characters < BLANK) look(body);
+  return { characters, blank: characters < BLANK && !seen };
+}
+
 export function pageTitle(page, blueprint, affix) {
   if (blueprint.title && blueprint.title !== "title") {
     const n = selectOne(page.root, blueprint.title);
@@ -765,25 +867,47 @@ function chooseBody(group, { platform, library, inferred, sitePages }) {
       ...more,
     });
   };
+  // another platform's blueprint fits only where both use the same common name, which is no match
   for (const b of library)
-    if (typeof b.body === "string" && isSpecific(b.body))
+    if (
+      typeof b.body === "string" &&
+      b.platform === platform &&
+      isSpecific(b.body)
+    )
       propose("known", b.body, { from: b });
   // a single page has nothing of its own kind to compare with, so it only counts when a whole site backs it up
   if (group.pages.length >= 3 || sitePages >= 4)
     for (const body of inferred) propose("inferred", body);
   for (const body of usualBodies(platform)) propose("usual", body);
   const rank = { known: 0, inferred: 1, usual: 2 };
-  const near = (c) => (c.from && c.from.platform === platform ? 0 : 1);
   const order = (a, b) =>
     round(worth(b)) - round(worth(a)) ||
     // worth the same, the one further in is the tighter of the two
     b.depth - a.depth ||
     rank[a.how] - rank[b.how] ||
-    near(a) - near(b) ||
     byText(a.body, b.body);
   const all = [...tried.values()];
+  // whatever is chosen, what the site repeats inside it is named, so that it can be left behind
+  const lessDrops = (c) => {
+    const drop = c.extra ? dropsFor(group.pages, c.body) : [];
+    return drop.length
+      ? { ...c, drop, extra: extraAfter(group.pages, c.body, drop) }
+      : c;
+  };
+  let best = all.filter(fitsWell).sort(order)[0] || null;
+  if (best) best = { ...lessDrops(best), alone: true };
+  else {
+    // nothing holds the content alone: the tightest container that holds it, less what the site repeats inside it
+    propose("inferred", "body");
+    best =
+      [...tried.values()]
+        .filter((c) => c.fits >= FITS)
+        .sort(order)
+        .map(lessDrops)
+        .find((c) => c.drop && fitsWell(c)) || null;
+  }
   return {
-    best: all.filter(fitsWell).sort(order)[0] || null,
+    best,
     // when nothing fits, the nearest miss is what a reader (or a model) is shown
     nearest: all.filter((c) => c.holds > 0).sort(order)[0] || null,
   };
@@ -809,13 +933,26 @@ export function analyze(pages, { library = [], sameSite }) {
       layout: g.core,
       hash: hashOf([...g.core.keys()].sort(byText).join("\n")),
     };
-    const ownTitle = inferTitle(g, chrome);
-    const { best: pick, nearest } = chooseBody(g, {
-      platform: platform.id,
-      library,
-      inferred: inferBodies(g),
-      sitePages: pages.length,
-    });
+    const inferred = {};
+    const attempt = (repeats) => {
+      for (const p of g.pages) sizeUp(p, repeats);
+      inferred.title = inferTitle(g, repeats);
+      return chooseBody(g, {
+        platform: platform.id,
+        library,
+        inferred: inferBodies(g),
+        sitePages: pages.length,
+      });
+    };
+    // a blog's list of posts repeats on its posts and nowhere else: what a template repeats is not its pages' own.
+    // Unless that leaves nothing to go by (pages that list the same things in another order), then the site's word
+    let tried =
+      g.pages.length >= 5
+        ? attempt(new Set([...chrome, ...chromeText(g.pages, 0.5)]))
+        : attempt(chrome);
+    if (!tried.best && g.pages.length >= 5) tried = attempt(chrome);
+    const { best: pick, nearest } = tried;
+    const ownTitle = inferred.title;
     if (!pick) {
       const body = nearest ? nearest.body : "body";
       return {
@@ -833,6 +970,7 @@ export function analyze(pages, { library = [], sameSite }) {
     return {
       ...base,
       how: pick.how,
+      alone: Boolean(pick.alone),
       fits: pick.fits,
       holds: pick.holds,
       extra: pick.extra,
@@ -840,6 +978,7 @@ export function analyze(pages, { library = [], sameSite }) {
         ...(pick.from ? { id: pick.from.id } : {}),
         body: pick.body,
         title,
+        ...(pick.drop ? { drop: pick.drop } : {}),
       },
     };
   });
@@ -856,6 +995,8 @@ export function analyze(pages, { library = [], sameSite }) {
 export const worthKeeping = (template) =>
   template.how === "inferred" &&
   template.pages.length >= 3 &&
+  // a body that only works with parts taken out of it is this site's answer, not the next one's
+  template.alone &&
   isSpecific(template.blueprint.body);
 
 /**

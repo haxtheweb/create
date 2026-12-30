@@ -6,9 +6,8 @@ const VOID = new Set(
     " ",
   ),
 );
-const RAW = new Set(
-  "script style textarea title noscript template iframe".split(" "),
-);
+const RAW = new Set("script style textarea title template iframe".split(" "));
+// Nothing here runs scripts, so a <noscript> is read as what it is: the page for a reader like this one.
 // opening one of these closes an open one of the listed tags, up to the nearest boundary
 const CLOSES = {
   li: ["li"],
@@ -209,9 +208,7 @@ const inSvg = (el) => {
   return false;
 };
 
-const NO_TEXT = new Set(
-  "script style noscript template svg iframe title".split(" "),
-);
+const NO_TEXT = new Set("script style template svg iframe title".split(" "));
 /** Every element under a node, in document order; visit returns false to skip an element's insides. */
 export function walk(node, visit) {
   for (const c of node.children)
@@ -224,13 +221,13 @@ export function find(node, test) {
   });
   return out;
 }
-/** Readable text of a node, decoded, spaces collapsed. */
-export function textOf(node) {
+/** Readable text of a node, decoded, spaces collapsed; `without` is a Set of nodes to leave out. */
+export function textOf(node, without) {
   let out = "";
   const go = (n) => {
     for (const c of n.children)
       if (typeof c === "string") out += c;
-      else if (!NO_TEXT.has(c.tag)) {
+      else if (!NO_TEXT.has(c.tag) && !without?.has(c)) {
         out += " ";
         go(c);
         out += " ";

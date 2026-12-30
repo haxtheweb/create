@@ -1,5 +1,5 @@
 {
-  "about": "Sites to seed the blueprint library with. `platform` is what a site is expected to run, three sites to a platform; `hax blueprint seed` checks it and marks a site it could not confirm with ??. `source` is where the claim comes from, and `confirmed` the day a scan last agreed with it; a site without one is a candidate nobody has checked. `group` names sites of one organization, which are also counted together: they show whether blueprints carry over inside an organization.",
+  "about": "Sites to seed the blueprint library with. `platform` is what a site is expected to run, about three sites to a platform (Weebly is missing: no site could be found that still runs on it); `hax blueprint seed` checks it and marks a site it could not confirm with ??. `source` is where the claim comes from, and `confirmed` the day a scan last agreed with it; a site without one is a candidate nobody has checked. `group` names sites of one organization, which are also counted together: they show whether blueprints carry over inside an organization.",
   "sites": [
     {
       "url": "https://www.ilovechickpea.ca/",
@@ -33,13 +33,15 @@
       "url": "https://www.themuddlersclubbelfast.com/",
       "platform": "squarespace",
       "kind": "restaurant",
-      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://www.alexhonnold.com/",
       "platform": "squarespace",
       "kind": "personal site",
-      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://stpaulwilkesboro.org/",
@@ -52,13 +54,8 @@
       "url": "https://cocoriverorganics.com/",
       "platform": "godaddy",
       "kind": "soap maker",
-      "source": "https://www.sitebuilderreport.com/godaddy-examples"
-    },
-    {
-      "url": "https://womenworkingintechnology.org/",
-      "platform": "godaddy",
-      "kind": "nonprofit",
-      "source": "https://www.sitebuilderreport.com/godaddy-examples"
+      "source": "https://www.sitebuilderreport.com/godaddy-examples",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://news.harvard.edu/gazette/",
@@ -139,21 +136,17 @@
     },
     {
       "url": "http://kerlinbbq.com/",
-      "platform": "weebly",
+      "platform": "wordpress",
       "kind": "restaurant",
-      "source": "https://www.sitebuilderreport.com/weebly-examples"
-    },
-    {
-      "url": "http://argyleyarnshop.com/",
-      "platform": "weebly",
-      "kind": "yarn shop",
-      "source": "https://www.sitebuilderreport.com/weebly-examples"
+      "source": "hax blueprint scan (published lists still call it a Weebly site; it has moved)",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "http://awdsoa.org/",
-      "platform": "weebly",
+      "platform": "wordpress",
       "kind": "high school",
-      "source": "https://www.sitebuilderreport.com/weebly-examples"
+      "source": "hax blueprint scan (published lists still call it a Weebly site; it has moved)",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://magazine.joomla.org/",
@@ -215,7 +208,8 @@
       "url": "https://www.japanday.org.nz/",
       "platform": "google-sites",
       "kind": "festival",
-      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+      "source": "https://www.sitebuilderreport.com/google-sites-examples",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://testing.googleblog.com/",
@@ -256,7 +250,8 @@
       "url": "https://just-the-docs.com/",
       "platform": "jekyll",
       "kind": "documentation",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://gohugo.io/",
@@ -269,7 +264,8 @@
       "url": "https://letsencrypt.org/",
       "platform": "hugo",
       "kind": "nonprofit",
-      "source": "https://gohugo.io/showcase/letsencrypt"
+      "source": "https://gohugo.io/showcase/letsencrypt",
+      "confirmed": "2026-12-30"
     },
     {
       "url": "https://kubernetes.io/",

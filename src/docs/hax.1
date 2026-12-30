@@ -274,9 +274,9 @@ in that site from anywhere, and
 use the alias's rsync target (or its root)
 .PP
 .B blueprint
-[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, and a template with no container that fits gets a short brief to give to a model.
+[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, names what to leave out of the body where the site repeats something inside it, and lists the pages that came out empty. A template with no container that fits gets a short brief to give to a model.
 .B \-\-save
-stores the answers as blueprints, and a later scan tries each one on the new site's own pages before using it;
+stores the answers as blueprints, and a later scan tries each one for the same platform on the new site's own pages before using it;
 .B seed
 starts that file over and counts the sites of a group together.
 .B \-\-cache

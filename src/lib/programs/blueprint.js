@@ -19,10 +19,11 @@ import { crawl, AGENT } from "../blueprint/crawl.js";
 import {
   analyze,
   pageTitle,
+  takenFrom,
   toBlueprint,
   worthKeeping,
 } from "../blueprint/fingerprint.js";
-import { selectOne, textOf } from "../blueprint/html.js";
+import { textOf } from "../blueprint/html.js";
 import { progress } from "./blueprint-progress.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
 
@@ -117,14 +118,18 @@ export async function scanSite(address, options = {}) {
     sameSite: site.sameSite,
   });
   const templates = result.templates.map((tpl) => {
-    const sample = tpl.pages.slice(0, 3).map((p) => {
-      const body = selectOne(p.root, tpl.blueprint.body);
-      return {
-        url: p.url,
-        title: pageTitle(p, tpl.blueprint, result.affix),
-        characters: body ? textOf(body).length : 0,
-      };
-    });
+    const sample = tpl.pages.slice(0, 3).map((p) => ({
+      url: p.url,
+      title: pageTitle(p, tpl.blueprint, result.affix),
+      characters: takenFrom(p, tpl.blueprint).characters,
+    }));
+    // only a template with an answer can come up empty; the others are the brief's to settle
+    const blank =
+      tpl.how === "unsure"
+        ? []
+        : tpl.pages
+            .filter((p) => takenFrom(p, tpl.blueprint).blank)
+            .map((p) => p.url);
     return {
       id: tpl.id,
       type: tpl.type,
@@ -136,8 +141,10 @@ export async function scanSite(address, options = {}) {
       extra: tpl.extra,
       body: tpl.blueprint.body,
       title: tpl.blueprint.title,
+      ...(tpl.blueprint.drop ? { drop: tpl.blueprint.drop } : {}),
       ...(tpl.blueprint.id ? { blueprint: tpl.blueprint.id } : {}),
       sample,
+      ...(blank.length ? { blank } : {}),
       ...(tpl.brief ? { brief: tpl.brief } : {}),
     };
   });
@@ -153,10 +160,11 @@ export async function scanSite(address, options = {}) {
         ? { importer: result.platform.importer }
         : {}),
       pages: site.pages.length,
-      // pages whose template has a body no model was needed for
+      // pages whose template has a body no model was needed for, and that body has something in it
       pagesAnswered: templates
         .filter((x) => x.how !== "unsure")
-        .reduce((n, x) => n + x.pages, 0),
+        .reduce((n, x) => n + x.pages - (x.blank || []).length, 0),
+      pagesBlank: templates.reduce((n, x) => n + (x.blank || []).length, 0),
       found: site.found,
       source: site.source,
       skippedByRobots: site.skipped,
@@ -194,9 +202,17 @@ export function scanLines(d) {
       `${x.id}  ${x.pages}p  ${x.how}${x.blueprint ? ` ${x.blueprint}` : ""}  ${x.type || "-"}  ${x.hash}`,
       `    body: ${x.body}  ${t("blueprintQuality", { fits: Math.round(x.fits * 100), holds: Math.round(x.holds * 100), extra: Math.round(x.extra * 100) })}`,
       `    title: ${x.title}`,
+      ...(x.drop
+        ? [`    ${t("blueprintDrop", { drop: x.drop.join(", ") })}`]
+        : []),
     );
     for (const s of x.sample)
       lines.push(`    ${s.characters}  "${s.title}"  ${s.url}`);
+    if (x.blank)
+      lines.push(
+        `    ${t("blueprintBlank", { count: x.blank.length })}`,
+        ...x.blank.map((u) => `    - ${u}`),
+      );
     if (x.brief)
       lines.push(
         `    ${t("blueprintBrief")}`,
@@ -264,18 +280,18 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       action === "scan" ? t("blueprintNeedsAddress") : t("blueprintNeedsList"),
     );
   const file = save ? path.resolve(cwd, save) : null;
-  // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site
+  // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site:
+  // neither the library an earlier run saved nor the one shipped here (made from the same list) is looked at
   let own = file && action === "scan" ? readLibrary(file) : [];
+  const given = seams.library || (action === "seed" ? [] : shipped);
   const options = {
     ...seams,
     max: wholeNumber(max, "--max"),
     ...(cache ? { cache: path.resolve(cwd, cache) } : {}),
   };
   const library = () => [
-    ...(seams.library || shipped),
-    ...own.filter(
-      (b) => !(seams.library || shipped).some((x) => x.id === b.id),
-    ),
+    ...given,
+    ...own.filter((b) => !given.some((x) => x.id === b.id)),
   ];
   const store = (blueprints) => {
     const added = addToLibrary(own, blueprints);
@@ -338,6 +354,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           : {}),
         pages: data.pages,
         pagesAnswered: data.pagesAnswered,
+        pagesBlank: data.pagesBlank,
         templates: data.templates.length,
         known: count("known"),
         inferred: count("inferred"),
@@ -352,6 +369,8 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           how: x.how,
           body: x.body,
           title: x.title,
+          ...(x.drop ? { drop: x.drop } : {}),
+          ...(x.blank ? { blank: x.blank } : {}),
           fits: x.fits,
           holds: x.holds,
           extra: x.extra,
@@ -378,6 +397,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       read: read.length,
       pages: sum("pages"),
       pagesAnswered: sum("pagesAnswered"),
+      pagesBlank: sum("pagesBlank"),
       templates: sum("templates"),
       known: sum("known"),
       unsure: sum("unsure"),

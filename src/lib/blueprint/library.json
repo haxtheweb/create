@@ -1,1 +1,110 @@
-[]
+[
+  {
+    "id": "blogger-8b402dcc",
+    "platform": "blogger",
+    "type": "",
+    "body": "div.widget.Blog",
+    "title": "title"
+  },
+  {
+    "id": "blogger-d10d3aac",
+    "platform": "blogger",
+    "type": "",
+    "body": "div.post-content",
+    "title": "title",
+    "menu": "ul.hierarchy"
+  },
+  {
+    "id": "ghost-161b24e7",
+    "platform": "ghost",
+    "type": "tag",
+    "body": "div.gh-feed",
+    "title": "h1.gh-article-title",
+    "menu": "nav#gh-navigation-menu"
+  },
+  {
+    "id": "ghost-bc877fd2",
+    "platform": "ghost",
+    "type": "page",
+    "body": "section.gh-content.gh-canvas",
+    "title": "title",
+    "menu": "nav#gh-navigation-menu"
+  },
+  {
+    "id": "godaddy-6e3ca6f4",
+    "platform": "godaddy",
+    "type": "",
+    "body": "div.x-el.x-el-div.page-inner",
+    "title": "title",
+    "menu": "nav.x-el.x-el-nav"
+  },
+  {
+    "id": "google-sites-78eb02ed",
+    "platform": "google-sites",
+    "type": "",
+    "body": "div.VICjCf",
+    "title": "title",
+    "menu": "nav#yuynLe"
+  },
+  {
+    "id": "google-sites-99fcb79a",
+    "platform": "google-sites",
+    "type": "",
+    "body": "div.UtePc.RCETm",
+    "title": "title",
+    "menu": "nav#yuynLe"
+  },
+  {
+    "id": "joomla-ecea5698",
+    "platform": "joomla",
+    "type": "article",
+    "body": "div.com-content-article.item-page",
+    "title": "h1"
+  },
+  {
+    "id": "squarespace-91db3301",
+    "platform": "squarespace",
+    "type": "blog+item",
+    "body": "div.sqs-html-content",
+    "title": "h1.page-title"
+  },
+  {
+    "id": "squarespace-f8ba5c7d",
+    "platform": "squarespace",
+    "type": "page",
+    "body": "section.Main-content div.sqs-layout",
+    "title": "title",
+    "menu": "nav.Header-nav.Header-nav--primary"
+  },
+  {
+    "id": "wix-940705d6",
+    "platform": "wix",
+    "type": "",
+    "body": "div.theme-vars",
+    "title": "title",
+    "menu": "nav.nzOiVF"
+  },
+  {
+    "id": "wordpress-3fb3374a",
+    "platform": "wordpress",
+    "type": "default",
+    "body": "div.entry-content.wp-block-post-content.wp-block-post-content-is-layout-constrained",
+    "title": "title"
+  },
+  {
+    "id": "wordpress-e5d0bbb1",
+    "platform": "wordpress",
+    "type": "default",
+    "body": "div.et_builder_inner_content",
+    "title": "title",
+    "menu": "nav#top-menu-nav"
+  },
+  {
+    "id": "wordpress-ee1bebbc",
+    "platform": "wordpress",
+    "type": "default",
+    "body": "div.et-l.et-l--post div.et_builder_inner_content",
+    "title": "title",
+    "menu": "nav.et-menu-nav"
+  }
+]

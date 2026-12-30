@@ -1398,7 +1398,7 @@
   "blueprintTokens": "About {every} tokens to have a model read these pages; {briefs} for the briefs above.",
   "blueprintSaved": "{count} new blueprints stored in {file}",
   "blueprintSeedRow": "{templates} templates: {known} known, {inferred} inferred, {usual} usual, {unsure} unsure",
-  "blueprintSeedTotal": "{read} of {sites} sites read. {pagesAnswered} of {pages} pages answered without a model. {templates} templates: {known} known from another site, {unsure} left for a model. {blueprints} blueprints stored.",
+  "blueprintSeedTotal": "{read} of {sites} sites read. {pagesAnswered} of {pages} pages answered without a model, {pagesBlank} came out empty. {templates} templates: {known} known from another site, {unsure} left for a model. {blueprints} blueprints stored.",
   "blueprintQuality": "(fits {fits}% of pages, holds {holds}% of their own content, {extra}% of it is text the whole site repeats)",
   "blueprintBadCache": "{file} is not a page cache this command wrote; remove it or name another folder",
   "blueprintSeedGroup": "{group}: {read} of {sites} sites read, {pagesAnswered} of {pages} pages answered without a model, {known} of {templates} templates known from another site",
@@ -1407,5 +1407,7 @@
   "blueprintProgressPages": "page {read} of {of}",
   "blueprintProgressPause": "(this site asks for {seconds}s between pages)",
   "blueprintProgressLeft": "about {time} left",
+  "blueprintBlank": "{count} pages of this template have nothing in the body. Look at them; their scripts may draw it:",
+  "blueprintDrop": "less what the site repeats in it: {drop}",
   "blueprintWrote": "Wrote {file}"
 }
