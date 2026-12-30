@@ -23,6 +23,7 @@ import {
   worthKeeping,
 } from "../blueprint/fingerprint.js";
 import { selectOne, textOf } from "../blueprint/html.js";
+import { progress } from "./blueprint-progress.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
 
 const safeFetch = safeFetchLib.safeFetch || safeFetchLib.default?.safeFetch;
@@ -105,6 +106,7 @@ export async function scanSite(address, options = {}) {
       max: options.max || 40,
       delay: options.delay ?? 500,
       ...(options.wait ? { wait: options.wait } : {}),
+      ...(options.onStep ? { onStep: options.onStep } : {}),
     });
   } finally {
     // what was read is kept even when the site stopped answering part of the way
@@ -282,10 +284,19 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
   };
 
   if (action === "scan") {
-    const { data, blueprints } = await scanSite(target, {
-      ...options,
-      library: library(),
-    });
+    const status = progress(1, seams.progress);
+    status.begin(target);
+    let found;
+    try {
+      found = await scanSite(target, {
+        ...options,
+        library: library(),
+        onStep: status.step,
+      });
+    } finally {
+      status.stop();
+    }
+    const { data, blueprints } = found;
     const lines = scanLines(data);
     if (file) {
       data.saved = store(blueprints);
@@ -303,7 +314,9 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
   own = [];
   const rows = [];
   const lines = [];
+  const status = progress(seeds.length, seams.progress);
   for (const seed of seeds) {
+    status.begin(seed.url);
     let row = {
       url: seed.url,
       ...(seed.platform ? { expected: seed.platform } : {}),
@@ -313,6 +326,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       const { data, blueprints } = await scanSite(seed.url, {
         ...options,
         library: library(),
+        onStep: status.step,
       });
       const count = (how) => data.templates.filter((x) => x.how === how).length;
       row = {
@@ -353,7 +367,9 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       lines.push(`--  ${seed.url}  ${e.message}`);
     }
     rows.push(row);
+    status.end(lines[lines.length - 1]);
   }
+  status.stop();
   const total = (list) => {
     const read = list.filter((r) => !r.error);
     const sum = (k) => read.reduce((n, r) => n + r[k], 0);

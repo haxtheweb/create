@@ -117,14 +117,14 @@ export function spread(urls, max) {
   return out;
 }
 
-/** Crawl a site: { start, pages, found, skipped, failed, source }. `wait(ms)` is a seam for tests. */
+/** Crawl a site: { start, pages, found, skipped, failed, source }. `onStep` hears of every page asked for. */
 export async function crawl(address, options) {
   const {
     fetcher,
     max = 40,
     delay = 500,
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
-    onPage = () => {},
+    onStep = () => {},
   } = options;
   const tryFetch = async (url) => {
     try {
@@ -223,7 +223,6 @@ export async function crawl(address, options) {
     if (said.length > 200 && words.has(said)) return page;
     words.add(said);
     pages.push(page);
-    onPage(page);
     return page;
   };
   const start = keep(homeAddress, first);
@@ -242,6 +241,7 @@ export async function crawl(address, options) {
   }
   const found = new Set([homeAddress, ...(usesMap ? listed : queue)]);
   while (queue.length && pages.length < max) {
+    onStep({ read: pages.length, of: Math.min(max, found.size), pause });
     const url = queue.shift();
     if (seen.has(url)) continue;
     seen.add(url);
