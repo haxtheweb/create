@@ -12,11 +12,13 @@
 // its --save file over, so that a blueprint a site is said to know came from another site on the list.
 
 import * as fs from "node:fs";
+import * as os from "node:os";
+import { execFile } from "node:child_process";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import * as safeFetchLib from "@haxtheweb/haxcms-nodejs/dist/lib/safeFetch.js";
 import { t } from "../i18n.js";
-import { crawl, AGENT } from "../blueprint/crawl.js";
+import { crawl, AGENT, readSheets } from "../blueprint/crawl.js";
 import {
   analyze,
   pageTitle,
@@ -25,6 +27,9 @@ import {
   worthKeeping,
 } from "../blueprint/fingerprint.js";
 import { convertSite } from "../blueprint/convert.js";
+import { cascade } from "../blueprint/css.js";
+import { readDesign } from "../blueprint/design.js";
+import { checkDesign, themeFor } from "../blueprint/theme.js";
 import { textOf } from "../blueprint/html.js";
 import { families, ownNames, PART_KINDS, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
@@ -43,7 +48,8 @@ async function defaultFetcher(url) {
   const r = await safeFetch(url, {
     headers: {
       "User-Agent": `${AGENT}/1.0 (+https://haxtheweb.org)`,
-      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9",
+      Accept:
+        "text/html,application/xhtml+xml,application/xml;q=0.9,text/css;q=0.8",
     },
     maxBytes: 5 * 1024 * 1024,
   });
@@ -105,6 +111,7 @@ export async function scanSite(address, options = {}) {
   let fetcher = options.fetcher || defaultFetcher;
   if (options.cache) fetcher = pageCache(options.cache, url, fetcher);
   let site;
+  let sheets = null;
   try {
     site = await crawl(url.href, {
       fetcher,
@@ -112,7 +119,14 @@ export async function scanSite(address, options = {}) {
       delay: options.delay ?? 500,
       ...(options.wait ? { wait: options.wait } : {}),
       ...(options.onStep ? { onStep: options.onStep } : {}),
+      menuFirst: Boolean(options.styles),
     });
+    if (options.styles)
+      sheets = await readSheets(site.pages, {
+        fetcher,
+        allowed: site.allowed,
+        ...(options.wait ? { wait: options.wait } : {}),
+      });
   } finally {
     // what was read is kept even when the site stopped answering part of the way
     if (fetcher.flush) fetcher.flush();
@@ -159,8 +173,21 @@ export async function scanSite(address, options = {}) {
         page,
         blueprint: tpl.blueprint,
         title: pageTitle(page, tpl.blueprint, result.affix),
+        ...(sheets ? { styleOf: cascade(sheets(page)) } : {}),
       })),
     );
+  let design = null;
+  if (sheets) {
+    // the front page, then one page of each template: what a site looks like does not take all of it to tell
+    const front = answered.find((p) => p.page === site.pages[0]);
+    const one = result.templates.map((tpl) =>
+      answered.find((p) => p.page === tpl.pages[0]),
+    );
+    design = readDesign(
+      [...new Set([front, ...one])].filter(Boolean).slice(0, 12),
+      { menu: result.menu },
+    );
+  }
   const parts = partsOf(answered, result.platform.id, options.answers);
   const review = options.review
     ? await reviewSite(answered, options.now ? { now: options.now } : {})
@@ -190,6 +217,7 @@ export async function scanSite(address, options = {}) {
       menu: result.menu,
       templates,
       parts,
+      ...(design ? { design } : {}),
       ...(review ? { review } : {}),
       tokens: { everyPage: tokens(raw), briefs: tokens(brief) },
     },
@@ -250,7 +278,8 @@ export function convertLines(c) {
   return [
     "",
     t("blueprintConverted", {
-      pages: c.items.length,
+      pages: c.pages.length,
+      sections: c.sections,
       skipped: c.skipped.length,
       redirects: c.redirects.length,
     }),
@@ -262,6 +291,103 @@ export function convertLines(c) {
         ]
       : []),
   ];
+}
+
+/** A design from a file, checked; null when there is no such file yet. */
+export function readDesignFile(file) {
+  if (!fs.existsSync(file)) return null;
+  try {
+    return checkDesign(JSON.parse(fs.readFileSync(file, "utf8")));
+  } catch (e) {
+    throw new BlueprintError(
+      t("blueprintBadDesign", { file, reason: e.message }),
+    );
+  }
+}
+/** A design in a few lines. */
+export function designLines(d, file, chosen) {
+  return [
+    "",
+    t(chosen ? "blueprintDesignChosen" : "blueprintDesign", {
+      menu: d.menu,
+      logo: d.logo ? d.logo.src : "-",
+    }),
+    `  ${Object.entries(d.colors)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(", ")}`,
+    `  ${t("blueprintDesignFonts", { body: d.fonts.body || "-", heading: d.fonts.heading || "-" })}`,
+    ...(file ? [`  ${file}`] : []),
+  ];
+}
+
+// the same CLI, run as its own process: making a site ends the process that did it
+const runCli = (args, cwd) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      process.execPath,
+      [process.argv[1], ...args],
+      { cwd, maxBuffer: 64 * 1024 * 1024 },
+      (error, stdout, stderr) =>
+        error
+          ? reject(new BlueprintError(stderr || error.message))
+          : resolve(stdout),
+    );
+  });
+const STARTER = "item-home-default-starter";
+/** A HAX site of its own from converted pages: with a theme HAX has, or one matched to the design. */
+export async function makeSite({ site, cwd, theme, items, design, run }) {
+  const quiet = ["--y", "--no-i"];
+  const dir = path.join(cwd, site);
+  await run(
+    [
+      "site",
+      site,
+      ...quiet,
+      "--no-extras",
+      ...(theme ? ["--theme", theme] : []),
+    ],
+    cwd,
+  );
+  const siteFile = path.join(dir, "site.json");
+  if (!fs.existsSync(siteFile))
+    throw new BlueprintError(t("blueprintSiteFailed", { site }));
+  // the page every new site starts with would keep the home address from the one that was converted
+  await run(["site", "node:delete", "--item-id", STARTER, ...quiet], dir);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-"));
+  try {
+    const itemsFile = path.join(tmp, "items.json");
+    fs.writeFileSync(itemsFile, JSON.stringify(items));
+    await run(
+      ["site", "site:items-import", "--items-import", itemsFile, ...quiet],
+      dir,
+    );
+  } finally {
+    fs.rmSync(tmp, { recursive: true });
+  }
+  const manifest = JSON.parse(fs.readFileSync(siteFile, "utf8"));
+  if (items.length && items[0].title) manifest.title = items[0].title;
+  if (!theme) {
+    const name = `custom-${site}-theme`;
+    const source = themeFor(design, name);
+    const custom = path.join(dir, "custom");
+    fs.mkdirSync(path.join(custom, "build"), { recursive: true });
+    fs.mkdirSync(path.join(custom, "src"), { recursive: true });
+    fs.writeFileSync(path.join(custom, "src", `${name}.js`), source);
+    fs.appendFileSync(
+      path.join(custom, "src", "custom.js"),
+      `\nimport "./${name}.js";\n`,
+    );
+    // it imports nothing that needs bundling, so there is nothing to install before it works
+    fs.writeFileSync(path.join(custom, "build", "custom.es6.js"), source);
+    manifest.metadata.theme = {
+      ...manifest.metadata.theme,
+      element: name,
+      path: "./custom/build/custom.es6.js",
+      name: site,
+    };
+  }
+  fs.writeFileSync(siteFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  return dir;
 }
 
 /** What someone said the names in a parts file mean: { name: kind }, a kind still to be filled in being "". */
@@ -406,7 +532,8 @@ const wholeNumber = (value, name) => {
 
 export async function runBlueprint(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
-  const { max, save, cache, review, parts, items } = commandRun.options;
+  const { max, save, cache, review, parts, items, design, site, theme } =
+    commandRun.options;
   if (!BLUEPRINT_ACTIONS.includes(action))
     throw new BlueprintError(
       t("blueprintBadAction", {
@@ -430,6 +557,13 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     ...(cache ? { cache: path.resolve(cwd, cache) } : {}),
     ...(parts ? { answers: readAnswers(path.resolve(cwd, parts)) } : {}),
   };
+  const designFile = design ? path.resolve(cwd, design) : null;
+  // a design in a file goes before the one read: that is how a look chosen ahead of time gets onto a site
+  const chosen = designFile ? readDesignFile(designFile) : null;
+  if (site && !/^[a-z][a-z0-9-]*$/.test(site))
+    throw new BlueprintError(t("blueprintBadSite", { site }));
+  if (site && fs.existsSync(path.join(cwd, site)))
+    throw new BlueprintError(t("blueprintSiteThere", { site }));
   const library = () => [
     ...given,
     ...own.filter((b) => !given.some((x) => x.id === b.id)),
@@ -447,6 +581,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     try {
       found = await scanSite(target, {
         ...options,
+        styles: action === "convert" || Boolean(design),
         library: library(),
         onStep: status.step,
       });
@@ -477,6 +612,16 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         }),
       );
     }
+    if (data.design) {
+      if (designFile && !chosen) {
+        fs.writeFileSync(
+          designFile,
+          `${JSON.stringify(data.design, null, 2)}\n`,
+        );
+      }
+      if (chosen) data.design = chosen;
+      lines.push(...designLines(data.design, designFile, Boolean(chosen)));
+    }
     if (action === "convert") {
       const converted = found.convert();
       const read = new Set(converted.pages.map((p) => p.url));
@@ -493,6 +638,24 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           `  ${t("blueprintConvertedFile", { file: itemsFile, command: `hax site site:items-import --items-import ${itemsFile} --y --no-i` })}`,
         );
       }
+    }
+    if (action === "convert" && site) {
+      await makeSite({
+        site,
+        cwd,
+        theme,
+        items: data.converted.items,
+        design: data.design,
+        run: seams.run || runCli,
+      });
+      data.site = path.join(cwd, site);
+      lines.push(
+        "",
+        t(theme ? "blueprintSiteMade" : "blueprintSiteMatched", {
+          site: data.site,
+          theme: theme || "",
+        }),
+      );
     }
     return { ok: true, data, lines };
   }

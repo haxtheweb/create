@@ -2,6 +2,7 @@
 // `fetcher(url)` returns { ok, status, url, type, text }; the command passes one built on haxcms-nodejs safeFetch.
 import { decode, find, textOf } from "./html.js";
 import { readPage } from "./fingerprint.js";
+import { readStylesheet, sheetsOf } from "./css.js";
 
 export const AGENT = "HAXBlueprint";
 const NOT_PAGES =
@@ -125,6 +126,7 @@ export async function crawl(address, options) {
     delay = 500,
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
     onStep = () => {},
+    menuFirst = false,
   } = options;
   const tryFetch = async (url, again = true) => {
     try {
@@ -254,6 +256,31 @@ export async function crawl(address, options) {
     base = "";
     queue = linksOf(start);
   }
+  // for a conversion the pages the site's own menus lead to are the ones it cannot do without
+  if (menuFirst) {
+    const menus = find(
+      start.root,
+      (n) =>
+        n.tag === "nav" ||
+        n.tag === "header" ||
+        n.attrs.get("role") === "navigation",
+    );
+    const named = new Set(
+      menus.flatMap((n) => linksOf({ root: n, at: start.at })),
+    );
+    // a menu can name more pages than are read: its first row before what hangs under it
+    const depth = new Map();
+    for (const a of menus.flatMap((n) => find(n, (x) => x.tag === "a"))) {
+      const to = sameSite(a.attrs.get("href"), start.at);
+      let d = 0;
+      for (let up = a.parent; up; up = up.parent) if (up.tag === "li") d++;
+      if (to) depth.set(to, Math.min(d || 9, depth.get(to) ?? 9));
+    }
+    const ranked = [...named].sort((a, b) => depth.get(a) - depth.get(b));
+    queue = [...new Set([...ranked, ...queue])].filter(
+      (u) => u !== homeAddress,
+    );
+  }
   const found = new Set([homeAddress, ...(usesMap ? listed : queue)]);
   // a sitemap can name three pages of a site that has thousands: when it runs out, the links on its pages go on
   const linked = usesMap ? linksOf(start) : [];
@@ -308,5 +335,69 @@ export async function crawl(address, options) {
     failed,
     source: usesMap ? "sitemap" : "links",
     sameSite,
+    // for what else a page needs read (its stylesheets), by the same rules
+    allowed: (url) =>
+      new URL(url).origin !== home.origin ||
+      robots.allowed(new URL(url).pathname),
   };
+}
+
+const MAX_SHEETS = 80;
+/**
+ * The stylesheets of some pages, read once each: a function giving the read ones of a page, in order. A sheet that does
+ * not answer styles nothing, as in a browser.
+ */
+export async function readSheets(
+  pages,
+  { fetcher, allowed, wait, pause = 200 },
+) {
+  const read = new Map();
+  const get = async (url, depth) => {
+    if (read.has(url) || read.size >= MAX_SHEETS) return;
+    read.set(url, []);
+    if (!allowed(url)) return;
+    if (!(fetcher.has && fetcher.has(url)))
+      await (wait || ((ms) => new Promise((r) => setTimeout(r, ms))))(pause);
+    let r;
+    try {
+      r = await fetcher(url);
+    } catch {
+      return;
+    }
+    if (!r.ok || /html/i.test(r.type)) return;
+    read.set(
+      url,
+      await withImports(readStylesheet(r.text), r.url || url, depth),
+    );
+  };
+  const withImports = async (sheet, base, depth) => {
+    const out = [];
+    for (const i of sheet.imports) {
+      let url;
+      try {
+        url = new URL(i, base);
+      } catch {
+        continue;
+      }
+      if (depth > 3 || !/^https?:$/.test(url.protocol)) continue;
+      await get(url.href, depth + 1);
+      out.push(...(read.get(url.href) || []));
+    }
+    return [...out, sheet];
+  };
+  const own = new Map();
+  for (const page of pages) {
+    const sheets = [];
+    for (const s of sheetsOf(page)) {
+      if (s.url) await get(s.url, 0);
+      sheets.push(
+        s.url
+          ? { url: s.url }
+          : await withImports(readStylesheet(s.css), page.at || page.url, 0),
+      );
+    }
+    own.set(page, sheets);
+  }
+  return (page) =>
+    (own.get(page) || []).flatMap((s) => (s.url ? read.get(s.url) || [] : s));
 }

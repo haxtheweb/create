@@ -1,0 +1,325 @@
+// A HAX theme made to look like a site, from its design (design.js). It is one of HAX's own themes with the site's
+// colours, typefaces, logo and bands put on it, so the menu, the search, dark mode, editing and everything else a
+// theme owes a HAX site are HAX's and keep working.
+//
+// Security: a design can come from a file, and from there into code. Every value is checked here for being exactly
+// what it says it is (a colour, a name of a typeface, a web address) and nothing else gets in.
+import { contrast, READABLE, readableOn } from "./design.js";
+
+const COLORS =
+  "background text heading link button onButton menu onMenu header onHeader footer onFooter brand".split(
+    " ",
+  );
+const HEX = /^#[0-9a-f]{6}$/;
+const FACE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,60}$/u;
+
+/** A design with only what a theme can use, or an Error saying what in it cannot be used. */
+export function checkDesign(given) {
+  const bad = (what, value) => {
+    throw new Error(`${what}: ${JSON.stringify(value)}`);
+  };
+  if (!given || typeof given !== "object" || Array.isArray(given))
+    bad("design", given);
+  const colors = {};
+  for (const [name, value] of Object.entries(given.colors || {})) {
+    const c = String(value).toLowerCase();
+    if (!COLORS.includes(name)) bad(`colors.${name}`, value);
+    if (!HEX.test(c)) bad(`colors.${name}`, value);
+    colors[name] = c;
+  }
+  const fonts = {};
+  for (const name of ["body", "heading"]) {
+    const value = (given.fonts || {})[name];
+    if (value && !FACE.test(value)) bad(`fonts.${name}`, value);
+    fonts[name] = value || "";
+    fonts[`${name}Serif`] = Boolean((given.fonts || {})[`${name}Serif`]);
+  }
+  const design = {
+    colors,
+    fonts,
+    menu: given.menu === "side" ? "side" : "top",
+    uppercaseHeadings: Boolean(given.uppercaseHeadings),
+  };
+  if (given.logo) {
+    let url;
+    try {
+      url = new URL(given.logo.src);
+    } catch {
+      bad("logo.src", given.logo.src);
+    }
+    if (!/^https?:$/.test(url.protocol)) bad("logo.src", given.logo.src);
+    design.logo = { src: url.href, alt: String(given.logo.alt || "") };
+  }
+  return design;
+}
+
+// text that is safe inside a quoted string of a script, and inside the markup that script holds
+const quoted = (s) =>
+  JSON.stringify(s).replace(
+    /[<>`$\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+
+/**
+ * The source of the theme, a module that is its own build: it imports nothing but HAX. `name` is the element's name,
+ * ending in -theme.
+ */
+export function themeFor(given, name) {
+  if (!/^custom-[a-z0-9-]+-theme$/.test(name)) throw new Error(name);
+  const {
+    colors: c,
+    fonts,
+    menu,
+    logo,
+    uppercaseHeadings,
+  } = checkDesign(given);
+  const background = c.background || "#ffffff";
+  const text = readableOn(background, c.text);
+  const on = (fill, words) => readableOn(fill, words, c.brand, text);
+  const header = c.header || background;
+  const onHeader = on(header, c.onHeader);
+  const nav = c.menu || header;
+  const onNav = on(nav, c.onMenu);
+  const footer = c.footer || header;
+  const onFooter = on(footer, c.onFooter);
+  const link = [c.link, c.brand].find(
+    (x) => x && contrast(x, background) >= READABLE,
+  );
+  const heading =
+    c.heading && contrast(c.heading, background) >= READABLE ? c.heading : text;
+  const button = c.button || c.brand;
+  const accent = c.brand || button || text;
+  const face = (n) => {
+    const own = fonts[n];
+    const names = own ? [own] : [];
+    // renamed when it was made free; HAX has it under the new name
+    if (/^source sans pro$/i.test(own)) names.push("Source Sans 3");
+    return `${names.map((x) => `"${x}", `).join("")}${fonts[`${n}Serif`] ? "serif" : "sans-serif"}`;
+  };
+  const load = [
+    ...new Set(
+      [fonts.body, fonts.heading]
+        .filter(Boolean)
+        .map((x) => (/^source sans pro$/i.test(x) ? "Source Sans 3" : x)),
+    ),
+  ];
+  const className = name
+    .split("-")
+    .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
+    .join("");
+  const side = menu === "side";
+  const Base = side ? "HomageSidebarTheme" : "HomageColumnTheme";
+  const variables = [
+    [
+      "--homage-bg",
+      `light-dark(${background}, var(--ddd-theme-default-coalyGray))`,
+    ],
+    ["--homage-text", `light-dark(${text}, var(--ddd-theme-default-white))`],
+    [
+      "--homage-accent",
+      `light-dark(${link || text}, var(--ddd-theme-default-linkLight))`,
+    ],
+    ["--homage-font-body", face("body")],
+    ["--homage-font-heading", face("heading")],
+    ["--homage-column-width", "1200px"],
+    ["--homage-header-bg", header],
+    ["--homage-header-text", onHeader],
+    ["--matched-nav-bg", nav],
+    ["--matched-nav-text", onNav],
+    ["--matched-footer-bg", footer],
+    ["--matched-footer-text", onFooter],
+    ...(side
+      ? [
+          ["--homage-sidebar-bg", nav],
+          ["--homage-sidebar-text", onNav],
+          ["--homage-sidebar-accent", onNav],
+        ]
+      : []),
+  ];
+  return `/**
+ * ${className}: a HAX theme matched to the site its content came from by \`hax blueprint\`.
+ * The values below are that site's design. Change them here, in custom/src and custom/build alike, or change the
+ * design file and make the theme again.
+ */
+import { html, css } from "@haxtheweb/haxcms-elements/lib/core/HAXCMSLitElementTheme.js";
+import { ${Base} } from "@haxtheweb/papermod-theme/lib/${Base}.js";
+import { haxFontURL, loadFontFamily } from "@haxtheweb/d-d-d/lib/fonts.js";
+
+const LOGO = ${logo ? quoted(logo.src) : '""'};
+const LOGO_ALT = ${logo ? quoted(logo.alt) : '""'};
+
+class ${className} extends ${Base} {
+  static get tag() {
+    return "${name}";
+  }
+
+  constructor() {
+    super();
+    this.listVariant = "grid";
+    // only typefaces HAX serves itself; another one shows when the visitor has it, and nothing is asked of its maker
+    for (const family of ${JSON.stringify(load)})
+      if (haxFontURL(family)) loadFontFamily(family);
+  }
+
+  // content is outside the theme's own styles, so what the design says about it is set for the page
+  HAXCMSGlobalStyleSheetContent() {
+    return [
+      ...super.HAXCMSGlobalStyleSheetContent(),
+      css\`
+        ${name} {
+          --ddd-font-primary: ${face("body")};
+          --ddd-font-secondary: ${face("heading")};
+          --ddd-font-heading: ${face("heading")};
+          --ddd-font-navigation: ${face("body")};${link ? `\n          --ddd-theme-default-link: ${link};` : ""}
+          --ddd-palette-accent: ${accent};
+          --ddd-palette-accent-ink: ${readableOn(accent)};
+          font-family: var(--ddd-font-primary);
+        }
+        ${name} ddd-card::part(title) {
+          font-family: var(--ddd-font-heading);
+          color: light-dark(${c.heading && c.heading !== text ? heading : link || heading}, var(--ddd-theme-default-white));
+        }
+        /* headings in a column keep the same distance from the next one as the words under them */
+        ${name} grid-plate > :is(h1, h2, h3, h4, h5, h6) {
+          margin: var(--ddd-spacing-4) 0 0;
+          padding: 0 var(--ddd-spacing-8);
+        }
+        /* cards in a row are one height, and none hides part of what it says */
+        ${name} ddd-card {
+          --ddd-card-height: auto;
+        }
+        ${name} grid-plate > ddd-card {
+          box-sizing: border-box;
+          width: auto;
+          height: calc(100% - var(--ddd-spacing-8));
+        }
+        ${name} :is(h1, h2, h3, h4, h5, h6) {
+          font-family: var(--ddd-font-heading);
+          color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
+        }${
+          button
+            ? `
+        ${name} simple-cta {
+          --simple-cta-fill: ${button};
+          --simple-cta-ink: ${readableOn(button, c.onButton)};
+        }`
+            : ""
+        }
+      \`,
+    ];
+  }
+
+  static get styles() {
+    return [
+      super.styles,
+      css\`
+        :host {
+${variables.map(([k, v]) => `          ${k}: ${v};`).join("\n")}
+        }
+        #contentcontainer {
+          --ddd-theme-measure: 100%;
+        }
+        site-active-title h1 {
+          color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
+        }
+        .logo {
+          display: inline-flex;
+          flex: 0 1 auto;
+          min-width: 0;
+        }
+        .logo img {
+          display: block;
+          max-width: min(320px, 60vw);
+          max-height: 80px;
+          width: auto;
+          height: auto;
+        }
+        .band {
+          color: var(--matched-nav-text);
+          background-color: var(--matched-nav-bg);
+        }
+        .band site-top-menu {
+          --site-top-menu-link-color: var(--matched-nav-text);
+          --site-top-menu-link-color-hover: var(--matched-nav-text);
+          --site-top-menu-link-active-color: var(--matched-nav-text);
+        }
+                /* the menu's buttons take the page's type, not the browser's */
+        site-top-menu::part(button) {
+          font-family: var(--homage-font-body);
+          font-size: var(--ddd-font-size-4xs);
+          font-weight: var(--ddd-font-weight-medium);
+          padding: var(--ddd-spacing-2) var(--ddd-spacing-3);
+        }
+                /* the header keeps its colours in dark mode, so what is on it does too */
+        :host .bar .reading-settings-btn {
+          color: var(--homage-header-text);
+        }
+        main.inner {
+          padding-top: var(--ddd-spacing-8);
+          padding-bottom: var(--ddd-spacing-8);
+        }
+        .bar {
+          justify-content: space-between;
+        }
+        .foot {
+          margin-top: var(--ddd-spacing-12);
+          padding: var(--ddd-spacing-10) 0;
+          color: var(--matched-footer-text);
+          background-color: var(--matched-footer-bg);
+        }
+        .foot .site-footer {
+          margin: 0;
+          padding: 0;
+          border: 0;
+          color: inherit;
+        }
+        .foot a {
+          color: inherit;
+        }
+      \`,
+    ];
+  }
+
+  renderIdentity() {
+    return LOGO
+      ? html\`<a class="logo" href="home" part="logo"
+          ><img src="\${LOGO}" alt="\${LOGO_ALT || this.siteTitle}"
+        /></a>\`
+      : html\`<site-title
+          ?disabled="\${this.editMode}"
+          part="site-title"
+        ></site-title>\`;
+  }
+${
+  side
+    ? ""
+    : `
+  render() {
+    return html\`
+      <a class="skip-link" href="#contentcontainer">\${this.t.skipToContent}</a>
+      <div id="haxcms-theme-top"></div>
+      <header part="header">
+        <div class="header">
+          <div class="inner bar">\${this.renderIdentity()} \${this.renderTools()}</div>
+        </div>
+        <div class="band">
+          <nav class="inner" aria-label="\${this.t.siteNavigation}">
+            <site-top-menu indicator="none" part="site-menu"></site-top-menu>
+          </nav>
+        </div>
+      </header>
+      <main class="inner haxcms-reading-page">
+        \${this.renderPageHead()} \${this.renderContent()}
+        \${this.renderPageFoot()}
+      </main>
+      <div class="foot">
+        <div class="inner">\${this.siteTitle} \${this.renderFooter()}</div>
+      </div>
+    \`;
+  }
+`
+}}
+globalThis.customElements.define(${className}.tag, ${className});
+export { ${className} };
+`;
+}
