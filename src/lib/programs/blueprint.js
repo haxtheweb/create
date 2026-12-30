@@ -24,8 +24,9 @@ import {
   toBlueprint,
   worthKeeping,
 } from "../blueprint/fingerprint.js";
+import { convertSite } from "../blueprint/convert.js";
 import { textOf } from "../blueprint/html.js";
-import { families, ownNames, partsOf } from "../blueprint/parts.js";
+import { families, ownNames, PART_KINDS, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
 import { progress } from "./blueprint-progress.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
@@ -33,7 +34,7 @@ import shipped from "../blueprint/library.json" with { type: "json" };
 const safeFetch = safeFetchLib.safeFetch || safeFetchLib.default?.safeFetch;
 
 export class BlueprintError extends Error {}
-export const BLUEPRINT_ACTIONS = ["scan", "seed"];
+export const BLUEPRINT_ACTIONS = ["scan", "convert", "seed"];
 
 // a rough count, the same rule for both sides of the comparison: four characters to a token
 const tokens = (chars) => Math.ceil(chars / 4);
@@ -160,7 +161,7 @@ export async function scanSite(address, options = {}) {
         title: pageTitle(page, tpl.blueprint, result.affix),
       })),
     );
-  const parts = partsOf(answered, result.platform.id);
+  const parts = partsOf(answered, result.platform.id, options.answers);
   const review = options.review
     ? await reviewSite(answered, options.now ? { now: options.now } : {})
     : null;
@@ -195,8 +196,25 @@ export async function scanSite(address, options = {}) {
     blueprints: result.templates
       .filter(worthKeeping)
       .map((x) => toBlueprint(x, result.platform.id, result.menu)),
+    pages: site.pages.map((p) => p.url),
     // for telling whether another site was built from the same parts
     names: ownNames(answered, result.platform.id),
+    // for a conversion: the site as HAX pages. Pages that came out empty have nothing to bring over
+    convert: () => {
+      const none = new Set(templates.flatMap((x) => x.blank || []));
+      return convertSite(
+        site.pages
+          .map((page) => answered.find((p) => p.page === page))
+          .filter((p) => p && !none.has(p.page.url)),
+        {
+          platform: result.platform.id,
+          answers: options.answers,
+          menu: result.menu,
+          home: site.pages[0].url,
+          sameSite: site.sameSite,
+        },
+      );
+    },
   };
 }
 
@@ -221,6 +239,53 @@ export function partLines(parts) {
         ]
       : []),
   ];
+}
+
+// below this share of its words a page is named in the text output: something in it did not come over
+const KEPT_WELL = 0.95;
+/** A conversion in a few lines. */
+export function convertLines(c) {
+  const count = (what) => c.notes.filter((n) => n.what === what).length;
+  const short = c.pages.filter((p) => p.kept < KEPT_WELL);
+  return [
+    "",
+    t("blueprintConverted", {
+      pages: c.items.length,
+      skipped: c.skipped.length,
+      redirects: c.redirects.length,
+    }),
+    `  ${t("blueprintConvertedNotes", { alt: count("alt"), forms: count("form"), simple: count("simplified"), unknown: count("unknown part"), left: count("left out"), embeds: count("embed") })}`,
+    ...(short.length
+      ? [
+          `  ${t("blueprintConvertedShort", { count: short.length, percent: KEPT_WELL * 100 })}`,
+          ...short.map((p) => `    ${Math.round(p.kept * 100)}%  ${p.url}`),
+        ]
+      : []),
+  ];
+}
+
+/** What someone said the names in a parts file mean: { name: kind }, a kind still to be filled in being "". */
+export function readAnswers(file) {
+  if (!fs.existsSync(file)) return {};
+  let said;
+  try {
+    said = JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    said = null;
+  }
+  if (!said || typeof said !== "object" || Array.isArray(said))
+    throw new BlueprintError(t("blueprintBadParts", { file }));
+  for (const [name, kind] of Object.entries(said))
+    if (kind !== "" && !PART_KINDS.includes(kind))
+      throw new BlueprintError(
+        t("blueprintBadKind", {
+          file,
+          name,
+          kind: String(kind),
+          kinds: PART_KINDS.join(", "),
+        }),
+      );
+  return said;
 }
 
 export function scanLines(d) {
@@ -341,7 +406,7 @@ const wholeNumber = (value, name) => {
 
 export async function runBlueprint(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
-  const { max, save, cache, review } = commandRun.options;
+  const { max, save, cache, review, parts, items } = commandRun.options;
   if (!BLUEPRINT_ACTIONS.includes(action))
     throw new BlueprintError(
       t("blueprintBadAction", {
@@ -351,18 +416,19 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     );
   if (!target)
     throw new BlueprintError(
-      action === "scan" ? t("blueprintNeedsAddress") : t("blueprintNeedsList"),
+      action === "seed" ? t("blueprintNeedsList") : t("blueprintNeedsAddress"),
     );
   const file = save ? path.resolve(cwd, save) : null;
   // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site:
   // neither the library an earlier run saved nor the one shipped here (made from the same list) is looked at
-  let own = file && action === "scan" ? readLibrary(file) : [];
+  let own = file && action !== "seed" ? readLibrary(file) : [];
   const given = seams.library || (action === "seed" ? [] : shipped);
   const options = {
     ...seams,
     max: wholeNumber(max, "--max"),
     review: Boolean(review),
     ...(cache ? { cache: path.resolve(cwd, cache) } : {}),
+    ...(parts ? { answers: readAnswers(path.resolve(cwd, parts)) } : {}),
   };
   const library = () => [
     ...given,
@@ -374,7 +440,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     return added;
   };
 
-  if (action === "scan") {
+  if (action !== "seed") {
     const status = progress(1, seams.progress);
     status.begin(target);
     let found;
@@ -392,6 +458,41 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     if (file) {
       data.saved = store(blueprints);
       lines.push(t("blueprintSaved", { count: data.saved, file }));
+    }
+    if (parts) {
+      // names nobody has a meaning for are added with none, to be filled in
+      const partsFile = path.resolve(cwd, parts);
+      const said = { ...options.answers };
+      const added = data.parts.list.filter(
+        (p) => !p.kind && !Object.hasOwn(said, p.name),
+      );
+      for (const p of added) said[p.name] = "";
+      if (added.length || !fs.existsSync(partsFile))
+        fs.writeFileSync(partsFile, `${JSON.stringify(said, null, 2)}\n`);
+      lines.push(
+        t("blueprintPartsFile", {
+          count: Object.values(said).filter((k) => !k).length,
+          file: partsFile,
+          kinds: PART_KINDS.join(", "),
+        }),
+      );
+    }
+    if (action === "convert") {
+      const converted = found.convert();
+      const read = new Set(converted.pages.map((p) => p.url));
+      converted.skipped = found.pages.filter((u) => !read.has(u));
+      data.converted = converted;
+      lines.push(...convertLines(converted));
+      if (items) {
+        const itemsFile = path.resolve(cwd, items);
+        fs.writeFileSync(
+          itemsFile,
+          `${JSON.stringify(converted.items, null, 2)}\n`,
+        );
+        lines.push(
+          `  ${t("blueprintConvertedFile", { file: itemsFile, command: `hax site site:items-import --items-import ${itemsFile} --y --no-i` })}`,
+        );
+      }
     }
     return { ok: true, data, lines };
   }

@@ -22,22 +22,29 @@ const absolute = (value, base) => {
   }
 };
 
-/** Where a picture really is: a page that loads its pictures late keeps the address beside a stand-in. */
+/**
+ * Where a picture really is. A page that loads its pictures late keeps the address beside a stand-in, and Wix sends
+ * a small blurred copy first: the original is at the front of the same address.
+ */
 export function pictureOf(img, base) {
   const src = attr(img, "src");
   const late =
     attr(img, "data-src") ||
     attr(img, "data-lazy-src") ||
     attr(img, "data-original");
-  if (late && (!src || src.startsWith("data:"))) return absolute(late, base);
-  if (src) return src.startsWith("data:") ? "" : absolute(src, base);
   const first = (attr(img, "srcset") || attr(img, "data-srcset")).split(
     /[\s,]+/,
   )[0];
-  return first ? absolute(first, base) : "";
+  const at = [late, src, first].find((x) => x && !x.startsWith("data:"));
+  return at
+    ? absolute(at, base).replace(
+        /^(https:\/\/static\.wixstatic\.com\/media\/[^/]+)\/v1\/.*$/,
+        "$1",
+      )
+    : "";
 }
 // one picture is served in many sizes: the same file name in the same folder, less the size and the query
-const samePicture = (src) =>
+export const samePicture = (src) =>
   src.replace(/[?#].*$/, "").replace(/-\d+x\d+(?=\.\w+$)/, "");
 
 /** The label a person sees for a form field. */

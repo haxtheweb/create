@@ -199,12 +199,25 @@ const OWN = {
   ],
 };
 const OWN_NEEDS = 4;
+/** Every kind a part can be said to be. */
+export const PART_KINDS = [
+  ...WORDS.map(([kind]) => kind),
+  "account",
+  "shop",
+].sort();
 
 const classes = (n) =>
   (n.attrs.get("class") || "").split(/\s+/).filter(Boolean);
-/** The part an element is, { name, kind, by }, or null. `by` is "platform" or "words"; a kind of "" is unknown. */
-export function partOf(node, scheme) {
-  for (const c of classes(node)) {
+/**
+ * The part an element is, { name, kind, by }, or null. `by` is "platform", "words" or "answer"; a kind of "" is
+ * unknown. `answers` is what someone said a name is, { name: kind }, and it goes before what is known here.
+ */
+export function partOf(node, scheme, answers = {}) {
+  const names = classes(node);
+  for (const c of names)
+    if (Object.hasOwn(answers, c) && answers[c])
+      return { name: c, kind: answers[c], by: "answer" };
+  for (const c of names) {
     if (scheme.only && Object.hasOwn(scheme.only, c))
       return { name: c, kind: scheme.only[c], by: "platform" };
     for (const p of scheme.names) {
@@ -223,7 +236,7 @@ export function partOf(node, scheme) {
  * { scheme, covered, list }: whose names these are ("platform", "own" or ""), the share of the bodies' words that
  * stands in a part whose kind is known, and each part with how often it is used and on how many pages.
  */
-export function partsOf(pages, platform) {
+export function partsOf(pages, platform, answers = {}) {
   const count = (scheme) => {
     const list = new Map();
     let words = 0;
@@ -239,7 +252,7 @@ export function partsOf(pages, platform) {
       const go = (n, inside) => {
         for (const c of n.children) {
           if (typeof c === "string" || without.has(c)) continue;
-          const part = partOf(c, scheme);
+          const part = partOf(c, scheme, answers);
           let within = inside;
           if (part) {
             if (!list.has(part.name))
@@ -274,6 +287,13 @@ export function partsOf(pages, platform) {
   return own.list.filter((p) => p.pages > 1).length >= OWN_NEEDS
     ? { scheme: "own", ...own }
     : { scheme: "", covered: 0, list: [] };
+}
+
+/** The scheme that tells a site's parts: its platform's, its own where it has one, or one that finds none. */
+export function schemeFor(pages, platform) {
+  const { scheme } = partsOf(pages, platform);
+  if (scheme === "platform") return SCHEMES[platform];
+  return scheme === "own" ? OWN : { names: [] };
 }
 
 // what a CSS toolkit names, not the people who built the site: two sites share these by using the same toolkit

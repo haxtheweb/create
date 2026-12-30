@@ -274,7 +274,7 @@ in that site from anywhere, and
 use the alias's rsync target (or its root)
 .PP
 .B blueprint
-[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-review] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, names what to leave out of the body where the site repeats something inside it, and lists the pages that came out empty. A template with no container that fits gets a short brief to give to a model.
+[scan <url>|convert <url>|seed <file>] [\-\-items <items.json>] [\-\-parts <parts.json>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-review] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, names what to leave out of the body where the site repeats something inside it, and lists the pages that came out empty. A template with no container that fits gets a short brief to give to a model.
 .B \-\-save
 stores the answers as blueprints, and a later scan tries each one for the same platform on the new site's own pages before using it;
 .B seed
@@ -282,6 +282,12 @@ starts that file over and counts the sites of a group together.
 It also lists the parts the content is built from, by the names the platform or the site gives them, and
 .B seed
 reports the sites built from the same parts.
+.B convert
+writes the site's pages again with HAX elements;
+.B \-\-items
+is where they go, for site:items\-import to read, and the result lists how much of each page came over, what to look at and which addresses change.
+.B \-\-parts
+keeps answers about what a site's own part names mean: names not known are added to the file to be filled in.
 .B \-\-review
 also lists what to fix or look at when the site moves: alt text, headings, links, embeds, captions, forms, copies and old pages.
 .B \-\-cache
