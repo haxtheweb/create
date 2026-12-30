@@ -1200,13 +1200,14 @@ test("families: sites are related by names their builders made up, not by a tool
 /** One body converted. `platform` decides which names mean something. */
 const converted = (
   html,
-  { platform = "", answers, title = "", css = "" } = {},
+  { platform = "", answers, title = "", css = "", bands } = {},
 ) => {
   const root = parseHtml(`<main>${html}</main>`);
   return convertBody(selectOne(root, "main"), new Set(), {
     scheme: schemeFor(inBody([html]), platform),
     answers,
     title,
+    bands,
     ...(css ? { styleOf: cascade([readStylesheet(css)]) } : {}),
     url: "https://a.example/x/",
     altFor: () => "",
@@ -1683,11 +1684,110 @@ test("menu: the site's own tree is kept, with a page for a heading that is not o
       ["Team", "About", false],
       ["Study", undefined, false],
       ["Apply", "Study", false],
+      // in the menu's first row, so it keeps its place though its page did not come over
+      ["News", undefined, false],
       ["Lost", undefined, true],
     ],
   );
-  assert.equal(c.sections, 1);
+  assert.equal(c.sections, 2);
+  assert.equal(
+    c.notes.find((n) => n.what === "menu page not converted").page,
+    "https://a.example/news",
+  );
+  assert.equal(c.footer, "<p>Lake College, 1 Shore Road</p>");
   assert.equal(c.pages.length, 5);
+});
+
+test("menu: a first row uses the menu's short names, and the page keeps its own title", () => {
+  const page = (url, title) => ({
+    page: readPage(url, SITE),
+    blueprint: { body: "main", title: "h2" },
+    title,
+  });
+  const c = convertSite(
+    [
+      page("https://a.example", "Front"),
+      page("https://a.example/about", "About the College by the Lake"),
+      page("https://a.example/news", "News"),
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  const about = c.items.find((i) => i.slug === "about");
+  assert.equal(about.title, "About");
+  assert.ok(about.content.startsWith("<h2>About the College by the Lake</h2>"));
+});
+
+test("slides: words over a picture become a hero, a slideshow of them a play-list, and too many words neither", () => {
+  const css =
+    ".s{position:relative}.s .p{position:absolute}.b{background:url(/b.jpg) center/cover}.t{background:url(/dots.svg) center/cover}";
+  const slide = (n, text = PROSE) =>
+    `<div class="s"><div class="p"><img src="/${n}.jpg" alt="Pic ${n}"></div><div><h2>Slide ${n}</h2><p>${text}</p></div></div>`;
+  const { html } = converted(
+    `<div class="slider">${slide(1)}${slide(2)}</div>`,
+    { css },
+  );
+  assert.match(
+    html,
+    /^<play-list navigation pagination><ddd-hero source="https:\/\/a.example\/1.jpg" alt="Pic 1" heading="Slide 1" fade="blue"><p>The lake/,
+  );
+  assert.equal((html.match(/<ddd-hero /g) || []).length, 2);
+  assert.ok(
+    !converted(slide(1, PROSE.repeat(12)), { css }).html.includes("ddd-hero"),
+  );
+  // a tile keeps its link, and a word on a photo does not make a banner of it
+  const tile = converted(`<a href="/known">${slide(3)}</a>`, { css }).html;
+  assert.ok(!tile.includes("ddd-hero") && tile.includes('href="known"'));
+  assert.ok(
+    !converted(
+      '<div class="s"><div class="p"><img src="/z.jpg" alt=""></div><p>press to zoom</p></div>',
+      { css },
+    ).html.includes("ddd-hero"),
+  );
+  assert.match(
+    converted(`<section class="b"><h2>Over</h2><p>${PROSE}</p></section>`, {
+      css,
+    }).html,
+    /^<ddd-hero source="https:\/\/a.example\/b.jpg" alt="" heading="Over"/,
+  );
+  assert.ok(
+    !converted(`<section class="t"><p>${PROSE}</p></section>`, {
+      css,
+    }).html.includes("ddd-hero"),
+  );
+});
+
+test("looks: a link on its own colour is a button, a drawn link gets a name, and a band is told to the theme", () => {
+  const css =
+    ".go{background:#fc0;color:#000}.band{background:#123456;color:#fff}";
+  assert.equal(
+    converted('<p><a class="go" href="/known">Go</a></p>', { css }).html,
+    '<simple-cta label="Go" link="known"></simple-cta>',
+  );
+  assert.match(
+    converted(
+      '<p>Follow <a href="https://www.instagram.com/x"><svg></svg></a></p>',
+    ).html,
+    /<a href="https:\/\/www.instagram.com\/x">Instagram<\/a>/,
+  );
+  const bands = new Set();
+  const html = `<div class="band"><p>Follow us on the water</p></div><p>${PROSE.repeat(2)}</p>`;
+  assert.match(
+    converted(html, { css, bands }).html,
+    /^<page-section bg="#123456"><p>Follow us on the water<\/p><\/page-section>/,
+  );
+  assert.deepEqual([...bands], ["#123456"]);
+  assert.ok(!converted(html, { css }).html.includes("page-section"));
+  const code = themeFor({ bands: ["#123456"] }, "custom-band-theme");
+  assert.match(code, /page-section\[bg="#123456"\] \{\s+color: #ffffff;/);
+  assert.throws(() => checkDesign({ bands: ["red"] }));
+  assert.throws(() =>
+    checkDesign({ logo: { src: "https://a.example/l.png", width: "1;}" } }),
+  );
 });
 
 test("command: --site makes a site, with a matched theme or the one asked for, and --design carries a look over", async () => {
@@ -1714,8 +1814,16 @@ test("command: --site makes a site, with a matched theme or the one asked for, a
         options,
       },
       dir,
-      { ...serve(wordpress("one.example", "Lake")), wait: async () => {}, run },
+      {
+        ...serve(wordpress("one.example", "Lake")),
+        wait: async () => {},
+        run,
+        saveRegion: async (at, region, html) => {
+          saved.push([path.basename(at), region, html]);
+        },
+      },
     );
+  const saved = [];
   await convert({ site: "lake", design: "brand.json" });
   assert.deepEqual(asked, [
     "site lake",

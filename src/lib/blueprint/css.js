@@ -16,6 +16,8 @@ const INHERITED = new Set([
 const KEPT = new Set([
   ...INHERITED,
   "background-color",
+  "background-image",
+  "background-size",
   "border-radius",
   "display",
   "flex-basis",
@@ -206,9 +208,13 @@ export function readDeclarations(text) {
     if (important) value = value.replace(/!\s*important$/i, "").trim();
     if (!value) continue;
     if (name.startsWith("--") || KEPT.has(name)) add(name, value, important);
-    else if (name === "background")
+    else if (name === "background") {
       add("background-color", `bg(${value})`, important);
-    else if (name === "font") {
+      const picture = /url\([^)]*\)/i.exec(value);
+      add("background-image", picture ? picture[0] : "none", important);
+      if (/\/\s*cover\b/.test(value))
+        add("background-size", "cover", important);
+    } else if (name === "font") {
       const f = /(?:^|\s)([\d.]+(?:px|r?em|%|pt|v\w))\S*\s+(.+)$/.exec(value);
       if (f) {
         add("font-size", f[1], important);
@@ -260,8 +266,21 @@ const withoutComments = (css) => {
   }
 };
 /** A stylesheet as { rules: [{ selectors, declarations }], imports }, for the screen pages are read for. */
-export function readStylesheet(css) {
-  const text = withoutComments(String(css || ""));
+export function readStylesheet(css, base) {
+  let text = withoutComments(String(css || ""));
+  // a picture's address is counted from the stylesheet it is named in
+  if (base)
+    text = text.replace(
+      /url\(\s*(["']?)([^"')\s]+)\1\s*\)/gi,
+      (all, _, address) => {
+        if (/^(data:|#)/i.test(address)) return all;
+        try {
+          return `url("${new URL(address, base).href}")`;
+        } catch {
+          return all;
+        }
+      },
+    );
   const rules = [];
   const imports = [];
   const block = (from, to, inside) => {

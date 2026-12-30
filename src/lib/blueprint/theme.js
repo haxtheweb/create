@@ -34,7 +34,11 @@ export function checkDesign(given) {
     fonts[name] = value || "";
     fonts[`${name}Serif`] = Boolean((given.fonts || {})[`${name}Serif`]);
   }
+  const bands = given.bands || [];
+  if (!Array.isArray(bands) || !bands.every((c) => HEX.test(c)))
+    bad("bands", bands);
   const design = {
+    bands: [...new Set(bands)].slice(0, 24),
     colors,
     fonts,
     menu: given.menu === "side" ? "side" : "top",
@@ -49,6 +53,15 @@ export function checkDesign(given) {
     }
     if (!/^https?:$/.test(url.protocol)) bad("logo.src", given.logo.src);
     design.logo = { src: url.href, alt: String(given.logo.alt || "") };
+    if (given.logo.width !== undefined) {
+      if (
+        !Number.isInteger(given.logo.width) ||
+        given.logo.width < 16 ||
+        given.logo.width > 1000
+      )
+        bad("logo.width", given.logo.width);
+      design.logo.width = given.logo.width;
+    }
   }
   return design;
 }
@@ -64,9 +77,10 @@ const quoted = (s) =>
  * The source of the theme, a module that is its own build: it imports nothing but HAX. `name` is the element's name,
  * ending in -theme.
  */
-export function themeFor(given, name) {
+export function themeFor(given, name, { footer: hasFooter = false } = {}) {
   if (!/^custom-[a-z0-9-]+-theme$/.test(name)) throw new Error(name);
   const {
+    bands,
     colors: c,
     fonts,
     menu,
@@ -144,6 +158,7 @@ export function themeFor(given, name) {
 import { html, css } from "@haxtheweb/haxcms-elements/lib/core/HAXCMSLitElementTheme.js";
 import { ${Base} } from "@haxtheweb/papermod-theme/lib/${Base}.js";
 import { haxFontURL, loadFontFamily } from "@haxtheweb/d-d-d/lib/fonts.js";
+import { readPreference } from "@haxtheweb/utils/lib/user-preferences.js";
 
 const LOGO = ${logo ? quoted(logo.src) : '""'};
 const LOGO_ALT = ${logo ? quoted(logo.alt) : '""'};
@@ -159,6 +174,16 @@ class ${className} extends ${Base} {
     // only typefaces HAX serves itself; another one shows when the visitor has it, and nothing is asked of its maker
     for (const family of ${JSON.stringify(load)})
       if (haxFontURL(family)) loadFontFamily(family);
+  }
+
+  // the old site had one look, whatever the visitor's computer prefers, so this opens in it. Someone who picks dark
+  // mode or a page colour gets what they picked
+  _applyReading() {
+    super._applyReading();
+    const own =
+      readPreference("hax.darkMode", null) === null &&
+      !this.hasAttribute("reading-page");
+    this.style.colorScheme = own ? "only light" : "";
   }
 
   // content is outside the theme's own styles, so what the design says about it is set for the page
@@ -199,12 +224,40 @@ class ${className} extends ${Base} {
         }${
           button
             ? `
-        ${name} simple-cta {
+                ${name} simple-cta {
           --simple-cta-fill: ${button};
           --simple-cta-ink: ${readableOn(button, c.onButton)};
+        }
+        /* a slideshow draws its slides inside itself, where only what is inherited reaches */
+        ${name} play-list {
+          --ddd-palette-accent: ${button};
+          --ddd-palette-accent-ink: ${readableOn(button, c.onButton)};
         }`
             : ""
+        }${
+          bands.length
+            ? `
+        ${name} page-section {
+          --page-section-padding: var(--ddd-spacing-8) 0;
+          --page-section-content-width: auto;
+          --page-section-content-padding: 0 var(--ddd-spacing-8);
+          --page-section-content-max-width: none;
+          margin: var(--ddd-spacing-8) 0;
+        }`
+            : ""
+        }${bands
+          .map((b) => {
+            const ink = readableOn(b, text, "#ffffff");
+            return `
+        ${name} page-section[bg="${b}"] {
+          color: ${ink};
+          --ddd-theme-default-link: ${readableOn(b, link, ink)};
         }
+        ${name} page-section[bg="${b}"] :is(h1, h2, h3, h4, h5, h6, p, li, a) {
+          color: ${ink};
+        }`;
+          })
+          .join("")}
       \`,
     ];
   }
@@ -222,17 +275,16 @@ ${variables.map(([k, v]) => `          ${k}: ${v};`).join("\n")}
         site-active-title h1 {
           color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
         }
+        /* a drawing can have no size of its own, so one side is always given */
         .logo {
-          display: inline-flex;
-          flex: 0 1 auto;
-          min-width: 0;
+          display: block;
+          flex: none;
+          max-width: 70vw;
         }
         .logo img {
           display: block;
-          max-width: min(320px, 60vw);
-          max-height: 80px;
-          width: auto;
-          height: auto;
+          ${logo && logo.width ? `width: ${logo.width}px;\n          height: auto;` : "height: 64px;\n          width: auto;"}
+          max-width: 100%;
         }
         .band {
           color: var(--matched-nav-text);
@@ -273,8 +325,27 @@ ${variables.map(([k, v]) => `          ${k}: ${v};`).join("\n")}
           border: 0;
           color: inherit;
         }
-        .foot a {
+        .foot a,
+        .foot site-region,
+        .foot :is(h2, h3, h4) {
           color: inherit;
+        }
+        .foot :is(p, li, a) {
+          font-family: var(--homage-font-body);
+          font-size: var(--ddd-font-size-4xs);
+          line-height: var(--ddd-lh-150);
+        }
+        .foot ul {
+          margin: 0;
+          padding: 0;
+          list-style: none;
+        }
+        .foot li {
+          margin: 0 0 var(--ddd-spacing-2);
+        }
+        .foot grid-plate {
+          --grid-plate-item-margin: 0 0 var(--ddd-spacing-3);
+          --grid-plate-item-padding: 0 var(--ddd-spacing-4) 0 0;
         }
       \`,
     ];
@@ -313,7 +384,7 @@ ${
         \${this.renderPageFoot()}
       </main>
       <div class="foot">
-        <div class="inner">\${this.siteTitle} \${this.renderFooter()}</div>
+        <div class="inner">${hasFooter ? "" : "${this.siteTitle} "}\${this.renderFooter()}</div>
       </div>
     \`;
   }

@@ -1434,6 +1434,7 @@
   "blueprintDesign": "Design read: menu {menu}, logo {logo}",
   "blueprintDesignChosen": "Design from the file: menu {menu}, logo {logo}",
   "blueprintDesignFonts": "typefaces: {body} for words, {heading} for headings",
+  "blueprintFooter": "Footer",
   "cliOptBlueprintParts": "a file that says what a site's own part names mean; names not known are added to it to be filled in",
   "blueprintConverted": "{pages} pages converted, {sections} menu sections made to hold them, {skipped} left out (empty, or no answer for their template), {redirects} addresses change",
   "blueprintConvertedNotes": "to look at: {alt} pictures without alt text, {forms} forms to rebuild, {simple} parts kept as plain content, {unknown} parts of an unknown kind, {embeds} embeds, {left} menus and account parts left out",
