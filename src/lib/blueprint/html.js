@@ -274,3 +274,28 @@ export function selectAll(root, selector) {
 }
 export const selectOne = (root, selector) =>
   selectAll(root, selector)[0] || null;
+
+const LEFT_OUT = new Set("script style template link meta".split(" "));
+/**
+ * The markup inside a node, written back out; `without` is a Set of nodes to leave out and `attr(node, name, value)`
+ * may change an attribute's value on the way (null drops it). Scripts and styles never come along.
+ */
+export function htmlOf(node, { without, attr = (n, name, v) => v } = {}) {
+  let out = "";
+  for (const c of node.children) {
+    if (typeof c === "string") {
+      out += c.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      continue;
+    }
+    if (LEFT_OUT.has(c.tag) || without?.has(c)) continue;
+    out += `<${c.tag}`;
+    for (const [name, value] of c.attrs) {
+      const v = attr(c, name, value);
+      if (v !== null && /^[a-z][\w:.-]*$/i.test(name))
+        out += ` ${name}="${escAttr(v)}"`;
+    }
+    out += ">";
+    if (!VOID.has(c.tag)) out += `${htmlOf(c, { without, attr })}</${c.tag}>`;
+  }
+  return out;
+}

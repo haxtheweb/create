@@ -274,6 +274,186 @@
       "source": "https://kubernetes.io/blog/2018/05/05/hugo-migration/"
     },
     {
+      "url": "https://www.northwestern.edu/",
+      "platform": "cascade",
+      "kind": "university",
+      "source": "https://www.northwestern.edu/cascade-help/getting-started/know-your-cms.html"
+    },
+    {
+      "url": "https://www.brandeis.edu/",
+      "platform": "cascade",
+      "kind": "university",
+      "source": "https://www.brandeis.edu/redesign/cms.html"
+    },
+    {
+      "url": "https://www.reed.edu/",
+      "platform": "cascade",
+      "kind": "college",
+      "source": "https://www.hannonhill.com/our-customers/real-world-examples/index.html"
+    },
+    {
+      "url": "https://www.wku.edu/",
+      "platform": "modern-campus",
+      "kind": "university",
+      "source": "https://www.wku.edu/web-cms"
+    },
+    {
+      "url": "https://www.fgcu.edu/",
+      "platform": "modern-campus",
+      "kind": "university",
+      "source": "https://moderncampus.com/case-study/florida-gulf-coast-university-boosts-digital-engagement.html"
+    },
+    {
+      "url": "https://www.sdsu.edu/",
+      "platform": "modern-campus",
+      "kind": "university",
+      "source": "https://omnicms.sdsu.edu/"
+    },
+    {
+      "url": "https://www.scu.edu/",
+      "platform": "terminalfour",
+      "kind": "university",
+      "source": "https://www.scu.edu/web"
+    },
+    {
+      "url": "https://www.mun.ca/",
+      "platform": "terminalfour",
+      "kind": "university",
+      "source": "https://mun.ca/marcomm/services/web-content-services/terminalfour/terminalfour-faqs"
+    },
+    {
+      "url": "https://www.ucd.ie/",
+      "platform": "terminalfour",
+      "kind": "university",
+      "source": "https://www.ucd.ie/itservices/ourservices/communicationcollaboration/webpublishing/terminalfour"
+    },
+    {
+      "url": "https://www.leedsbeckett.ac.uk/",
+      "platform": "sitecore",
+      "kind": "university",
+      "source": "https://www.leedsbeckett.ac.uk/content-hub-home/sitecore-users/editorial/"
+    },
+    {
+      "url": "https://dxstudio.msu.edu/",
+      "platform": "sitecore",
+      "kind": "university web team",
+      "source": "https://dxstudio.msu.edu/news-events/news/2025/10/migration-complete"
+    },
+    {
+      "url": "https://www.kansashealthsystem.com/",
+      "platform": "sitecore",
+      "kind": "health system",
+      "source": "https://www.sitecore.com/customers/healthcare/the-university-of-kansas-health-system-most-intelligent-content-optimization-2021"
+    },
+    {
+      "url": "https://ethz.ch/en.html",
+      "platform": "aem",
+      "kind": "university",
+      "source": "https://ethz.ch/staffnet/en/service/communication/websites.html"
+    },
+    {
+      "url": "https://www.westernsydney.edu.au/",
+      "platform": "aem",
+      "kind": "university",
+      "source": "https://business.adobe.com/customer-success-stories/western-sydney-university-case-study"
+    },
+    {
+      "url": "https://education.nsw.gov.au/",
+      "platform": "aem",
+      "kind": "government",
+      "source": "https://business.adobe.com/ca/customer-success-stories/nswdoe-case-study"
+    },
+    {
+      "url": "https://www.revenue.wi.gov/",
+      "platform": "sharepoint",
+      "kind": "government",
+      "source": "https://webmasters.wi.gov/"
+    },
+    {
+      "url": "https://www.wisconsin.gov/",
+      "platform": "sharepoint",
+      "kind": "government",
+      "source": "https://webmasters.wi.gov/"
+    },
+    {
+      "url": "https://doit.maryland.gov/",
+      "platform": "sharepoint",
+      "kind": "government",
+      "source": "https://doit.maryland.gov/About-DoIT/Offices/Maryland-Digital-Service/Documents/2025-7-23-Web-Leads-Meeting.pdf"
+    },
+    {
+      "url": "https://docusaurus.io/",
+      "platform": "docusaurus",
+      "kind": "software docs",
+      "source": "https://docusaurus.io/showcase"
+    },
+    {
+      "url": "https://jestjs.io/",
+      "platform": "docusaurus",
+      "kind": "software docs",
+      "source": "https://docusaurus.io/showcase"
+    },
+    {
+      "url": "https://reactnative.dev/",
+      "platform": "docusaurus",
+      "kind": "software docs",
+      "source": "https://docusaurus.io/showcase"
+    },
+    {
+      "url": "https://www.mkdocs.org/",
+      "platform": "mkdocs",
+      "kind": "software docs",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://squidfunk.github.io/mkdocs-material/",
+      "platform": "mkdocs",
+      "kind": "software docs",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://kops.sigs.k8s.io/",
+      "platform": "mkdocs",
+      "kind": "software docs",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.cia.gov/",
+      "platform": "gatsby",
+      "kind": "government",
+      "source": "https://www.thebcms.com/blog/gatsby-sites-examples"
+    },
+    {
+      "url": "https://www.typescriptlang.org/",
+      "platform": "gatsby",
+      "kind": "software docs",
+      "source": "https://www.thebcms.com/blog/gatsby-sites-examples"
+    },
+    {
+      "url": "https://docs.npmjs.com/",
+      "platform": "gatsby",
+      "kind": "software docs",
+      "source": "https://www.thebcms.com/blog/gatsby-sites-examples"
+    },
+    {
+      "url": "https://www.11ty.dev/",
+      "platform": "eleventy",
+      "kind": "software docs",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.a11yproject.com/",
+      "platform": "eleventy",
+      "kind": "accessibility community",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://design-system.canada.ca/",
+      "platform": "eleventy",
+      "kind": "government",
+      "source": "https://github.com/cds-snc/gcds-docs"
+    },
+    {
       "url": "https://www.psu.edu/",
       "kind": "university",
       "group": "penn-state"

@@ -7,9 +7,11 @@ import * as path from "node:path";
 import {
   parseHtml,
   selectAll,
+  htmlOf,
   selectOne,
   textOf,
 } from "../../dist/lib/blueprint/html.js";
+import { formOf, pictureOf } from "../../dist/lib/blueprint/review.js";
 import {
   analyze,
   fitOf,
@@ -840,7 +842,7 @@ test("the shipped seed list covers each platform at least twice, and names where
   const per = {};
   for (const s of sites.filter((x) => x.platform))
     per[s.platform] = (per[s.platform] || 0) + 1;
-  assert.equal(Object.keys(per).length, 13);
+  assert.equal(Object.keys(per).length, 23);
   assert.ok(Object.values(per).every((n) => n >= 2));
   assert.equal(new Set(sites.map((s) => s.url)).size, sites.length);
   assert.ok(
@@ -848,6 +850,120 @@ test("the shipped seed list covers each platform at least twice, and names where
     "every site is there for a platform or a group",
   );
   assert.ok(sites.filter((s) => s.group === "penn-state").length >= 9);
+});
+
+test("platform: each of the enterprise and docs systems is told by what it leaves in a page", () => {
+  const marks = {
+    sharepoint: '<meta name="GENERATOR" content="Microsoft SharePoint">',
+    sitecore:
+      '<img src="/-/media/a.jpg"><img src="/-/media/b.jpg"><img src="/-/media/c.jpg">',
+    aem: '<link rel="stylesheet" href="/etc.clientlibs/a.css"><script src="/etc.clientlibs/a.js"></script><img src="/content/dam/a.jpg">',
+    "modern-campus":
+      '<!-- ouc:div label="maincontent" --><a href="https://a.cms.omniupdate.com/11/">©</a>',
+    terminalfour: "<!-- navigation object : Main menu --><nav></nav>",
+    gatsby: '<div id="___gatsby"></div>',
+    docusaurus: '<meta name="generator" content="Docusaurus v3.9.2">',
+    mkdocs: '<meta name="generator" content="mkdocs-1.6.1">',
+    eleventy: '<meta name="generator" content="Eleventy v3.1.2">',
+  };
+  for (const [id, html] of Object.entries(marks))
+    assert.equal(platformOf([readPage("https://a.example/", html)]).id, id);
+});
+
+test("html: markup is written back without scripts, and what it quotes stays quoted", () => {
+  const r = parseHtml(
+    '<p title="a &quot;b&quot;" onclick="x()">1 &lt; 2<script>x</script><br><i>y</i></p><div class="ad">z</div>',
+  );
+  const out = htmlOf(r, { without: new Set(selectAll(r, "div.ad")) });
+  assert.equal(
+    out,
+    '<p title="a &quot;b&quot;" onclick="x()">1 &lt; 2<br><i>y</i></p>',
+  );
+});
+
+test("review: a form is its questions, with no value and no hidden field", () => {
+  const r = parseHtml(
+    `<form action="/send?token=abc" method="POST"><input type="hidden" name="csrf" value="s3cret">
+<label for="n">Your name *</label><input id="n" name="name" required value="Pat">
+<label>Topic <select name="topic"><option>Tours<option>Gifts</select></label>
+<fieldset><legend>Send me</legend><label><input type="checkbox" name="send[]" value="1"> News</label><label><input type="checkbox" name="send[]" value="2"> Events</label></fieldset>
+<label>Leave this field blank <input name="hp"></label><button>Go</button></form>`,
+  );
+  const f = formOf(selectOne(r, "form"), "https://a.example/contact/");
+  assert.deepEqual(f, {
+    kind: "form",
+    sendsTo: "https://a.example/send",
+    method: "post",
+    fields: [
+      { name: "name", type: "text", label: "Your name *", required: true },
+      {
+        name: "topic",
+        type: "select",
+        label: "Topic",
+        required: false,
+        options: ["Tours", "Gifts"],
+      },
+      {
+        name: "send[]",
+        type: "checkbox",
+        label: "Send me",
+        required: false,
+        options: ["News", "Events"],
+      },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(f), /s3cret|Pat|abc/);
+});
+
+test("review: a picture loaded late is found at its real address", () => {
+  const img = (html) => selectOne(parseHtml(html), "img");
+  const at = "https://a.example/x/";
+  assert.equal(
+    pictureOf(img('<img src="data:image/gif;base64,R0" data-src="p.jpg">'), at),
+    "https://a.example/x/p.jpg",
+  );
+  assert.equal(
+    pictureOf(img('<img srcset="/s.jpg 1x, /b.jpg 2x">'), at),
+    "https://a.example/s.jpg",
+  );
+});
+
+test("review: each picture says what it needs, and a site's own alt text is offered back to it", async () => {
+  const web = wordpress("one.example", "Lake");
+  const pic = {
+    10: '<img src="/i/dock-300x200.jpg" alt="Two canoes tied to the wooden dock at sunset">',
+    11: '<img src="/i/dock.jpg">',
+    12: '<figure><img src="/i/map.png"><figcaption>Trails open in May</figcaption></figure>',
+    13: '<img src="/i/pat.jpg" alt="Pat Jones"><h2>A</h2><h4>B</h4><a href="/visit/">click here</a>',
+  };
+  for (const [i, html] of Object.entries(pic)) {
+    const f = web.files[`/news/p-${i}`];
+    f[1] = f[1].replace("</div></article>", `${html}</div></article>`);
+  }
+  const { data } = await scanSite("https://one.example/", {
+    ...serve(web),
+    library: [],
+    review: true,
+  });
+  const by = (end) =>
+    data.review.pictures.list.find((p) => p.src.endsWith(end));
+  assert.equal(data.review.checked, true);
+  assert.deepEqual(
+    [by("/dock.jpg").needs, by("/dock.jpg").use],
+    ["auto", "Two canoes tied to the wooden dock at sunset"],
+  );
+  assert.deepEqual(
+    [by("/map.png").needs, by("/map.png").caption],
+    ["write", "Trails open in May"],
+  );
+  assert.equal(by("/pat.jpg").needs, "look");
+  assert.deepEqual(
+    data.review.skippedHeadings.map((h) => h.url),
+    ["https://one.example/news/p-13"],
+  );
+  assert.deepEqual(data.review.vagueLinks, [
+    { url: "https://one.example/news/p-13", count: 1 },
+  ]);
 });
 
 test("the shipped library holds selectors that parse, on platforms the scan can name, and no site's words", () => {

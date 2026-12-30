@@ -298,6 +298,27 @@ const PLATFORMS = [
     assets: ["/media/system/js/", "/media/vendor/", "/media/templates/"],
   },
   {
+    id: "sharepoint",
+    generator: ["microsoft sharepoint"],
+    assets: ["/_layouts/15/", "/_catalogs/masterpage/", "/style%20library/"],
+  },
+  // its images and scripts keep these addresses whatever the site calls itself
+  {
+    id: "sitecore",
+    assets: ["/-/media/", "/~/media/", "edge.sitecorecloud.io/"],
+  },
+  { id: "aem", assets: ["/etc.clientlibs/", "/etc/designs/", "/content/dam/"] },
+  // the link its editors sign in with, and the comments around what they can edit
+  {
+    id: "modern-campus",
+    comments: ["cms.omniupdate.com/", "<!-- com.omniupdate.", "<!-- ouc:"],
+  },
+  {
+    id: "terminalfour",
+    comments: ["published by terminalfour", "<!-- navigation object"],
+  },
+  // Cascade writes plain files and signs none of them, so there is nothing to look for
+  {
     id: "drupal",
     generator: ["drupal"],
     attrs: ["data-drupal-"],
@@ -318,6 +339,10 @@ const PLATFORMS = [
   },
   // a framework, not a content system: the content is in a service behind it that a page does not name
   { id: "nextjs", assets: ["/_next/static/"] },
+  { id: "gatsby", generator: ["gatsby"], comments: ['id="___gatsby"'] },
+  { id: "docusaurus", generator: ["docusaurus"] },
+  { id: "mkdocs", generator: ["mkdocs"] },
+  { id: "eleventy", generator: ["eleventy"] },
   {
     id: "hugo",
     generator: ["hugo "],
@@ -682,6 +707,9 @@ const USUAL_BODY = {
   "google-sites": ["div.UtePc", "main"],
   jekyll: [".post-content", "main", "article"],
   hugo: ["main", "article"],
+  sharepoint: ["#DeltaPlaceHolderMain", "#contentBox"],
+  docusaurus: [".theme-doc-markdown", "main"],
+  mkdocs: ["article.md-content__inner", "main"],
 };
 const usualBodies = (platform) => [
   ...(USUAL_BODY[platform] || []),
