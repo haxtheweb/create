@@ -913,6 +913,9 @@ async function main() {
     .option("--review", t("cliOptBlueprintReview"))
     .option("--items <char>", t("cliOptBlueprintItems"))
     .option("--parts <char>", t("cliOptBlueprintParts"))
+    .option("--design <char>", t("cliOptBlueprintDesign"))
+    .option("--site <char>", t("cliOptBlueprintSite"))
+    .option("--theme <char>", t("cliOptBlueprintTheme"))
     .option("--format <char>", t("cliOptBlueprintFormat"))
     .option("--out <char>", t("cliOptBlueprintOut"))
     .action((action, target, opts) => {

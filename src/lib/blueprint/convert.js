@@ -9,6 +9,8 @@
 import { find, parseHtml, selectAll, selectOne, textOf } from "./html.js";
 import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
+import { splitTop } from "./css.js";
+import { mainMenu } from "./design.js";
 
 const escape = (s) =>
   String(s)
@@ -178,6 +180,81 @@ function disclosures(node, kept) {
     pairs.push({ label: n, panel });
   }
   return pairs;
+}
+
+// the layouts grid-plate has, by how many columns
+const LAYOUTS = [
+  "1-1",
+  "2-1",
+  "1-2",
+  "3-1",
+  "1-3",
+  "1-1-1",
+  "2-1-1",
+  "1-2-1",
+  "1-1-2",
+  "2-1-2",
+  "1-1-1-1",
+  "1-1-1-1-1",
+  "1-1-1-1-1-1",
+].map((name) => {
+  const parts = name.split("-").map(Number);
+  const all = parts.reduce((a, b) => a + b);
+  return { name, shares: parts.map((x) => x / all) };
+});
+/** The grid-plate layout nearest to some shares of a row, or "" when it has none with that many columns. */
+export function layoutFor(shares) {
+  const all = shares.reduce((a, b) => a + b, 0);
+  const off = (l) =>
+    l.shares.reduce((sum, x, i) => sum + Math.abs(x - shares[i] / all), 0);
+  const fits = LAYOUTS.filter((l) => l.shares.length === shares.length);
+  return fits.length
+    ? fits.reduce((a, b) => (off(b) < off(a) - 0.001 ? b : a)).name
+    : "";
+}
+// how wide the content of a page is taken to be, for widths given in pixels
+const CONTENT = 1200;
+/** A width as a share of the row it is in; null when it does not say. */
+const shareOf = (value) => {
+  const v = String(value || "");
+  const percent = /([\d.]+)%/.exec(v);
+  if (percent) return Math.min(1, parseFloat(percent[1]) / 100);
+  const px = /^([\d.]+)(px|r?em)$/.exec(v);
+  return px
+    ? Math.min(1, (parseFloat(px[1]) * (px[2] === "px" ? 1 : 16)) / CONTENT)
+    : null;
+};
+/** The tracks of a grid as shares of its width, for `count` things to put in it; [] when it cannot be told. */
+export function tracksOf(value, count) {
+  const sizes = [];
+  for (const x of splitTop(String(value || ""), " ")) {
+    const repeat = /^repeat\(\s*([\w-]+)\s*,\s*([^]+)\)$/.exec(x);
+    if (!repeat) {
+      if (x[0] !== "[") sizes.push(x);
+      continue;
+    }
+    const inner = splitTop(repeat[2], " ").filter((y) => y[0] !== "[");
+    let times = parseInt(repeat[1], 10);
+    if (Number.isNaN(times)) {
+      const least = /([\d.]+)(px|r?em)/.exec(inner[0] || "");
+      if (!least) return [];
+      times = Math.floor(
+        CONTENT / (parseFloat(least[1]) * (least[2] === "px" ? 1 : 16)),
+      );
+      if (repeat[1] === "auto-fit") times = Math.min(times, count);
+    }
+    if (times < 1 || times > 24) return [];
+    for (let i = 0; i < times; i++) sizes.push(...inner);
+  }
+  const fixed = sizes.map((x) =>
+    /fr/.test(x) || !/\d/.test(x) ? null : shareOf(x),
+  );
+  const left = Math.max(0, 1 - fixed.reduce((a, b) => a + (b || 0), 0));
+  const fr = sizes.map((x, i) =>
+    fixed[i] !== null ? 0 : parseFloat((/([\d.]+)fr/.exec(x) || [])[1]) || 1,
+  );
+  const all = fr.reduce((a, b) => a + b, 0) || 1;
+  return sizes.map((_, i) => fixed[i] ?? (fr[i] / all) * left);
 }
 
 /**
@@ -414,6 +491,25 @@ export function convertBody(body, without, context) {
     if (said(n)) note(what, { ...detail, words: said(n).slice(0, 80) });
     return [];
   };
+  const styleOf = context.styleOf || null;
+  const styled = (n, name) => (styleOf ? styleOf(n).get(name) || "" : "");
+  if (styleOf) {
+    // a page often holds the same thing twice, once for phones; the copy a wide screen does not show is not needed.
+    // What is hidden and said nowhere else (an answer, a tab) is content and stays
+    const hidden = find(
+      body,
+      (n) => styled(n, "display") === "none" && textOf(n) && !without.has(n),
+    );
+    if (hidden.length) {
+      const flat = (t) => t.toLowerCase().replace(/\s+/g, " ");
+      const shown = flat(textOf(body, new Set([...without, ...hidden])));
+      for (const n of hidden)
+        if (shown.includes(flat(textOf(n)))) {
+          gone.add(n);
+          omitted.add(n);
+        }
+    }
+  }
   const whole = words(said(body)).length;
   // menus are HAX's own to print; writing that was marked up as one is not a menu, nor is all a page has
   const menu = (n, kind) => {
@@ -626,7 +722,8 @@ export function convertBody(body, without, context) {
       ].filter(link);
       const to = [...new Set(links.map(link))];
       if (
-        heads.length !== 1 ||
+        !heads.length ||
+        new Set(heads.map(said)).size !== 1 ||
         imgs.length > 1 ||
         to.length > 1 ||
         said(n).length > 600
@@ -647,7 +744,21 @@ export function convertBody(body, without, context) {
           said(a) &&
           said(a).length <= 40,
       );
-      const skip = [heads[0], ...(button ? [button] : []), ...imgs];
+      // a card that is one big link still says somewhere in it what the link does
+      const call =
+        button ||
+        (n.tag === "a" &&
+          inside(
+            n,
+            (x) =>
+              /(^|[\s_-])(link|button|btn|more|action)([\s_-]|$)/i.test(
+                attr(x, "class"),
+              ) &&
+              said(x) &&
+              said(x) !== title &&
+              said(x).length <= 40,
+          )[0]);
+      const skip = [...heads, ...(call ? [call] : []), ...imgs];
       for (const x of skip) gone.add(x);
       const flat = inside(n, (x) => x.tag === "a");
       const html =
@@ -663,7 +774,7 @@ export function convertBody(body, without, context) {
             title,
             ...img,
             href: to[0],
-            label: button ? said(button) : undefined,
+            label: call ? said(call) : undefined,
           },
           html === "<p></p>" ? "" : html,
         ),
@@ -756,6 +867,169 @@ export function convertBody(body, without, context) {
     return undefined;
   };
 
+  // things side by side on a wide screen stay side by side. Told from the page's own styles: a grid's tracks, what a
+  // flexible row's items ask for, the width of what floats
+  // words set large and bold on their own line are a heading to everyone but a screen reader, until they are one
+  const looksLikeHeading = (n) => {
+    if (!styleOf || !/^(p|div|span)$/.test(n.tag)) return 0;
+    const text = said(n);
+    if (
+      !text ||
+      text.length > 120 ||
+      words(text).length < 1 ||
+      !n.children.every(flows)
+    )
+      return 0;
+    // the element that holds the words decides, so that one around it does not count for it
+    const holds =
+      find({ children: [n] }, (x) =>
+        x.children.some((c) => typeof c === "string" && c.trim()),
+      )[0] || n;
+    const size = parseFloat(styled(holds, "font-size")) || 16;
+    const weight = styled(holds, "font-weight");
+    if (
+      !(parseInt(weight, 10) >= 600 || weight === "bold") ||
+      size < wordSize * 1.3
+    )
+      return 0;
+    return size >= wordSize * 1.6 ? 2 : 3;
+  };
+  const wordSize = parseFloat(styled(body, "font-size")) || 16;
+  let across = 1;
+  const rowsOf = (n) => {
+    if (!styleOf || across < 0.4) return null;
+    if (n.children.some((c) => typeof c === "string" && c.trim())) return null;
+    const kids = n.children.filter(
+      (c) =>
+        typeof c !== "string" &&
+        live(c) &&
+        !GONE.has(c.tag) &&
+        !/absolute|fixed/.test(styled(c, "position")) &&
+        (said(c) ||
+          inside(c, (x) => /^(img|video|iframe)$/.test(x.tag)).length),
+    );
+    if (kids.length < 2) return null;
+    // a word and an arrow, an icon and its label: a row of those is a line, not a layout
+    const says = (c) =>
+      words(said(c)).length >= 8 ||
+      inside(c, (x) => /^(img|video|iframe|h[1-6])$/.test(x.tag)).length > 0;
+    if (!kids.every(says)) return null;
+    const display = styled(n, "display");
+    let shares;
+    let wraps = true;
+    if (/grid/.test(display)) {
+      const tracks = tracksOf(styled(n, "grid-template-columns"), kids.length);
+      if (tracks.length < 2) return null;
+      let at = 0;
+      shares = kids.map((c) => {
+        const place = styled(c, "grid-column");
+        const span = /span\s+(\d+)/.exec(place);
+        const lines = /^(-?\d+)\s*\/\s*(-?\d+)$/.exec(place);
+        let size = span
+          ? +span[1]
+          : lines
+            ? (+lines[2] < 0 ? tracks.length + 2 + +lines[2] : +lines[2]) -
+              +lines[1]
+            : 1;
+        size = Math.max(1, Math.min(size, tracks.length));
+        if (at + size > tracks.length) at = 0;
+        const share = tracks.slice(at, at + size).reduce((a, b) => a + b, 0);
+        at = (at + size) % tracks.length;
+        return share;
+      });
+    } else if (/flex/.test(display)) {
+      if (/^column/.test(styled(n, "flex-direction"))) return null;
+      wraps = /^wrap/.test(styled(n, "flex-wrap"));
+      const asked = kids.map((c) => {
+        const all = [
+          shareOf(styled(c, "flex-basis")) || null,
+          shareOf(styled(c, "width")),
+          shareOf(styled(c, "max-width")),
+        ].filter((x) => x);
+        return all.length ? Math.min(...all) : null;
+      });
+      const left = 1 - asked.reduce((a, b) => a + (b || 0), 0);
+      const open = asked.filter((x) => x === null).length;
+      if (open && open < kids.length && left <= 0.05) return null;
+      if (open === kids.length && kids.length > 6) return null;
+      shares = asked.map((x) => x ?? left / open);
+    } else {
+      const beside = kids.filter(
+        (c) =>
+          /left|right/.test(styled(c, "float")) ||
+          /inline-block|table-cell/.test(styled(c, "display")),
+      );
+      if (beside.length < kids.length) return null;
+      shares = kids.map(
+        (c) => shareOf(styled(c, "width")) || shareOf(styled(c, "max-width")),
+      );
+      if (shares.some((x) => !x)) return null;
+    }
+    const rows = [];
+    let row = [];
+    let used = 0;
+    for (const [i, node] of kids.entries()) {
+      if (
+        row.length &&
+        ((wraps && used + shares[i] > 1.02) || row.length === 6)
+      ) {
+        rows.push(row);
+        row = [];
+        used = 0;
+      }
+      row.push({ node, share: shares[i] });
+      used += shares[i];
+    }
+    rows.push(row);
+    return rows.some((r) => r.length > 1) ? rows : null;
+  };
+  const inSlot = (html, i) =>
+    html.replace(/^<([\w-]+)/, `<$1 slot="col-${i + 1}"`);
+  const columns = (n, linked) => {
+    const rows = rowsOf(n);
+    if (!rows) return null;
+    const cells = rows.flat();
+    const cards = cells.length > 2 ? cells.map((c) => KINDS.card(c.node)) : [];
+    const asCards =
+      cards.length > 0 &&
+      cards.every(Boolean) &&
+      cards.filter((c) => c[0].includes(' src="')).length >= cards.length / 2;
+    const outer = across;
+    const out = [];
+    // the last row of a grid can be short; it keeps the columns of the ones above
+    const full = rows.reduce((a, b) => (b.length > a.length ? b : a));
+    let at = 0;
+    for (const row of rows) {
+      const like =
+        row.length < full.length &&
+        row.length > 0 &&
+        rows.length > 1 &&
+        full.every((c) => Math.abs(c.share - full[0].share) < 0.01)
+          ? full
+          : row;
+      const layout = layoutFor(like.map((c) => c.share));
+      const made = row.map((c) => {
+        const i = at++;
+        if (asCards) return cards[i];
+        across = outer * c.share;
+        const html = block(c.node, linked);
+        across = outer;
+        return html.filter(Boolean);
+      });
+      if (!layout || made.filter((m) => m.length).length < 2)
+        out.push(...made.flat());
+      else
+        out.push(
+          tag(
+            "grid-plate",
+            { layout },
+            made.map((m, i) => m.map((h) => inSlot(h, i)).join("")).join(""),
+          ),
+        );
+    }
+    return out;
+  };
+
   const block = (n, linked) => {
     if (replaced.has(n)) return [replaced.get(n)];
     if (
@@ -772,6 +1046,13 @@ export function convertBody(body, without, context) {
       if (made) return made;
       if (!part.kind)
         note("unknown part", { name: part.name, words: said(n).slice(0, 80) });
+    }
+    if (
+      /^(div|section|article|ul|ol|main|figure|aside)$/.test(n.tag) &&
+      !(n.tag === "figure" && /image/.test((part || {}).kind))
+    ) {
+      const side = columns(n, linked);
+      if (side) return side;
     }
     switch (n.tag) {
       case "h1":
@@ -941,6 +1222,21 @@ export function convertBody(body, without, context) {
       case "a":
         return blocks(n.children, linked || link(n));
     }
+    const level = looksLikeHeading(n);
+    if (level) {
+      const html = inline(n.children, Boolean(linked)).trim();
+      if (said(n) === context.title && !titled) {
+        titled = true;
+        return [];
+      }
+      return [
+        tag(
+          `h${level}`,
+          { id: anchorOf(n) },
+          linked ? tag("a", { href: linked }, html) : html,
+        ),
+      ];
+    }
     return blocks(n.children, linked);
   };
   let titled = false;
@@ -1066,14 +1362,82 @@ export function convertSite(
       if (!alts.has(key)) alts.set(key, alt);
     }
   const position = new Map();
+  // what a page is under in the site's own menu
+  const under = new Map();
   const first = pages[0];
-  const nav = menu && first && selectOne(first.page.root, menu);
-  if (nav)
+  const nav =
+    first &&
+    (mainMenu(
+      first.page.root,
+      selectOne(first.page.root, first.blueprint.body),
+    ) ||
+      (menu && selectOne(first.page.root, menu)));
+  // a heading in the menu that is not a page that was read becomes a page of its own, with nothing on it but what HAX
+  // lists there: the pages under it
+  const sections = [];
+  const sectionOf = new Map();
+  let homeInMenu = false;
+  if (nav) {
+    const linkOf = (li) =>
+      find(
+        li,
+        (n) => n.tag === "a" || n.tag === "button" || n.tag === "span",
+      ).find((n) => {
+        // its own words, not those of a list it holds
+        for (let up = n.parent; up && up !== li; up = up.parent)
+          if (up.tag === "ul" || up.tag === "li") return false;
+        return textOf(n);
+      });
+    const addressOf = (n) =>
+      (n &&
+        n.tag === "a" &&
+        // "#" is how a menu writes a heading that leads nowhere
+        !attr(n, "href").startsWith("#") &&
+        sameSite(attr(n, "href"), first.page.at || first.page.url)) ||
+      "";
     for (const a of find(nav, (n) => n.tag === "a")) {
-      const to = sameSite(attr(a, "href"), first.page.url);
-      if (to && !position.has(to)) position.set(to, position.size);
+      const to = addressOf(a);
+      if (to === home && textOf(a)) homeInMenu = true;
+      if (!to || !slugs.has(to) || position.has(to) || to === home) continue;
+      position.set(to, position.size);
+      let at = to;
+      let li = a.parent;
+      while (li && li !== nav && li.tag !== "li") li = li.parent;
+      for (let up = li && li.parent; up && up !== nav; up = up.parent) {
+        if (up.tag !== "li") continue;
+        const head = linkOf(up);
+        if (!head || head === a) continue;
+        const above = addressOf(head);
+        if (above === home) continue;
+        const known = above && slugs.has(above) ? above : sectionOf.get(up);
+        if (known) {
+          if (known !== at) under.set(at, known);
+          break;
+        }
+        const label = textOf(head);
+        const url = `section:${sections.length}`;
+        let slug = above
+          ? slugOf(above)
+          : slugOf(`https://x.invalid/${encodeURIComponent(label)}`);
+        while (used.has(slug)) slug += "-1";
+        used.add(slug);
+        slugs.set(url, slug);
+        sectionOf.set(up, url);
+        sections.push({ url, title: label, address: above });
+        position.set(url, position.get(to) - 0.5);
+        under.set(at, url);
+        at = url;
+      }
     }
-  const order = pages
+  }
+  const order = [
+    ...pages,
+    ...sections.map((x) => ({
+      page: { url: x.url },
+      title: x.title,
+      section: x,
+    })),
+  ]
     .map((p, i) => ({
       ...p,
       at: i === 0 ? -1 : position.get(p.page.url) ?? 1e6 + i,
@@ -1086,11 +1450,11 @@ export function convertSite(
   const notes = [];
   const siblings = new Map();
   const items = [];
-  for (const { page, blueprint, title } of order) {
+  for (const { page, blueprint, title, styleOf, section } of order) {
     const slug = slugs.get(page.url);
-    const body = selectOne(page.root, blueprint.body);
+    const body = section ? null : selectOne(page.root, blueprint.body);
     const without = new Set(
-      (blueprint.drop || [])
+      ((section ? null : blueprint.drop) || [])
         .flatMap((s) => selectAll(page.root, s))
         .filter((n) => n.tag !== "nav" || !isWriting(n)),
     );
@@ -1098,6 +1462,7 @@ export function convertSite(
       ? convertBody(body, without, {
           scheme,
           answers,
+          styleOf,
           url: page.at || page.url,
           title,
           altFor: (src) => alts.get(samePicture(src)) || "",
@@ -1121,8 +1486,15 @@ export function convertSite(
         : made.html || made.omitted.size
           ? 1
           : 0;
-    let parent = null;
-    for (let p = slug; p.includes("/") && !parent; ) {
+    let parent = under.has(page.url)
+      ? ids.get(slugs.get(under.get(page.url)))
+      : null;
+    // a page of the menu's first row stays there, whatever its address
+    for (
+      let p = position.has(page.url) ? "" : slug;
+      p.includes("/") && !parent;
+
+    ) {
       p = p.slice(0, p.lastIndexOf("/"));
       parent = ids.get(p) || null;
     }
@@ -1136,8 +1508,24 @@ export function convertSite(
       order: n,
       indent: 0,
       content: made.html,
-      metadata: { published: true },
+      metadata: {
+        published: true,
+        // the site's own menu does not have it either; it is still found by its links and by searching
+        ...(position.size > 2 &&
+        !parent &&
+        (slug === "home" ? !homeInMenu : !position.has(page.url))
+          ? { hideInMenu: true }
+          : {}),
+      },
     });
+    if (section) {
+      notes.push({
+        page: section.address || home,
+        what: "section",
+        words: title,
+      });
+      continue;
+    }
     report.push({
       url: page.url,
       slug,
@@ -1157,6 +1545,7 @@ export function convertSite(
   return {
     items,
     pages: report,
+    sections: sections.length,
     notes,
     redirects: report
       .map((p) => ({ from: new URL(p.url).pathname, to: p.slug }))

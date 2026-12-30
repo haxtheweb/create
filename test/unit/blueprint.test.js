@@ -12,9 +12,24 @@ import {
   textOf,
 } from "../../dist/lib/blueprint/html.js";
 import {
+  cascade,
+  colorOf,
+  mediaHolds,
+  readSelector,
+  readStylesheet,
+} from "../../dist/lib/blueprint/css.js";
+import {
+  contrast,
+  mainMenu,
+  readDesign,
+} from "../../dist/lib/blueprint/design.js";
+import { checkDesign, themeFor } from "../../dist/lib/blueprint/theme.js";
+import {
   convertBody,
   convertSite,
+  layoutFor,
   slugOf,
+  tracksOf,
   videoOf,
 } from "../../dist/lib/blueprint/convert.js";
 import { formOf, pictureOf } from "../../dist/lib/blueprint/review.js";
@@ -1183,12 +1198,16 @@ test("families: sites are related by names their builders made up, not by a tool
 });
 
 /** One body converted. `platform` decides which names mean something. */
-const converted = (html, { platform = "", answers, title = "" } = {}) => {
+const converted = (
+  html,
+  { platform = "", answers, title = "", css = "" } = {},
+) => {
   const root = parseHtml(`<main>${html}</main>`);
   return convertBody(selectOne(root, "main"), new Set(), {
     scheme: schemeFor(inBody([html]), platform),
     answers,
     title,
+    ...(css ? { styleOf: cascade([readStylesheet(css)]) } : {}),
     url: "https://a.example/x/",
     altFor: () => "",
     linkTo: (href) => (href === "/known" ? "known" : ""),
@@ -1430,6 +1449,299 @@ test("command: convert writes items site:items-import takes, and keeps answers a
   await assert.rejects(run({ parts: "parts.json" }), /crad.*card/s);
   fs.writeFileSync(path.join(dir, "parts.json"), "[1]");
   await assert.rejects(run({ parts: "parts.json" }), /parts\.json/);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("css: the rule a browser would take is the one taken", () => {
+  const root = parseHtml(
+    '<html><body><div id="a" class="x y"><p style="color:#010101">one</p><p class="z">two</p><a href="#">l</a></div></body></html>',
+  );
+  const styleOf = cascade([
+    readStylesheet(`
+      /* .x{color:red} */
+      :root{--brand:#1e407c;--deep:var(--brand)} html{font-size:62.5%} body{font:400 1.6rem/1.5 "Source Sans Pro",sans-serif}
+      .x{color:var(--deep);background:url("a;b.png") no-repeat #FFF} .x.y>.z{color:rgb(9 31 64 / 1)} p.z{color:green!important}
+      #a .nope:hover,.z::before{color:red}
+      @media (max-width:600px){.x{color:red}} @media print{.x{color:red}} @media (min-width:700px){.x{display:flex}}
+      @supports (display:grid){.x{flex-flow:row wrap}}
+      .z{color:var(--missing);width:calc(50% - 1px)}`),
+  ]);
+  const div = selectOne(root, "div.x");
+  const [one, two] = selectAll(root, "p");
+  assert.equal(styleOf(div).get("color"), "#1e407c");
+  assert.equal(styleOf(div).get("background-color"), "#FFF");
+  assert.equal(styleOf(div).get("display"), "flex");
+  assert.equal(styleOf(div).get("flex-wrap"), "wrap");
+  assert.equal(styleOf(one).get("color"), "#010101");
+  assert.equal(styleOf(two).get("color"), "green");
+  assert.equal(styleOf(two).get("font-size"), "16px");
+  assert.equal(styleOf(two).get("font-family"), '"Source Sans Pro",sans-serif');
+  assert.equal(readSelector("a:hover"), null);
+  assert.equal(readSelector("a::before"), null);
+  assert.ok(readSelector(".sm\\:flex > li:not(.a, .b):nth-child(2n+1)"));
+  assert.ok(mediaHolds("screen and (min-width: 48em)"));
+  assert.ok(mediaHolds("(400px <= width < 90rem)"));
+  assert.ok(!mediaHolds("(prefers-color-scheme: dark)"));
+  assert.deepEqual(colorOf("hsl(217, 61%, 30%)"), [30, 66, 123, 1]);
+  assert.deepEqual(colorOf("#abc8"), [170, 187, 204, 136 / 255]);
+  assert.equal(colorOf("url(x)"), null);
+  // a sheet that never closes ends the reading, not the program
+  assert.equal(readStylesheet("a{color:red} b{color:").rules.length, 1);
+});
+
+const SITE = `<html><body>
+  <header class="top"><a href="/"><img class="logo" src="/logo.svg" alt="Lake College"></a>
+  <nav class="main-menu"><ul><li><a href="/about">About</a><ul><li><a href="/about/team">Team</a></li></ul></li>
+  <li><a href="#">Study</a><ul><li><a href="/study/apply">Apply</a></li></ul></li><li><a href="/news">News</a></li></ul></nav></header>
+  <main><h2>Welcome</h2><p>The lake was calm that morning. <a href="/about">Read about it</a></p><a class="btn" href="/study/apply">Apply</a></main>
+  <footer class="foot"><p>Lake College, 1 Shore Road</p></footer></body></html>`;
+const LOOK = `body{font-family:"Open Sans",Arial;color:#222} h2{font-family:Lora,serif;color:#7a1f1f} a{color:#0b5fa5}
+  .btn{background:#ffcc00;color:#333} nav{background:#7a1f1f} nav a{color:#fff} nav ul{display:flex} .foot{background-color:#111;color:#eee}`;
+const looked = () => {
+  const page = readPage("https://a.example", SITE);
+  return readDesign([
+    {
+      page,
+      blueprint: { body: "main" },
+      styleOf: cascade([readStylesheet(LOOK)]),
+    },
+  ]);
+};
+
+test("design: colours by the job they do, typefaces, logo and where the menu is", () => {
+  const d = looked();
+  assert.deepEqual(d.colors, {
+    background: "#ffffff",
+    text: "#222222",
+    heading: "#7a1f1f",
+    link: "#0b5fa5",
+    button: "#ffcc00",
+    onButton: "#333333",
+    menu: "#7a1f1f",
+    onMenu: "#ffffff",
+    header: "#ffffff",
+    onHeader: "#0b5fa5",
+    footer: "#111111",
+    onFooter: "#eeeeee",
+    brand: "#7a1f1f",
+  });
+  assert.deepEqual(d.fonts, {
+    body: "Open Sans",
+    heading: "Lora",
+    headingSerif: true,
+  });
+  assert.deepEqual(d.logo, {
+    src: "https://a.example/logo.svg",
+    alt: "Lake College",
+  });
+  assert.equal(d.menu, "top");
+  assert.equal(
+    mainMenu(
+      parseHtml(
+        "<footer><ul><li><a>a</a><li><a>b</a><li><a>c</a></ul></footer>",
+      ),
+    ),
+    null,
+  );
+});
+
+test("theme: a design becomes a HAX theme whose words can be read, and nothing in it becomes code", () => {
+  const code = themeFor(looked(), "custom-lake-theme");
+  assert.match(code, /class CustomLakeTheme extends HomageColumnTheme/);
+  assert.match(code, /--matched-nav-bg: #7a1f1f;/);
+  assert.match(code, /Lora/);
+  // pale words on a pale band are made readable
+  const pale = themeFor(
+    { colors: { menu: "#eeeeee", onMenu: "#dddddd" } },
+    "custom-pale-theme",
+  );
+  const on = /--matched-nav-text: (#\w+)/.exec(pale)[1];
+  assert.ok(contrast(on, "#eeeeee") >= 4.5);
+  assert.match(
+    themeFor({ menu: "side" }, "custom-side-theme"),
+    /extends HomageSidebarTheme/,
+  );
+  for (const bad of [
+    { colors: { text: "red;}</style>" } },
+    { colors: { other: "#ffffff" } },
+    { fonts: { body: 'x";}' } },
+    { logo: { src: "javascript:alert(1)" } },
+    [],
+    null,
+  ])
+    assert.throws(() => checkDesign(bad));
+  const sly = themeFor(
+    { logo: { src: "https://a.example/l.png", alt: "`${alert(1)}</script>" } },
+    "custom-sly-theme",
+  );
+  assert.ok(!sly.includes("${alert") && !sly.includes("</script>"));
+  assert.throws(() => themeFor({}, "../x"));
+});
+
+test("columns: what a wide screen shows side by side stays side by side", () => {
+  assert.equal(layoutFor([0.74, 0.26]), "3-1");
+  assert.equal(layoutFor([0.33, 0.33, 0.33]), "1-1-1");
+  assert.equal(layoutFor(Array(9).fill(1)), "");
+  assert.equal(tracksOf("repeat(4, 1fr)", 4).length, 4);
+  assert.equal(tracksOf("repeat(auto-fit, minmax(300px, 1fr))", 3).length, 3);
+  assert.deepEqual(tracksOf("25% 1fr", 2), [0.25, 0.75]);
+  const cell = (n) => `<div><h3>Part ${n}</h3><p>${PROSE}</p></div>`;
+  const grid = (css, n = 3) =>
+    converted(
+      `<div class="g">${[...Array(n).keys()].map(cell).join("")}</div>`,
+      { css },
+    ).html;
+  assert.match(
+    grid(".g{display:grid;grid-template-columns:repeat(3,1fr)}"),
+    /^<grid-plate layout="1-1-1"><h3 slot="col-1">Part 0<\/h3><p slot="col-1">[^]*<h3 slot="col-3">/,
+  );
+  // a short last row keeps the columns above it
+  assert.equal(
+    (
+      grid(".g{display:grid;grid-template-columns:repeat(3,1fr)}", 5).match(
+        /layout="1-1-1"/g,
+      ) || []
+    ).length,
+    2,
+  );
+  assert.match(grid(".g{display:flex}.g div{flex:1}", 2), /layout="1-1"/);
+  assert.match(grid(".g div{float:left;width:50%}", 2), /layout="1-1"/);
+  for (const css of [
+    ".g{color:red}",
+    ".g{display:flex;flex-direction:column}",
+    "@media (max-width:600px){.g{display:grid;grid-template-columns:1fr 1fr}}",
+  ])
+    assert.ok(!grid(css).includes("grid-plate"), css);
+  // a line of small things is not a layout
+  assert.ok(
+    !converted("<div class=g><span>Home</span><span>About us</span></div>", {
+      css: ".g{display:flex}",
+    }).html.includes("grid-plate"),
+  );
+});
+
+test("columns: a row of cards becomes cards, and a copy kept for phones is dropped", () => {
+  const card = (n) =>
+    `<a class="c" href="/known"><img src="/${n}.jpg" alt="Picture ${n}"><h2>Card ${n}</h2><h3>Card ${n}</h3><p>${PROSE}</p><span class="c-link">See ${n}</span></a>`;
+  const { html, omitted } = converted(
+    `<div class="g">${card(1)}${card(2)}${card(3)}</div><div class="phone">Card 1</div><div class="phone">An answer said nowhere else</div>`,
+    {
+      css: ".g{display:grid;grid-template-columns:1fr 1fr 1fr}.phone{display:none}",
+    },
+  );
+  assert.equal((html.match(/<ddd-card slot="col-/g) || []).length, 3);
+  assert.match(html, /title="Card 1"[^>]*label="See 1"/);
+  assert.equal(omitted.size, 1);
+  assert.ok(html.includes("An answer said nowhere else"));
+});
+
+test("headings: words only styled as a heading become one", () => {
+  const css =
+    "body{font-size:16px}.t{font-size:2rem;font-weight:700}.s{font-size:2rem}";
+  assert.equal(
+    converted(`<div class="t">A title</div><p>${PROSE}</p>`, {
+      css,
+    }).html.split("\n")[0],
+    "<h2>A title</h2>",
+  );
+  assert.ok(
+    !converted('<div class="s">Not bold</div>', { css }).html.includes("<h"),
+  );
+});
+
+test("menu: the site's own tree is kept, with a page for a heading that is not one", () => {
+  const page = (url, title) => ({
+    page: readPage(url, SITE),
+    blueprint: { body: "main", title: "h2" },
+    title,
+  });
+  const c = convertSite(
+    [
+      page("https://a.example", "Front"),
+      page("https://a.example/study/apply", "Apply"),
+      page("https://a.example/about", "About"),
+      page("https://a.example/about/team", "Team"),
+      page("https://a.example/lost", "Lost"),
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  const title = (id) => (c.items.find((i) => i.id === id) || {}).title;
+  assert.deepEqual(
+    c.items.map((i) => [
+      i.title,
+      title(i.parent),
+      Boolean(i.metadata.hideInMenu),
+    ]),
+    [
+      ["Front", undefined, true],
+      ["About", undefined, false],
+      ["Team", "About", false],
+      ["Study", undefined, false],
+      ["Apply", "Study", false],
+      ["Lost", undefined, true],
+    ],
+  );
+  assert.equal(c.sections, 1);
+  assert.equal(c.pages.length, 5);
+});
+
+test("command: --site makes a site, with a matched theme or the one asked for, and --design carries a look over", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-site-"));
+  const asked = [];
+  const run = async (args, cwd) => {
+    asked.push(args.slice(0, 2).join(" "));
+    if (args[1] === "node:delete" || args[1] === "site:items-import") return;
+    const at = path.join(cwd, args[1]);
+    fs.mkdirSync(path.join(at, "custom", "src"), { recursive: true });
+    fs.writeFileSync(path.join(at, "custom", "src", "custom.js"), "");
+    fs.writeFileSync(
+      path.join(at, "site.json"),
+      JSON.stringify({
+        title: "x",
+        metadata: { theme: { element: "clean-one" } },
+      }),
+    );
+  };
+  const convert = (options) =>
+    runBlueprint(
+      {
+        arguments: { action: "convert", target: "https://one.example/" },
+        options,
+      },
+      dir,
+      { ...serve(wordpress("one.example", "Lake")), wait: async () => {}, run },
+    );
+  await convert({ site: "lake", design: "brand.json" });
+  assert.deepEqual(asked, [
+    "site lake",
+    "site node:delete",
+    "site site:items-import",
+  ]);
+  const site = (name) =>
+    JSON.parse(fs.readFileSync(path.join(dir, name, "site.json"), "utf8"));
+  assert.equal(site("lake").metadata.theme.element, "custom-lake-theme");
+  const built = (name) =>
+    fs.readFileSync(path.join(dir, name, "custom/build/custom.es6.js"), "utf8");
+  assert.match(built("lake"), /custom-lake-theme/);
+  // the file is written once, and is what counts from then on
+  const file = path.join(dir, "brand.json");
+  const brand = JSON.parse(fs.readFileSync(file, "utf8"));
+  brand.colors.menu = "#123456";
+  fs.writeFileSync(file, JSON.stringify(brand));
+  await convert({ site: "pond", design: "brand.json" });
+  assert.match(built("pond"), /--matched-nav-bg: #123456/);
+  await convert({ site: "sea", theme: "polaris-flex-theme" });
+  assert.equal(site("sea").metadata.theme.element, "clean-one");
+  assert.ok(!fs.existsSync(path.join(dir, "sea", "custom/build")));
+  await assert.rejects(convert({ site: "sea" }), /sea/);
+  await assert.rejects(convert({ site: "../up" }), /name/);
+  fs.writeFileSync(file, '{"colors":{"text":"red"}}');
+  await assert.rejects(convert({ design: "brand.json" }), /colors\.text/);
   fs.rmSync(dir, { recursive: true });
 });
 
