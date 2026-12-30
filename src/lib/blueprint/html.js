@@ -6,9 +6,8 @@ const VOID = new Set(
     " ",
   ),
 );
-const RAW = new Set(
-  "script style textarea title noscript template iframe".split(" "),
-);
+const RAW = new Set("script style textarea title template iframe".split(" "));
+// Nothing here runs scripts, so a <noscript> is read as what it is: the page for a reader like this one.
 // opening one of these closes an open one of the listed tags, up to the nearest boundary
 const CLOSES = {
   li: ["li"],
@@ -209,9 +208,7 @@ const inSvg = (el) => {
   return false;
 };
 
-const NO_TEXT = new Set(
-  "script style noscript template svg iframe title".split(" "),
-);
+const NO_TEXT = new Set("script style template svg iframe title".split(" "));
 /** Every element under a node, in document order; visit returns false to skip an element's insides. */
 export function walk(node, visit) {
   for (const c of node.children)
@@ -224,13 +221,13 @@ export function find(node, test) {
   });
   return out;
 }
-/** Readable text of a node, decoded, spaces collapsed. */
-export function textOf(node) {
+/** Readable text of a node, decoded, spaces collapsed; `without` is a Set of nodes to leave out. */
+export function textOf(node, without) {
   let out = "";
   const go = (n) => {
     for (const c of n.children)
       if (typeof c === "string") out += c;
-      else if (!NO_TEXT.has(c.tag)) {
+      else if (!NO_TEXT.has(c.tag) && !without?.has(c)) {
         out += " ";
         go(c);
         out += " ";
@@ -277,3 +274,28 @@ export function selectAll(root, selector) {
 }
 export const selectOne = (root, selector) =>
   selectAll(root, selector)[0] || null;
+
+const LEFT_OUT = new Set("script style template link meta".split(" "));
+/**
+ * The markup inside a node, written back out; `without` is a Set of nodes to leave out and `attr(node, name, value)`
+ * may change an attribute's value on the way (null drops it). Scripts and styles never come along.
+ */
+export function htmlOf(node, { without, attr = (n, name, v) => v } = {}) {
+  let out = "";
+  for (const c of node.children) {
+    if (typeof c === "string") {
+      out += c.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      continue;
+    }
+    if (LEFT_OUT.has(c.tag) || without?.has(c)) continue;
+    out += `<${c.tag}`;
+    for (const [name, value] of c.attrs) {
+      const v = attr(c, name, value);
+      if (v !== null && /^[a-z][\w:.-]*$/i.test(name))
+        out += ` ${name}="${escAttr(v)}"`;
+    }
+    out += ">";
+    if (!VOID.has(c.tag)) out += `${htmlOf(c, { without, attr })}</${c.tag}>`;
+  }
+  return out;
+}

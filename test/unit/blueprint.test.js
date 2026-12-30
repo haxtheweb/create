@@ -7,15 +7,19 @@ import * as path from "node:path";
 import {
   parseHtml,
   selectAll,
+  htmlOf,
   selectOne,
   textOf,
 } from "../../dist/lib/blueprint/html.js";
+import { formOf, pictureOf } from "../../dist/lib/blueprint/review.js";
 import {
   analyze,
   fitOf,
   platformOf,
   readPage,
+  isSpecific,
   stableClass,
+  takenFrom,
   toBlueprint,
 } from "../../dist/lib/blueprint/fingerprint.js";
 import {
@@ -463,22 +467,123 @@ test("scan: a stored blueprint is tried on the pages, not believed", async () =>
   );
 });
 
-test("scan: a blueprint from another platform is used when it fits", async () => {
+test("scan: a stored blueprint is only tried on its own platform, and only when its name says something", async () => {
+  const stored = (platform, body) => ({
+    id: "x-1",
+    platform,
+    type: "",
+    body,
+    title: "title",
+  });
+  const how = async (b) =>
+    (
+      await scanSite("https://one.example/", {
+        ...serve(wordpress("one.example", "Lake")),
+        library: [b],
+      })
+    ).data.templates[0].how;
+  assert.equal(await how(stored("wordpress", "div.entry-content")), "known");
+  // div#content on a WordPress site and on a hand-made one is the same word, not the same template
+  assert.equal(await how(stored("drupal", "div.entry-content")), "inferred");
+  for (const s of ["main", "div#content", "main#main-content", "div.row"])
+    assert.equal(isSpecific(s), false, s);
+  for (const s of ["div.entry-content", "section.gh-content.gh-canvas"])
+    assert.equal(isSpecific(s), true, s);
+});
+
+test("html: what is in noscript is read, since no script runs here", () => {
+  const r = parseHtml(
+    '<div><script type="text/template"><p>no</p></script><noscript><p>the post</p></noscript></div>',
+  );
+  assert.equal(textOf(r), "the post");
+});
+
+test("body: with no container for the content alone, what the site repeats is named, to be left out", () => {
+  const page = (i) =>
+    `<title>T${i}</title><body><div class="page-wrap"><div class="top-links"><a href="/">Home</a> <a href="/a">About our organization</a> <a href="/b">Everything we do for you</a></div><div class="b${i}x"><p>${words(`own${i}`, 6)}</p></div><div class="legal-line">Copyright The Example Organization, all rights reserved</div></div></body>`;
+  const { read, templates } = site([0, 1, 2, 3, 4, 5].map(page));
+  const [tpl] = templates;
+  assert.equal(templates.length, 1);
+  assert.notEqual(tpl.how, "unsure");
+  assert.deepEqual(tpl.blueprint.drop, ["div.legal-line", "div.top-links"]);
+  assert.equal(
+    takenFrom(read[0], tpl.blueprint).characters,
+    words("own0", 6).length,
+  );
+});
+
+test("body: a list only one template repeats is the theme's, not its pages' own", () => {
+  const latest = [0, 1, 2, 3, 4, 5, 6, 7]
+    .map((i) => `<li>${words(`headline${i}`, 5)}</li>`)
+    .join("");
+  const post = (i) =>
+    shell(
+      `<div class="post-layout"><aside class="latest-posts"><ul>${latest}</ul></aside><div class="post-text"><p>${words(`post${i}`, 20)}</p></div></div>`,
+    );
+  const plain = (i) =>
+    shell(
+      `<main class="doc-page"><section class="doc-text"><p>${words(`doc${i}`, 20)}</p></section></main>`,
+    );
+  const n = Array.from({ length: 24 }, (_, i) => i);
+  const { templates } = site([...n.slice(0, 6).map(post), ...n.map(plain)]);
+  const tpl = templates.find((t) => t.pages.length === 6);
+  assert.equal(tpl.blueprint.body, "div.post-text");
+});
+
+test("scan: a page whose body comes out empty is named, not counted as answered", async () => {
+  const web = wordpress("one.example", "Lake");
+  const key = "/news/p-12";
+  web.files[key] = [
+    "text/html",
+    web.files[key][1].replace(
+      /(<div class="entry-content">).*?(<\/div>)/s,
+      "$1$2",
+    ),
+  ];
   const { data } = await scanSite("https://one.example/", {
-    ...serve(wordpress("one.example", "Lake")),
-    library: [
-      {
-        id: "drupal-9",
-        platform: "drupal",
-        type: "",
-        body: "div.entry-content",
-        title: "h1.entry-title",
-      },
-    ],
+    ...serve(web),
+    library: [],
   });
   assert.deepEqual(
-    [data.templates[0].how, data.templates[0].blueprint],
-    ["known", "drupal-9"],
+    [data.pages, data.pagesAnswered, data.pagesBlank],
+    [8, 7, 1],
+  );
+  assert.deepEqual(
+    data.templates.flatMap((x) => x.blank || []),
+    ["https://one.example/news/p-12"],
+  );
+  // a picture with no words is still something
+  const p = readPage(
+    "https://a.example/",
+    '<div class="g"><img src="a.jpg"></div><div class="e"></div>',
+  );
+  assert.equal(takenFrom(p, { body: "div.g" }).blank, false);
+  assert.equal(takenFrom(p, { body: "div.e" }).blank, true);
+  assert.equal(takenFrom(p, { body: "div.none" }).blank, true);
+});
+
+test("crawl: a page that timed out is asked for once more", async () => {
+  const { fetcher } = serve(wordpress("one.example", "Lake"));
+  let failures = 0;
+  const flaky = async (url) => {
+    if (url.endsWith("/robots.txt") && failures++ === 0)
+      throw new Error("request timed out");
+    return fetcher(url);
+  };
+  const r = await crawl("https://one.example/", {
+    fetcher: flaky,
+    delay: 0,
+    wait: async () => {},
+  });
+  assert.equal(r.pages.length, 8);
+  await assert.rejects(
+    crawl("https://one.example/", {
+      fetcher: async () => {
+        throw new Error("request timed out");
+      },
+      delay: 0,
+      wait: async () => {},
+    }),
   );
 });
 
@@ -607,6 +712,7 @@ test("command: seed builds its library from its list alone, counts groups, and k
     read: 3,
     pages: 24,
     pagesAnswered: 24,
+    pagesBlank: 0,
     templates: 6,
     known: 4,
     unsure: 0,
@@ -618,6 +724,7 @@ test("command: seed builds its library from its list alone, counts groups, and k
       read: 2,
       pages: 16,
       pagesAnswered: 16,
+      pagesBlank: 0,
       templates: 4,
       known: 4,
       unsure: 0,
@@ -725,7 +832,7 @@ test("progress: a log gets one plain line per finished site, and the result stay
   fs.rmSync(dir, { recursive: true });
 });
 
-test("the shipped seed list covers each platform three times, and names where each claim comes from", () => {
+test("the shipped seed list covers each platform at least twice, and names where each claim comes from", () => {
   const { sites } = JSON.parse(
     fs.readFileSync(
       new URL("../../src/lib/blueprint/seed-sites.json", import.meta.url),
@@ -735,12 +842,154 @@ test("the shipped seed list covers each platform three times, and names where ea
   const per = {};
   for (const s of sites.filter((x) => x.platform))
     per[s.platform] = (per[s.platform] || 0) + 1;
-  assert.equal(Object.keys(per).length, 14);
-  assert.ok(Object.values(per).every((n) => n === 3));
+  assert.equal(Object.keys(per).length, 23);
+  assert.ok(Object.values(per).every((n) => n >= 2));
   assert.equal(new Set(sites.map((s) => s.url)).size, sites.length);
   assert.ok(
     sites.every((s) => s.platform || s.group),
     "every site is there for a platform or a group",
   );
   assert.ok(sites.filter((s) => s.group === "penn-state").length >= 9);
+});
+
+test("platform: each of the enterprise and docs systems is told by what it leaves in a page", () => {
+  const marks = {
+    sharepoint: '<meta name="GENERATOR" content="Microsoft SharePoint">',
+    sitecore:
+      '<img src="/-/media/a.jpg"><img src="/-/media/b.jpg"><img src="/-/media/c.jpg">',
+    aem: '<link rel="stylesheet" href="/etc.clientlibs/a.css"><script src="/etc.clientlibs/a.js"></script><img src="/content/dam/a.jpg">',
+    "modern-campus":
+      '<!-- ouc:div label="maincontent" --><a href="https://a.cms.omniupdate.com/11/">©</a>',
+    terminalfour: "<!-- navigation object : Main menu --><nav></nav>",
+    gatsby: '<div id="___gatsby"></div>',
+    docusaurus: '<meta name="generator" content="Docusaurus v3.9.2">',
+    mkdocs: '<meta name="generator" content="mkdocs-1.6.1">',
+    eleventy: '<meta name="generator" content="Eleventy v3.1.2">',
+  };
+  for (const [id, html] of Object.entries(marks))
+    assert.equal(platformOf([readPage("https://a.example/", html)]).id, id);
+});
+
+test("html: markup is written back without scripts, and what it quotes stays quoted", () => {
+  const r = parseHtml(
+    '<p title="a &quot;b&quot;" onclick="x()">1 &lt; 2<script>x</script><br><i>y</i></p><div class="ad">z</div>',
+  );
+  const out = htmlOf(r, { without: new Set(selectAll(r, "div.ad")) });
+  assert.equal(
+    out,
+    '<p title="a &quot;b&quot;" onclick="x()">1 &lt; 2<br><i>y</i></p>',
+  );
+});
+
+test("review: a form is its questions, with no value and no hidden field", () => {
+  const r = parseHtml(
+    `<form action="/send?token=abc" method="POST"><input type="hidden" name="csrf" value="s3cret">
+<label for="n">Your name *</label><input id="n" name="name" required value="Pat">
+<label>Topic <select name="topic"><option>Tours<option>Gifts</select></label>
+<fieldset><legend>Send me</legend><label><input type="checkbox" name="send[]" value="1"> News</label><label><input type="checkbox" name="send[]" value="2"> Events</label></fieldset>
+<label>Leave this field blank <input name="hp"></label><button>Go</button></form>`,
+  );
+  const f = formOf(selectOne(r, "form"), "https://a.example/contact/");
+  assert.deepEqual(f, {
+    kind: "form",
+    sendsTo: "https://a.example/send",
+    method: "post",
+    fields: [
+      { name: "name", type: "text", label: "Your name *", required: true },
+      {
+        name: "topic",
+        type: "select",
+        label: "Topic",
+        required: false,
+        options: ["Tours", "Gifts"],
+      },
+      {
+        name: "send[]",
+        type: "checkbox",
+        label: "Send me",
+        required: false,
+        options: ["News", "Events"],
+      },
+    ],
+  });
+  assert.doesNotMatch(JSON.stringify(f), /s3cret|Pat|abc/);
+});
+
+test("review: a picture loaded late is found at its real address", () => {
+  const img = (html) => selectOne(parseHtml(html), "img");
+  const at = "https://a.example/x/";
+  assert.equal(
+    pictureOf(img('<img src="data:image/gif;base64,R0" data-src="p.jpg">'), at),
+    "https://a.example/x/p.jpg",
+  );
+  assert.equal(
+    pictureOf(img('<img srcset="/s.jpg 1x, /b.jpg 2x">'), at),
+    "https://a.example/s.jpg",
+  );
+});
+
+test("review: each picture says what it needs, and a site's own alt text is offered back to it", async () => {
+  const web = wordpress("one.example", "Lake");
+  const pic = {
+    10: '<img src="/i/dock-300x200.jpg" alt="Two canoes tied to the wooden dock at sunset">',
+    11: '<img src="/i/dock.jpg">',
+    12: '<figure><img src="/i/map.png"><figcaption>Trails open in May</figcaption></figure>',
+    13: '<img src="/i/pat.jpg" alt="Pat Jones"><h2>A</h2><h4>B</h4><a href="/visit/">click here</a>',
+  };
+  for (const [i, html] of Object.entries(pic)) {
+    const f = web.files[`/news/p-${i}`];
+    f[1] = f[1].replace("</div></article>", `${html}</div></article>`);
+  }
+  const { data } = await scanSite("https://one.example/", {
+    ...serve(web),
+    library: [],
+    review: true,
+  });
+  const by = (end) =>
+    data.review.pictures.list.find((p) => p.src.endsWith(end));
+  assert.equal(data.review.checked, true);
+  assert.deepEqual(
+    [by("/dock.jpg").needs, by("/dock.jpg").use],
+    ["auto", "Two canoes tied to the wooden dock at sunset"],
+  );
+  assert.deepEqual(
+    [by("/map.png").needs, by("/map.png").caption],
+    ["write", "Trails open in May"],
+  );
+  assert.equal(by("/pat.jpg").needs, "look");
+  assert.deepEqual(
+    data.review.skippedHeadings.map((h) => h.url),
+    ["https://one.example/news/p-13"],
+  );
+  assert.deepEqual(data.review.vagueLinks, [
+    { url: "https://one.example/news/p-13", count: 1 },
+  ]);
+});
+
+test("the shipped library holds selectors that parse, on platforms the scan can name, and no site's words", () => {
+  const read = (f) =>
+    JSON.parse(
+      fs.readFileSync(
+        new URL(`../../src/lib/blueprint/${f}`, import.meta.url),
+        "utf8",
+      ),
+    );
+  const library = read("library.json");
+  const platforms = new Set(
+    read("seed-sites.json").sites.map((s) => s.platform),
+  );
+  assert.ok(library.length > 0);
+  assert.equal(new Set(library.map((b) => b.id)).size, library.length);
+  const page = parseHtml("<p>x</p>");
+  for (const b of library) {
+    assert.ok(platforms.has(b.platform), b.id);
+    assert.ok(isSpecific(b.body), b.id);
+    for (const [k, v] of Object.entries(b)) {
+      assert.ok(
+        ["id", "platform", "type", "body", "title", "menu"].includes(k),
+        `${b.id} ${k}`,
+      );
+      if (["body", "title", "menu"].includes(k)) selectOne(page, v);
+    }
+  }
 });

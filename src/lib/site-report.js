@@ -135,7 +135,8 @@ export function siteRegionPages(siteDirectory) {
   return { pages, labels };
 }
 
-function runWorker(workerData) {
+/** Run the analyzer in its worker: workerData as site-report-worker.mjs takes it. */
+export function runWorker(workerData) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(
       path.join(__dirname, "programs/site-report-worker.mjs"),

@@ -910,6 +910,7 @@ async function main() {
     .option("--max <char>", t("cliOptBlueprintMax"))
     .option("--save <char>", t("cliOptBlueprintSave"))
     .option("--cache <char>", t("cliOptBlueprintCache"))
+    .option("--review", t("cliOptBlueprintReview"))
     .option("--format <char>", t("cliOptBlueprintFormat"))
     .option("--out <char>", t("cliOptBlueprintOut"))
     .action((action, target, opts) => {

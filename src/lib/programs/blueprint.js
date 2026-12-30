@@ -4,6 +4,7 @@
 //   hax blueprint scan https://example.edu --save lib.json  # and store its templates as blueprints
 //   hax blueprint seed src/lib/blueprint/seed-sites.json    # scan a list of sites, saving as it goes
 //   hax blueprint seed sites.json --cache pages             # keep what was read, so the next run reads no site twice
+//   hax blueprint scan https://example.edu --review         # and what to fix or look at when the site moves
 //
 // Nothing here calls a model. The brief a scan prints for a template it is unsure of is what to hand to one.
 //
@@ -19,10 +20,12 @@ import { crawl, AGENT } from "../blueprint/crawl.js";
 import {
   analyze,
   pageTitle,
+  takenFrom,
   toBlueprint,
   worthKeeping,
 } from "../blueprint/fingerprint.js";
-import { selectOne, textOf } from "../blueprint/html.js";
+import { textOf } from "../blueprint/html.js";
+import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
 import { progress } from "./blueprint-progress.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
 
@@ -117,14 +120,18 @@ export async function scanSite(address, options = {}) {
     sameSite: site.sameSite,
   });
   const templates = result.templates.map((tpl) => {
-    const sample = tpl.pages.slice(0, 3).map((p) => {
-      const body = selectOne(p.root, tpl.blueprint.body);
-      return {
-        url: p.url,
-        title: pageTitle(p, tpl.blueprint, result.affix),
-        characters: body ? textOf(body).length : 0,
-      };
-    });
+    const sample = tpl.pages.slice(0, 3).map((p) => ({
+      url: p.url,
+      title: pageTitle(p, tpl.blueprint, result.affix),
+      characters: takenFrom(p, tpl.blueprint).characters,
+    }));
+    // only a template with an answer can come up empty; the others are the brief's to settle
+    const blank =
+      tpl.how === "unsure"
+        ? []
+        : tpl.pages
+            .filter((p) => takenFrom(p, tpl.blueprint).blank)
+            .map((p) => p.url);
     return {
       id: tpl.id,
       type: tpl.type,
@@ -136,11 +143,27 @@ export async function scanSite(address, options = {}) {
       extra: tpl.extra,
       body: tpl.blueprint.body,
       title: tpl.blueprint.title,
+      ...(tpl.blueprint.drop ? { drop: tpl.blueprint.drop } : {}),
       ...(tpl.blueprint.id ? { blueprint: tpl.blueprint.id } : {}),
       sample,
+      ...(blank.length ? { blank } : {}),
       ...(tpl.brief ? { brief: tpl.brief } : {}),
     };
   });
+  const review = options.review
+    ? await reviewSite(
+        result.templates
+          .filter((tpl) => tpl.how !== "unsure")
+          .flatMap((tpl) =>
+            tpl.pages.map((page) => ({
+              page,
+              blueprint: tpl.blueprint,
+              title: pageTitle(page, tpl.blueprint, result.affix),
+            })),
+          ),
+        options.now ? { now: options.now } : {},
+      )
+    : null;
   // markup without words is a page its scripts draw; reading it needs a browser, not a blueprint
   const empty = site.pages.filter((p) => textOf(p.root).length < 200).length;
   const raw = site.pages.reduce((n, p) => n + p.html.length, 0);
@@ -153,10 +176,11 @@ export async function scanSite(address, options = {}) {
         ? { importer: result.platform.importer }
         : {}),
       pages: site.pages.length,
-      // pages whose template has a body no model was needed for
+      // pages whose template has a body no model was needed for, and that body has something in it
       pagesAnswered: templates
         .filter((x) => x.how !== "unsure")
-        .reduce((n, x) => n + x.pages, 0),
+        .reduce((n, x) => n + x.pages - (x.blank || []).length, 0),
+      pagesBlank: templates.reduce((n, x) => n + (x.blank || []).length, 0),
       found: site.found,
       source: site.source,
       skippedByRobots: site.skipped,
@@ -164,6 +188,7 @@ export async function scanSite(address, options = {}) {
       needsBrowser: empty > site.pages.length / 2,
       menu: result.menu,
       templates,
+      ...(review ? { review } : {}),
       tokens: { everyPage: tokens(raw), briefs: tokens(brief) },
     },
     blueprints: result.templates
@@ -194,9 +219,17 @@ export function scanLines(d) {
       `${x.id}  ${x.pages}p  ${x.how}${x.blueprint ? ` ${x.blueprint}` : ""}  ${x.type || "-"}  ${x.hash}`,
       `    body: ${x.body}  ${t("blueprintQuality", { fits: Math.round(x.fits * 100), holds: Math.round(x.holds * 100), extra: Math.round(x.extra * 100) })}`,
       `    title: ${x.title}`,
+      ...(x.drop
+        ? [`    ${t("blueprintDrop", { drop: x.drop.join(", ") })}`]
+        : []),
     );
     for (const s of x.sample)
       lines.push(`    ${s.characters}  "${s.title}"  ${s.url}`);
+    if (x.blank)
+      lines.push(
+        `    ${t("blueprintBlank", { count: x.blank.length })}`,
+        ...x.blank.map((u) => `    - ${u}`),
+      );
     if (x.brief)
       lines.push(
         `    ${t("blueprintBrief")}`,
@@ -206,6 +239,7 @@ export function scanLines(d) {
           .map((l) => `    | ${l}`),
       );
   }
+  if (d.review) lines.push(...reviewLines(d.review));
   lines.push(
     "",
     t("blueprintTokens", {
@@ -213,6 +247,35 @@ export function scanLines(d) {
       briefs: d.tokens.briefs,
     }),
   );
+  return lines;
+}
+
+/** The review in a few lines; the lists behind the numbers are in --format json. */
+export function reviewLines(r) {
+  const n = reviewCounts(r);
+  const lines = ["", t("blueprintReview", { pages: r.pages })];
+  if (!r.checked) lines.push(`  ${t("blueprintReviewUnchecked")}`);
+  else
+    lines.push(
+      `  ${t("blueprintReviewAlt", { auto: n.altAuto, write: n.altWrite, look: n.altLook })}`,
+      `  ${t("blueprintReviewText", { headings: n.skippedHeadings, links: n.vagueLinks })}`,
+      `  ${t("blueprintReviewMedia", { embeds: n.untitledEmbeds, videos: n.videosWithoutCaptions })}`,
+    );
+  lines.push(
+    `  ${t("blueprintReviewPages", { copies: n.copies, stale: n.stale, years: STALE_YEARS })}`,
+    `  ${t("blueprintReviewForms", { forms: n.forms, filters: n.filters })}`,
+  );
+  for (const f of r.forms.filter((x) => x.kind === "form")) {
+    const names = f.fields.map((x) => x.label || x.name || x.type);
+    const more = names.length - 6;
+    lines.push(
+      `    ${f.pages[0]}  ${names.slice(0, 6).join(", ")}${more > 0 ? `, +${more}` : ""}`,
+    );
+  }
+  if (r.embeds.length)
+    lines.push(
+      `  ${t("blueprintReviewEmbeds", { hosts: r.embeds.map((e) => `${e.host} (${e.pages})`).join(", ") })}`,
+    );
   return lines;
 }
 
@@ -251,7 +314,7 @@ const wholeNumber = (value, name) => {
 
 export async function runBlueprint(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
-  const { max, save, cache } = commandRun.options;
+  const { max, save, cache, review } = commandRun.options;
   if (!BLUEPRINT_ACTIONS.includes(action))
     throw new BlueprintError(
       t("blueprintBadAction", {
@@ -264,18 +327,19 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       action === "scan" ? t("blueprintNeedsAddress") : t("blueprintNeedsList"),
     );
   const file = save ? path.resolve(cwd, save) : null;
-  // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site
+  // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site:
+  // neither the library an earlier run saved nor the one shipped here (made from the same list) is looked at
   let own = file && action === "scan" ? readLibrary(file) : [];
+  const given = seams.library || (action === "seed" ? [] : shipped);
   const options = {
     ...seams,
     max: wholeNumber(max, "--max"),
+    review: Boolean(review),
     ...(cache ? { cache: path.resolve(cwd, cache) } : {}),
   };
   const library = () => [
-    ...(seams.library || shipped),
-    ...own.filter(
-      (b) => !(seams.library || shipped).some((x) => x.id === b.id),
-    ),
+    ...given,
+    ...own.filter((b) => !given.some((x) => x.id === b.id)),
   ];
   const store = (blueprints) => {
     const added = addToLibrary(own, blueprints);
@@ -338,6 +402,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           : {}),
         pages: data.pages,
         pagesAnswered: data.pagesAnswered,
+        pagesBlank: data.pagesBlank,
         templates: data.templates.length,
         known: count("known"),
         inferred: count("inferred"),
@@ -345,6 +410,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         unsure: count("unsure"),
         needsBrowser: data.needsBrowser,
         tokens: data.tokens,
+        ...(data.review ? { review: reviewCounts(data.review) } : {}),
         added: store(blueprints),
         // each template's answer, so a reader of the report can judge it without scanning again
         bodies: data.templates.map((x) => ({
@@ -352,6 +418,8 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           how: x.how,
           body: x.body,
           title: x.title,
+          ...(x.drop ? { drop: x.drop } : {}),
+          ...(x.blank ? { blank: x.blank } : {}),
           fits: x.fits,
           holds: x.holds,
           extra: x.extra,
@@ -378,6 +446,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       read: read.length,
       pages: sum("pages"),
       pagesAnswered: sum("pagesAnswered"),
+      pagesBlank: sum("pagesBlank"),
       templates: sum("templates"),
       known: sum("known"),
       unsure: sum("unsure"),
