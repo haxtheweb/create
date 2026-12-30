@@ -357,6 +357,65 @@ test("crawl: stops when the site asks for fewer requests or will not say what is
   );
 });
 
+test("crawl: the pace robots.txt asks for is kept in full, for pages, sitemaps and stylesheets", async () => {
+  const run = async (rule, delay) => {
+    const site = wordpress("one.example", "Lake");
+    site.files["/robots.txt"] = ["text/plain", `User-agent: *\n${rule}\n`];
+    for (const [p, file] of Object.entries(site.files))
+      if (file[0] === "text/html")
+        site.files[p] = [
+          file[0],
+          file[1].replace(
+            "</head>",
+            '<link rel="stylesheet" href="/s.css"><link rel="stylesheet" href="https://cdn.example/t.css"></head>',
+          ),
+        ];
+    site.files["/s.css"] = ["text/css", "h1 { color: #123456 }"];
+    const other = {
+      host: "cdn.example",
+      files: { "/t.css": ["text/css", "p { color: #654321 }"] },
+    };
+    const { fetcher } = serve(site, other);
+    let waited = 0;
+    const waits = {};
+    await scanSite("https://one.example/", {
+      fetcher: async (url) => {
+        waits[url] = waited;
+        waited = 0;
+        return fetcher(url);
+      },
+      wait: async (ms) => {
+        waited += ms;
+      },
+      delay,
+      styles: true,
+      library: [],
+    });
+    return waits;
+  };
+  const slow = await run("Crawl-delay: 30", 500);
+  for (const p of ["sitemap.xml", "about", "s.css"])
+    assert.equal(slow[`https://one.example/${p}`], 30000, p);
+  assert.equal(
+    slow["https://cdn.example/t.css"],
+    200,
+    "another host did not ask for it",
+  );
+  // the slower of the two wins
+  assert.equal(
+    (await run("Crawl-delay: 1", 5000))["https://one.example/about"],
+    5000,
+  );
+  // no pace asked for: as before
+  const free = await run("Disallow:", 500);
+  assert.equal(free["https://one.example/sitemap.xml"], 0);
+  assert.equal(free["https://one.example/about"], 500);
+  assert.equal(free["https://one.example/s.css"], 200);
+  // a timer given more than it can hold would not wait at all
+  const huge = await run("Crawl-delay: 99999999", 500);
+  assert.equal(huge["https://one.example/about"], 2 ** 31 - 1);
+});
+
 test("crawl: an address with a path is a site of its own, and stays under it", async () => {
   const page = (links) =>
     links.map((l) => `<a href="${l}">${l}</a>`).join("") +

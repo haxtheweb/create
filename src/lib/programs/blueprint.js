@@ -128,6 +128,7 @@ export async function scanSite(address, options = {}) {
       sheets = await readSheets(site.pages, {
         fetcher,
         allowed: site.allowed,
+        paceOf: site.paceOf,
         ...(options.wait ? { wait: options.wait } : {}),
       });
   } finally {
