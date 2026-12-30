@@ -165,18 +165,16 @@ export function readDesign(pages, { menu } = {}) {
   const logo = logoOf(all, inBody, page);
   if (logo) {
     design.logo = { src: logo.src, alt: logo.alt };
+    const width =
+      ["max-width", "width"]
+        .map((k) => /^([\d.]+)px$/.exec(styleOf(logo.node).get(k) || ""))
+        .find(Boolean) || /^(\d+)$/.exec(attr(logo.node, "width"));
+    if (width && +width[1] >= 24 && +width[1] <= 600)
+      design.logo.width = Math.round(+width[1]);
     [colors.header, colors.onHeader] = band(logo.node.parent);
   } else if (nav)
     [colors.header, colors.onHeader] = [colors.menu, colors.onMenu];
-  const foot = all.filter(
-    (n) =>
-      !inBody.has(n) &&
-      (n.tag === "footer" ||
-        attr(n, "role") === "contentinfo" ||
-        /(^|[\s_-])(site-)?footer([\s_-]|$)/i.test(
-          `${attr(n, "id")} ${attr(n, "class")}`,
-        )),
-  );
+  const foot = footOf(root, body);
   if (foot.length) {
     // a foot can be several bands: the one that says most is the one people see
     const bands = new Map();
@@ -221,6 +219,27 @@ export function readDesign(pages, { menu } = {}) {
   if (seen.upper[1] && seen.upper[0] / seen.upper[1] > 0.5)
     design.uppercaseHeadings = true;
   return design;
+}
+
+/** The parts of a page that are its foot, the outermost of each. */
+export function footOf(root, body) {
+  const inside = new Set(body ? find(body, () => true) : []);
+  const isFoot = (n) =>
+    n.tag === "footer" ||
+    attr(n, "role") === "contentinfo" ||
+    /(^|[\s_-])(site-)?footer([\s_-]|$)/i.test(
+      `${attr(n, "id")} ${attr(n, "class")}`,
+    );
+  const all = find(
+    root,
+    (n) => n.tag !== "body" && !inside.has(n) && isFoot(n),
+  );
+  const some = new Set(all);
+  return all.filter((n) => {
+    for (let x = n.parent; x; x = x.parent) if (some.has(x)) return false;
+    // one around the content is the page
+    return !body || !find(n, (x) => x === body).length;
+  });
 }
 
 const MENU_NAME = /main|primary|global|site-?nav|navbar|menu--?main|top-?nav/i;

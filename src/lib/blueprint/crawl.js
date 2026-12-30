@@ -367,7 +367,11 @@ export async function readSheets(
     if (!r.ok || /html/i.test(r.type)) return;
     read.set(
       url,
-      await withImports(readStylesheet(r.text), r.url || url, depth),
+      await withImports(
+        readStylesheet(r.text, r.url || url),
+        r.url || url,
+        depth,
+      ),
     );
   };
   const withImports = async (sheet, base, depth) => {
@@ -393,7 +397,11 @@ export async function readSheets(
       sheets.push(
         s.url
           ? { url: s.url }
-          : await withImports(readStylesheet(s.css), page.at || page.url, 0),
+          : await withImports(
+              readStylesheet(s.css, page.at || page.url),
+              page.at || page.url,
+              0,
+            ),
       );
     }
     own.set(page, sheets);

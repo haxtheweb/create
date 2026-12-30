@@ -17,6 +17,9 @@ import { execFile } from "node:child_process";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import * as safeFetchLib from "@haxtheweb/haxcms-nodejs/dist/lib/safeFetch.js";
+import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
+import EntityRegistry from "@haxtheweb/haxcms-nodejs/dist/lib/EntityRegistry.js";
+import JosIndexStorage from "@haxtheweb/haxcms-nodejs/dist/lib/JosIndexStorage.js";
 import { t } from "../i18n.js";
 import { crawl, AGENT, readSheets } from "../blueprint/crawl.js";
 import {
@@ -228,7 +231,7 @@ export async function scanSite(address, options = {}) {
     // for telling whether another site was built from the same parts
     names: ownNames(answered, result.platform.id),
     // for a conversion: the site as HAX pages. Pages that came out empty have nothing to bring over
-    convert: () => {
+    convert: ({ bands } = {}) => {
       const none = new Set(templates.flatMap((x) => x.blank || []));
       return convertSite(
         site.pages
@@ -240,6 +243,7 @@ export async function scanSite(address, options = {}) {
           menu: result.menu,
           home: site.pages[0].url,
           sameSite: site.sameSite,
+          bands,
         },
       );
     },
@@ -333,9 +337,33 @@ const runCli = (args, cwd) =>
           : resolve(stdout),
     );
   });
+/** Something for one of a site's regions, saved where the region editor finds it. HAXcms cleans it as it does a page. */
+async function saveRegion(dir, region, content) {
+  const site = await haxcmsLib.systemStructureContext(dir);
+  const definition = new EntityRegistry(site).getDefinition("region");
+  await new JosIndexStorage(definition, { site }).put(
+    {
+      id: "blueprint-footer",
+      title: t("blueprintFooter"),
+      order: 0,
+      metadata: { region, visibility: "everywhere", page: null },
+      content,
+    },
+    { scope: "site" },
+  );
+}
 const STARTER = "item-home-default-starter";
 /** A HAX site of its own from converted pages: with a theme HAX has, or one matched to the design. */
-export async function makeSite({ site, cwd, theme, items, design, run }) {
+export async function makeSite({
+  site,
+  cwd,
+  theme,
+  items,
+  design,
+  footer,
+  saveRegion,
+  run,
+}) {
   const quiet = ["--y", "--no-i"];
   const dir = path.join(cwd, site);
   await run(
@@ -368,7 +396,7 @@ export async function makeSite({ site, cwd, theme, items, design, run }) {
   if (items.length && items[0].title) manifest.title = items[0].title;
   if (!theme) {
     const name = `custom-${site}-theme`;
-    const source = themeFor(design, name);
+    const source = themeFor(design, name, { footer: Boolean(footer) });
     const custom = path.join(dir, "custom");
     fs.mkdirSync(path.join(custom, "build"), { recursive: true });
     fs.mkdirSync(path.join(custom, "src"), { recursive: true });
@@ -387,6 +415,7 @@ export async function makeSite({ site, cwd, theme, items, design, run }) {
     };
   }
   fs.writeFileSync(siteFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  if (footer) await saveRegion(dir, "footerPrimary", footer);
   return dir;
 }
 
@@ -622,11 +651,15 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       if (chosen) data.design = chosen;
       lines.push(...designLines(data.design, designFile, Boolean(chosen)));
     }
+    let bandsOf;
     if (action === "convert") {
-      const converted = found.convert();
+      // colour bands are only for the matched theme, which is told what stands on them
+      const bands = site && !theme ? new Set() : undefined;
+      const converted = found.convert({ bands });
       const read = new Set(converted.pages.map((p) => p.url));
       converted.skipped = found.pages.filter((u) => !read.has(u));
       data.converted = converted;
+      bandsOf = bands;
       lines.push(...convertLines(converted));
       if (items) {
         const itemsFile = path.resolve(cwd, items);
@@ -645,7 +678,9 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         cwd,
         theme,
         items: data.converted.items,
-        design: data.design,
+        design: { ...data.design, bands: [...(bandsOf || [])] },
+        footer: data.converted.footer,
+        saveRegion: seams.saveRegion || saveRegion,
         run: seams.run || runCli,
       });
       data.site = path.join(cwd, site);
