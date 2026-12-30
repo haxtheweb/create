@@ -10,7 +10,7 @@ const LONGEST = 2 ** 31 - 1;
 const NOT_PAGES =
   /\.(jpe?g|png|gif|webp|avif|svg|ico|css|m?js|json|xml|rss|atom|txt|pdf|zip|gz|mp[34]|mov|webm|wav|docx?|xlsx?|pptx?|csv|ics|woff2?|ttf|eot)$/i;
 const NOT_CONTENT =
-  /\/(wp-(admin|json|login|content|includes)|xmlrpc|feed|cart|checkout|account|login|logout|signin|signup|user|admin|search|cdn-cgi)(\/|\.php|$)/i;
+  /\/(wp-(admin|json|login|content|includes)|xmlrpc|feed|cart|checkout|account|login|logout|signin|signup|user|admin|search|cdn-cgi|create-account|my-account|(?:reset|forgot|lost)-password|m\/(?:create|reset|orders|bookings))(\/|\.php|$)/i;
 
 /** One address per page: no query, fragment, index file or trailing slash. "" for anything that is not a page. */
 export function pageAddress(href, from) {

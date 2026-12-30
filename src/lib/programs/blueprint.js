@@ -266,6 +266,7 @@ export async function scanSite(address, options = {}) {
           home: site.pages[0].url,
           sameSite: site.sameSite,
           bands,
+          background: design && design.colors.background,
         },
       );
     },
@@ -404,6 +405,8 @@ const STARTER = "item-home-default-starter";
 /** A HAX site of its own from converted pages: with a theme HAX has, or one matched to the design. */
 export async function makeSite({
   site,
+  title,
+  frontTitle,
   cwd,
   theme,
   items,
@@ -498,10 +501,13 @@ export async function makeSite({
     fs.rmSync(tmp, { recursive: true });
   }
   const manifest = JSON.parse(fs.readFileSync(siteFile, "utf8"));
-  if (items.length && items[0].title) manifest.title = items[0].title;
+  if (title) manifest.title = title;
   if (!theme) {
     const name = `custom-${site}-theme`;
-    const source = themeFor(design, name, { footer: Boolean(footer) });
+    const source = themeFor(design, name, {
+      footer: Boolean(footer),
+      frontTitle,
+    });
     const custom = path.join(dir, "custom");
     fs.mkdirSync(path.join(custom, "build"), { recursive: true });
     fs.mkdirSync(path.join(custom, "src"), { recursive: true });
@@ -781,6 +787,8 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       const copying = progress(1, seams.progress);
       const made = await makeSite({
         site,
+        title: data.converted.title,
+        frontTitle: data.converted.frontTitled,
         cwd,
         files:
           files === false

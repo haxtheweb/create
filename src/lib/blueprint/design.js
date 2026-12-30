@@ -51,6 +51,43 @@ export function typefaceOf(family) {
  * Read a site's design. `pages` is [{ page, blueprint, styleOf }], the front page first; `menu` the menu's selector or
  * null. A colour nobody could find is left out rather than made up.
  */
+/**
+ * The colour a thing stands on, "" for none of its own: its background, or that of an empty layer that fills it from
+ * behind, which is how site builders paint a header or a section.
+ */
+export function fillOf(n, styleOf) {
+  const solid = (x) => {
+    const c = colorOf(styleOf(x).get("background-color"));
+    return c && c[3] >= 0.5 ? hexOf(c) : "";
+  };
+  const own = solid(n);
+  if (own) return own;
+  const layer = (x, out) => {
+    if (typeof x === "string" || !x.attrs || textOf(x)) return "";
+    const s = styleOf(x);
+    if (s.get("display") === "none" || s.get("visibility") === "hidden")
+      return "";
+    out = out || /absolute|fixed/.test(s.get("position") || "");
+    // something with a size of its own is a line or a shape
+    if (/^[\d.]+(px|r?em)$/.test(s.get("width") || "")) return "";
+    if (/^[\d.]+(px|r?em)$/.test(s.get("height") || "")) return "";
+    const c = out ? solid(x) : "";
+    if (c) return c;
+    // a picture painted over the colour is what is seen
+    if (find(x, (y) => y.tag === "img" || y.tag === "video").length) return "";
+    for (const y of x.children) {
+      const found = layer(y, out);
+      if (found) return found;
+    }
+    return "";
+  };
+  for (const x of n.children) {
+    const found = /^(div|span)$/.test(x.tag || "") ? layer(x, false) : "";
+    if (found) return found;
+  }
+  return "";
+}
+
 export function readDesign(pages, { menu } = {}) {
   const seen = {
     text: new Map(),
@@ -66,9 +103,14 @@ export function readDesign(pages, { menu } = {}) {
     const c = colorOf(value);
     return c && c[3] >= 0.5 ? hexOf(c) : "";
   };
+  const fills = new Map();
+  const fill = (n, styleOf) => {
+    if (!fills.has(n)) fills.set(n, fillOf(n, styleOf));
+    return fills.get(n);
+  };
   const behind = (n, styleOf) => {
     for (let x = n; x && x.attrs; x = x.parent) {
-      const c = solid(styleOf(x).get("background-color"));
+      const c = fill(x, styleOf);
       if (c) return c;
     }
     return "#ffffff";
@@ -277,12 +319,18 @@ const MENU_NAME = /main|primary|global|site-?nav|navbar|menu--?main|top-?nav/i;
  */
 export function mainMenu(root, body) {
   const inside = new Set(body ? find(body, () => true) : []);
+  // some builders put the head of the page in the same box as its content
+  return menuIn(root, (n) => !inside.has(n)) || menuIn(root, () => true, true);
+}
+
+function menuIn(root, allowed, strict) {
   let best = null;
   let bestScore = 2;
-  for (const n of find(root, (x) => x.tag === "ul" && !inside.has(x))) {
+  for (const n of find(root, (x) => x.tag === "ul" && allowed(x))) {
     let named = 0;
     let out = false;
     let nested = false;
+    let top = false;
     for (let x = n; x && x.attrs; x = x.parent) {
       const names = `${attr(x, "id")} ${attr(x, "class")} ${attr(x, "aria-label")}`;
       if (
@@ -294,10 +342,16 @@ export function mainMenu(root, body) {
       )
         out = true;
       if (x !== n && x.tag === "li") nested = true;
+      if (
+        x.tag === "nav" ||
+        x.tag === "header" ||
+        /^(navigation|banner)$/.test(attr(x, "role"))
+      )
+        top = true;
       if (MENU_NAME.test(names)) named = 2;
       else if (!named && (x.tag === "nav" || x.tag === "header")) named = 1;
     }
-    if (out || nested || !named) continue;
+    if (out || nested || !named || (strict && !top)) continue;
     const items = n.children.filter(
       (c) => c.tag === "li" && find(c, (x) => x.tag === "a")[0],
     );
@@ -353,13 +407,21 @@ function isSide(nav, styleOf) {
   return false;
 }
 
+const inHead = (n) => {
+  for (let x = n.parent; x && x.attrs; x = x.parent)
+    if (x.tag === "header" || attr(x, "role") === "banner") return true;
+  return false;
+};
+
 /** The site's logo: a picture outside the content that is called one, or that leads home from the top of the page. */
 function logoOf(all, inBody, page) {
   const at = page.at || page.url;
   const home = new URL(at).origin;
   let best = null;
   let bestScore = 1;
-  for (const n of all.filter((x) => x.tag === "img" && !inBody.has(x))) {
+  for (const n of all.filter(
+    (x) => x.tag === "img" && (!inBody.has(x) || inHead(x)),
+  )) {
     const src = attr(n, "src") || attr(n, "data-src");
     if (!src || src.startsWith("data:")) continue;
     let url;

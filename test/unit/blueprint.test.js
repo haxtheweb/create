@@ -2033,6 +2033,103 @@ test("menu: a page in the first row and under a heading too is in the first row"
   assert.equal(c.items.find((i) => i.title === "News").parent, null);
 });
 
+test("builders: the colour of a layer behind something is what it stands on", () => {
+  const css =
+    ".top{position:relative}.bg{position:absolute;background:#222}.line{position:absolute;height:2px;background:#f00}.nav a{color:#fff}";
+  const nav =
+    '<div class="nav main-menu"><ul><li><a href="/about">About</a></li><li><a href="/news">News</a></li><li><a href="/more">More</a></li></ul></div>';
+  const read = (layers) => {
+    const page = readPage(
+      "https://a.example",
+      `<style>${css}</style><header class="top">${layers}${nav}</header><main><h2>Front</h2><p>${PROSE}</p></main>`,
+    );
+    return readDesign([
+      {
+        page,
+        blueprint: { body: "main", title: "h2" },
+        styleOf: cascade([readStylesheet(css)]),
+      },
+    ]).colors;
+  };
+  assert.equal(read('<div><div class="bg"></div></div>').menu, "#222222");
+  assert.equal(read('<div class="line"></div>').menu, "#ffffff");
+});
+
+test("builders: hidden copies, opened text and patterns made of words are said once", () => {
+  const long = "The soap is made by hand from plants that grow near the river";
+  const { html } = converted(
+    `<h3>Clean</h3><h3 class="ghost">Clean</h3>
+    <div class="p">${"River Soap ".repeat(20)}</div>
+    <div><input type="checkbox" id="t"><div>${long}...<label for="t">Show More</label></div>
+    <div class="shut">${long}, and dried for a month.<label for="t">Show Less</label></div></div>
+    <p class="mid">In the middle</p><p>At the side</p>`,
+    {
+      css: ".ghost{visibility:hidden}.p{position:absolute}.shut{display:none}.mid{text-align:center}",
+    },
+  );
+  assert.equal(html.match(/Clean/g).length, 1);
+  assert.ok(!html.includes("River Soap"));
+  assert.equal(html.match(/made by hand/g).length, 1);
+  assert.ok(html.includes("dried for a month"));
+  assert.ok(!/Show (More|Less)/.test(html));
+  assert.ok(html.includes('<p data-text-align="center">In the middle</p>'));
+  assert.ok(html.includes("<p>At the side</p>"));
+});
+
+test("titles: a page is called what its site calls it, not what its browser tab says", () => {
+  const nav =
+    '<nav aria-label="Main"><ul><li><a href="/">Home</a></li><li><a href="/about">About</a></li><li><a href="/food">Menu</a></li></ul></nav>';
+  const extra =
+    '<a href="/drinks">Drinks</a> <a href="/drinks" lang="fr">Next</a> <a href="/sweets">Next</a>';
+  const page = (url, tab, heading) => {
+    const root = readPage(
+      url,
+      `<title>${tab}</title><header>${nav}</header><main><h2>${heading}</h2><p>${PROSE}</p>${extra}</main>`,
+    );
+    return {
+      page: root,
+      blueprint: { body: "main", title: "title" },
+      title: tab,
+    };
+  };
+  const c = convertSite(
+    [
+      page("https://a.example", "Best Soup in Town | Soup Place", "Welcome"),
+      page("https://a.example/about", "Our Story | Soup Place", "Who we are"),
+      page("https://a.example/food", "Food", "Food"),
+      page("https://a.example/drinks", "Food", "Food"),
+      page("https://a.example/sweets", "Food", "Food"),
+      page("https://a.example/jobs", "Jobs | Soup Place", "Work here"),
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  const title = (slug) => c.items.find((i) => i.slug === slug).title;
+  assert.equal(c.title, "Soup Place");
+  assert.equal(title("home"), "Home");
+  assert.equal(title("about"), "About");
+  assert.equal(title("food"), "Menu");
+  assert.equal(title("drinks"), "Drinks");
+  assert.equal(title("sweets"), "Food");
+  assert.equal(c.frontTitled, false);
+  const design = { colors: {}, fonts: {} };
+  assert.match(
+    themeFor(design, "custom-a-theme", { frontTitle: false }),
+    /:host\(\[front\]:not\(\[edit-mode\]\)\) site-active-title/,
+  );
+  assert.ok(!themeFor(design, "custom-a-theme").includes("front:"));
+});
+
+test("crawl: pages for a visitor's account are not pages of the site", () => {
+  for (const p of ["m/create-account", "m/orders", "forgot-password"])
+    assert.equal(pageAddress(`https://a.example/${p}`), "", p);
+  assert.ok(pageAddress("https://a.example/orders-of-magnitude"));
+});
+
 test("command: --site makes a site, with a matched theme or the one asked for, and --design carries a look over", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-site-"));
   const asked = [];

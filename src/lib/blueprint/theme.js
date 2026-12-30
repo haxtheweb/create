@@ -86,7 +86,11 @@ const quoted = (s) =>
  * The source of the theme, a module that is its own build: it imports nothing but HAX. `name` is the element's name,
  * ending in -theme.
  */
-export function themeFor(given, name, { footer: hasFooter = false } = {}) {
+export function themeFor(
+  given,
+  name,
+  { footer: hasFooter = false, frontTitle = true } = {},
+) {
   if (!/^custom-[a-z0-9-]+-theme$/.test(name)) throw new Error(name);
   const {
     bands,
@@ -167,7 +171,12 @@ export function themeFor(given, name, { footer: hasFooter = false } = {}) {
 import { html, css } from "@haxtheweb/haxcms-elements/lib/core/HAXCMSLitElementTheme.js";
 import { ${Base} } from "@haxtheweb/papermod-theme/lib/${Base}.js";
 import { haxFontURL, loadFontFamily } from "@haxtheweb/d-d-d/lib/fonts.js";
-import { readPreference } from "@haxtheweb/utils/lib/user-preferences.js";
+import { readPreference } from "@haxtheweb/utils/lib/user-preferences.js";${
+    frontTitle
+      ? ""
+      : `
+import { store } from "@haxtheweb/haxcms-elements/lib/core/haxcms-site-store.js";`
+  }
 
 const LOGO = ${logo ? quoted(logo.src) : '""'};
 const LOGO_ALT = ${logo ? quoted(logo.alt) : '""'};
@@ -195,7 +204,25 @@ class ${className} extends ${Base} {
     this.style.colorScheme = own ? "only light" : "";
   }
 
-  // content is outside the theme's own styles, so what the design says about it is set for the page
+${
+  frontTitle
+    ? ""
+    : `  static get properties() {
+    return {
+      ...super.properties,
+      front: { type: Boolean, reflect: true },
+    };
+  }
+
+  // the old front page did not say its own title
+  _readPageDates() {
+    super._readPageDates();
+    const item = store.activeItem;
+    this.front = Boolean(item && item.slug === "home");
+  }
+
+`
+}  // content is outside the theme's own styles, so what the design says about it is set for the page
   HAXCMSGlobalStyleSheetContent() {
     return [
       ...super.HAXCMSGlobalStyleSheetContent(),
@@ -290,7 +317,20 @@ ${variables.map(([k, v]) => `          ${k}: ${v};`).join("\n")}
         #contentcontainer {
           --ddd-theme-measure: 100%;
         }
-        site-active-title h1 {
+${
+  frontTitle
+    ? ""
+    : `        /* still there for screen readers, and for whoever edits the page */
+        :host([front]:not([edit-mode])) site-active-title {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+          white-space: nowrap;
+        }
+`
+}        site-active-title h1 {
           color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
         }
         /* a drawing can have no size of its own, so one side is always given */
