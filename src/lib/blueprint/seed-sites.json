@@ -1,0 +1,257 @@
+{
+  "about": "Sites to seed the blueprint library with, three per platform. `platform` is what each is expected to run; `hax blueprint seed` checks it and marks a site that has moved with ??. `source` is where the claim comes from.",
+  "sites": [
+    {
+      "url": "https://www.ilovechickpea.ca/",
+      "platform": "wix",
+      "kind": "restaurant",
+      "source": "https://www.sitebuilderreport.com/wix-examples"
+    },
+    {
+      "url": "https://www.samaschool.org/",
+      "platform": "wix",
+      "kind": "nonprofit",
+      "source": "https://www.sitebuilderreport.com/wix-examples"
+    },
+    {
+      "url": "https://www.mintspringsfarm.net/",
+      "platform": "wix",
+      "kind": "event venue",
+      "source": "https://www.sitebuilderreport.com/wix-examples"
+    },
+    {
+      "url": "https://museumofvancouver.ca/",
+      "platform": "squarespace",
+      "kind": "museum",
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+    },
+    {
+      "url": "https://dudleysnyc.com/",
+      "platform": "squarespace",
+      "kind": "restaurant",
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+    },
+    {
+      "url": "https://creativeartworks.org/",
+      "platform": "squarespace",
+      "kind": "nonprofit",
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+    },
+    {
+      "url": "https://sgvhumane.org/",
+      "platform": "godaddy",
+      "kind": "animal shelter",
+      "source": "https://www.sitebuilderreport.com/godaddy-examples"
+    },
+    {
+      "url": "https://stpaulwilkesboro.org/",
+      "platform": "godaddy",
+      "kind": "church",
+      "source": "https://www.sitebuilderreport.com/godaddy-examples"
+    },
+    {
+      "url": "https://bombaywok.com/",
+      "platform": "godaddy",
+      "kind": "restaurant",
+      "source": "https://www.sitebuilderreport.com/godaddy-examples"
+    },
+    {
+      "url": "https://news.harvard.edu/gazette/",
+      "platform": "wordpress",
+      "kind": "university news",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://blog.mozilla.org/",
+      "platform": "wordpress",
+      "kind": "company blog",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.nasa.gov/",
+      "platform": "wordpress",
+      "kind": "large agency site",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.ox.ac.uk/",
+      "platform": "drupal",
+      "kind": "university",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.rutgers.edu/",
+      "platform": "drupal",
+      "kind": "university",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://drupal.uw.edu/",
+      "platform": "drupal",
+      "kind": "university user group",
+      "source": "https://drupal.uw.edu/wiki/drupal-sites-uw"
+    },
+    {
+      "url": "https://www.vouschurch.com/",
+      "platform": "webflow",
+      "kind": "church",
+      "source": "https://www.flowninja.com/blog/webflow-showcase"
+    },
+    {
+      "url": "https://www.dwellito.com/",
+      "platform": "webflow",
+      "kind": "marketplace",
+      "source": "https://www.flowninja.com/blog/webflow-showcase"
+    },
+    {
+      "url": "https://www.kubo-patisserie.com/",
+      "platform": "webflow",
+      "kind": "bakery",
+      "source": "https://www.flowninja.com/blog/webflow-showcase"
+    },
+    {
+      "url": "https://www.deathwishcoffee.com/",
+      "platform": "shopify",
+      "kind": "coffee",
+      "source": "https://wisepops.com/blog/shopify-stores"
+    },
+    {
+      "url": "https://hiutdenim.co.uk/",
+      "platform": "shopify",
+      "kind": "clothing",
+      "source": "https://wisepops.com/blog/shopify-stores"
+    },
+    {
+      "url": "https://tattly.com/",
+      "platform": "shopify",
+      "kind": "temporary tattoos",
+      "source": "https://wisepops.com/blog/shopify-stores"
+    },
+    {
+      "url": "https://ofsds.org/",
+      "platform": "weebly",
+      "kind": "animal rescue",
+      "source": "https://www.sitebuilderreport.com/weebly-examples"
+    },
+    {
+      "url": "http://lbbc.com/",
+      "platform": "weebly",
+      "kind": "camp",
+      "source": "https://www.sitebuilderreport.com/weebly-examples"
+    },
+    {
+      "url": "https://eastshelbyvilleanimalclinic.com/",
+      "platform": "weebly",
+      "kind": "veterinary clinic",
+      "source": "https://www.sitebuilderreport.com/weebly-examples"
+    },
+    {
+      "url": "https://magazine.joomla.org/",
+      "platform": "joomla",
+      "kind": "magazine",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://showcase.joomla.org/",
+      "platform": "joomla",
+      "kind": "directory",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.circuitpaulricard.com/",
+      "platform": "joomla",
+      "kind": "race track",
+      "source": "https://showcase.joomla.org/browse-sites/25737.html"
+    },
+    {
+      "url": "https://www.404media.co/",
+      "platform": "ghost",
+      "kind": "news",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://www.platformer.news/",
+      "platform": "ghost",
+      "kind": "newsletter",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://fromfilmerstofarmers.com/",
+      "platform": "ghost",
+      "kind": "personal blog",
+      "source": "https://bloggingguide.com/ghost-website-examples/"
+    },
+    {
+      "url": "https://meteorites.fieldmuseum.org/",
+      "platform": "google-sites",
+      "kind": "museum collection",
+      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+    },
+    {
+      "url": "https://www.pvft.org/",
+      "platform": "google-sites",
+      "kind": "teachers' organization",
+      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+    },
+    {
+      "url": "https://www.petersfieldhigh.com/",
+      "platform": "google-sites",
+      "kind": "school",
+      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+    },
+    {
+      "url": "https://testing.googleblog.com/",
+      "platform": "blogger",
+      "kind": "engineering blog",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://chromereleases.googleblog.com/",
+      "platform": "blogger",
+      "kind": "release notes",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://spoilerslost.blogspot.com/",
+      "platform": "blogger",
+      "kind": "fan blog",
+      "source": "https://temovision.com/top-blogs-hosted-on-blogger/"
+    },
+    {
+      "url": "https://jekyllrb.com/",
+      "platform": "jekyll",
+      "kind": "documentation",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://choosealicense.com/",
+      "platform": "jekyll",
+      "kind": "reference",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://dmd.psu.edu/",
+      "platform": "jekyll",
+      "kind": "degree program",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://gohugo.io/",
+      "platform": "hugo",
+      "kind": "documentation",
+      "source": "general knowledge"
+    },
+    {
+      "url": "https://letsencrypt.org/",
+      "platform": "hugo",
+      "kind": "nonprofit",
+      "source": "https://gohugo.io/showcase/letsencrypt"
+    },
+    {
+      "url": "https://kubernetes.io/",
+      "platform": "hugo",
+      "kind": "documentation",
+      "source": "https://kubernetes.io/blog/2018/05/05/hugo-migration/"
+    }
+  ]
+}

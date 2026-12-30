@@ -71,6 +71,7 @@ import {
   waypointActions,
 } from "./lib/programs/waypoint-validate.js";
 import { runBackendCommand } from "./lib/programs/backend.js";
+import { runBlueprint } from "./lib/programs/blueprint.js";
 import { runElmslnAudit } from "./lib/programs/elmsln-audit.js";
 import { runElmslnMigrate } from "./lib/programs/elmsln-migrate.js";
 import {
@@ -900,6 +901,23 @@ async function main() {
         },
       };
     });
+  // which templates a website is built from, worked out by script
+  program
+    .command("blueprint")
+    .description(t("cliCmdBlueprint"))
+    .argument("[action]", t("cliArgBlueprintAction"))
+    .argument("[target]", t("cliArgBlueprintTarget"))
+    .option("--max <char>", t("cliOptBlueprintMax"))
+    .option("--save <char>", t("cliOptBlueprintSave"))
+    .option("--format <char>", t("cliOptBlueprintFormat"))
+    .option("--out <char>", t("cliOptBlueprintOut"))
+    .action((action, target, opts) => {
+      commandRun = {
+        command: "blueprint",
+        arguments: { action: action || "scan", target: target },
+        options: { ...opts },
+      };
+    });
   // haxtheweb/issues#3495: which haxcms-nodejs local launches run
   program
     .command("backend")
@@ -1369,6 +1387,32 @@ async function main() {
       if (!isStructuredFormat(format)) {
         result.lines.forEach((line) => writeData(line));
         writeData(t("elmslnAuditWrote", { file: outFile }));
+      }
+    } else {
+      writeData(body);
+    }
+    process.exit(result.ok ? 0 : 1);
+  }
+  if (commandRun.command === "blueprint") {
+    let result;
+    try {
+      result = await runBlueprint(commandRun, INVOCATION_CWD);
+    } catch (e) {
+      program.error(color.red(e.message));
+    }
+    const format = commandRun.options.format || "text";
+    let body = result.lines.join("\n") + "\n";
+    if (isStructuredFormat(format)) {
+      body =
+        format === "yaml"
+          ? dump(result.data)
+          : JSON.stringify(result.data, null, 2) + "\n";
+    }
+    if (commandRun.options.out) {
+      const outFile = path.resolve(INVOCATION_CWD, commandRun.options.out);
+      fs.writeFileSync(outFile, body);
+      if (!isStructuredFormat(format)) {
+        writeData(t("blueprintWrote", { file: outFile }));
       }
     } else {
       writeData(body);
