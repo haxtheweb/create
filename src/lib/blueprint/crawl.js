@@ -5,6 +5,8 @@ import { readPage } from "./fingerprint.js";
 import { readStylesheet, sheetsOf } from "./css.js";
 
 export const AGENT = "HAXBlueprint";
+// the longest a timer can wait; a longer one would fire at once, the opposite of what was asked for
+const LONGEST = 2 ** 31 - 1;
 const NOT_PAGES =
   /\.(jpe?g|png|gif|webp|avif|svg|ico|css|m?js|json|xml|rss|atom|txt|pdf|zip|gz|mp[34]|mov|webm|wav|docx?|xlsx?|pptx?|csv|ics|woff2?|ttf|eot)$/i;
 const NOT_CONTENT =
@@ -168,7 +170,9 @@ export async function crawl(address, options) {
   // the site may answer from another address (https, www); that one is the site from here on
   const home = new URL(first.url || given.href);
   if (home.origin !== given.origin) robots = await robotsAt(home.origin);
-  const pause = Math.max(delay, Math.min(robots.delay, 10) * 1000);
+  // a site that names its own pace gets that pace, however slow, for everything read from it
+  const asked = Math.min(robots.delay * 1000, LONGEST);
+  const pause = Math.max(delay, asked);
   // an address with a path (example.edu/president, sites.google.com/view/name) is a site of its own on a host it
   // shares: stay under that path. One given without a path is the whole site, wherever its front page really is
   // (/Pages/home.aspx, /en/); a page of its own (/en.html) stands for what is below it too (/en/news.html)
@@ -211,6 +215,7 @@ export async function crawl(address, options) {
     )
       continue;
     seenMaps.add(m);
+    if (asked && !(fetcher.has && fetcher.has(m))) await wait(asked);
     const r = await tryFetch(m);
     if (!r.ok || !/<(urlset|sitemapindex)/i.test(r.text)) continue;
     const isIndex = /<sitemapindex/i.test(r.text);
@@ -335,6 +340,8 @@ export async function crawl(address, options) {
     failed,
     source: usesMap ? "sitemap" : "links",
     sameSite,
+    // the wait between two requests that robots.txt asks for (ms), for what else is read from this site
+    paceOf: (url) => (new URL(url).origin === home.origin ? asked : 0),
     // for what else a page needs read (its stylesheets), by the same rules
     allowed: (url) =>
       new URL(url).origin !== home.origin ||
@@ -349,7 +356,7 @@ const MAX_SHEETS = 80;
  */
 export async function readSheets(
   pages,
-  { fetcher, allowed, wait, pause = 200 },
+  { fetcher, allowed, wait, pause = 200, paceOf = () => 0 },
 ) {
   const read = new Map();
   const get = async (url, depth) => {
@@ -357,7 +364,9 @@ export async function readSheets(
     read.set(url, []);
     if (!allowed(url)) return;
     if (!(fetcher.has && fetcher.has(url)))
-      await (wait || ((ms) => new Promise((r) => setTimeout(r, ms))))(pause);
+      await (wait || ((ms) => new Promise((r) => setTimeout(r, ms))))(
+        Math.max(pause, paceOf(url)),
+      );
     let r;
     try {
       r = await fetcher(url);
