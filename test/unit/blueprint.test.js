@@ -25,6 +25,12 @@ import {
 } from "../../dist/lib/blueprint/design.js";
 import { checkDesign, themeFor } from "../../dist/lib/blueprint/theme.js";
 import {
+  bringFiles,
+  filesIn,
+  nameFor,
+  withFiles,
+} from "../../dist/lib/blueprint/files.js";
+import {
   convertBody,
   convertSite,
   layoutFor,
@@ -1259,7 +1265,7 @@ test("families: sites are related by names their builders made up, not by a tool
 /** One body converted. `platform` decides which names mean something. */
 const converted = (
   html,
-  { platform = "", answers, title = "", css = "", bands } = {},
+  { platform = "", answers, title = "", css = "", bands, menus } = {},
 ) => {
   const root = parseHtml(`<main>${html}</main>`);
   return convertBody(selectOne(root, "main"), new Set(), {
@@ -1267,6 +1273,7 @@ const converted = (
     answers,
     title,
     bands,
+    menus,
     ...(css ? { styleOf: cascade([readStylesheet(css)]) } : {}),
     url: "https://a.example/x/",
     altFor: () => "",
@@ -1917,6 +1924,115 @@ test("looks: a link on its own colour is a button, a drawn link gets a name, and
   );
 });
 
+test("files: pictures and the site's own documents are found, read once, and pointed at where they went", async () => {
+  const html =
+    '<media-image source="https://cdn.example/a.png.webp?x=1&amp;y=2" alt="a &gt; b"></media-image>' +
+    '<ddd-card slot="col-1" src="https://a.example/b.jpg" title="T"></ddd-card>' +
+    '<p><a href="https://www.a.example/doc.pdf">Doc</a> <a href="https://b.example/doc.pdf">Theirs</a> <a href="about">x</a></p>' +
+    '<video-player source="https://www.youtube.com/watch?v=1"></video-player>';
+  const urls = filesIn([html, html], "https://a.example/");
+  assert.deepEqual(urls, [
+    "https://cdn.example/a.png.webp?x=1&y=2",
+    "https://a.example/b.jpg",
+    "https://www.a.example/doc.pdf",
+  ]);
+  const saved = [];
+  const { places, missed } = await bringFiles(
+    [
+      ...urls,
+      "https://a.example/copy.jpg",
+      "https://a.example/no.jpg",
+      "https://a.example/page.jpg",
+    ],
+    {
+      wait: async () => {},
+      allowed: (u) => !u.includes("/no."),
+      fetchFile: async (u) => ({
+        ok: true,
+        status: 200,
+        type: u.includes("page")
+          ? "text/html"
+          : u.includes(".pdf")
+            ? "application/pdf"
+            : "image/webp; q=1",
+        bytes: Buffer.from(u.includes("copy") ? "https://a.example/b.jpg" : u),
+      }),
+      save: async (name) => {
+        saved.push(name);
+        return `files/${name}`;
+      },
+    },
+  );
+  assert.deepEqual(saved, ["a.webp", "b.webp", "doc.pdf"]);
+  assert.equal(places.get("https://a.example/copy.jpg"), "files/b.webp");
+  assert.deepEqual(
+    missed.map((m) => m.reason),
+    ["robots.txt", "text/html"],
+  );
+  const now = withFiles(html, "https://a.example/", places);
+  assert.ok(now.includes('<media-image source="files/a.webp" alt="a &gt; b">'));
+  assert.ok(
+    now.includes('<ddd-card slot="col-1" src="files/b.webp" title="T">'),
+  );
+  assert.ok(
+    now.includes('href="files/doc.pdf"') &&
+      now.includes("https://b.example/doc.pdf"),
+  );
+  assert.equal(
+    nameFor("https://a.example/../x/%2E%2E%2Fetc.PNG", "image/png"),
+    "etc.png",
+  );
+  assert.equal(nameFor("https://a.example/uuid", "text/html"), "");
+});
+
+test("looks: a link beside a heading stays out of it, and a footer's row of links stays a row", () => {
+  const css = ".t{font-size:32px;font-weight:700}.f li{display:inline-block}";
+  assert.equal(
+    converted('<div class="t">News <a href="/known">View all news</a></div>', {
+      css,
+    }).html,
+    '<h2>News</h2>\n<p><a href="known">View all news</a></p>',
+  );
+  assert.equal(
+    converted('<div class="t"><a href="/known">All a link</a></div>', { css })
+      .html,
+    '<h2><a href="known">All a link</a></h2>',
+  );
+  assert.equal(
+    converted(
+      '<ul class="f"><li><a href="/known">One</a></li><li><a href="/known">Two</a></li></ul>',
+      { css, menus: true },
+    ).html,
+    '<p><a href="known">One</a> | <a href="known">Two</a></p>',
+  );
+});
+
+test("menu: a page in the first row and under a heading too is in the first row", () => {
+  const twice = SITE.replace(
+    '<li><a href="/about/team">Team</a></li>',
+    '<li><a href="/news">News</a></li>',
+  );
+  const page = (url, title) => ({
+    page: readPage(url, twice),
+    blueprint: { body: "main", title: "h2" },
+    title,
+  });
+  const c = convertSite(
+    [
+      page("https://a.example", "Front"),
+      page("https://a.example/about", "About"),
+      page("https://a.example/news", "News"),
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  assert.equal(c.items.find((i) => i.title === "News").parent, null);
+});
+
 test("command: --site makes a site, with a matched theme or the one asked for, and --design carries a look over", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-site-"));
   const asked = [];
@@ -1945,6 +2061,15 @@ test("command: --site makes a site, with a matched theme or the one asked for, a
         ...serve(wordpress("one.example", "Lake")),
         wait: async () => {},
         run,
+        fetchFile: async (u) => ({
+          ok: true,
+          status: 200,
+          type: "image/svg+xml",
+          bytes: Buffer.from("<svg/>"),
+        }),
+        fileSaver: async () => async () => {
+          throw new Error("svg is not accepted");
+        },
         saveRegion: async (at, region, html) => {
           saved.push([path.basename(at), region, html]);
         },

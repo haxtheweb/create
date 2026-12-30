@@ -18,6 +18,8 @@ import * as path from "node:path";
 import * as zlib from "node:zlib";
 import * as safeFetchLib from "@haxtheweb/haxcms-nodejs/dist/lib/safeFetch.js";
 import * as haxcmsLib from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMS.js";
+import HAXCMSFile from "@haxtheweb/haxcms-nodejs/dist/lib/HAXCMSFile.js";
+import stageRemote from "@haxtheweb/haxcms-nodejs/dist/lib/stageRemoteFile.js";
 import EntityRegistry from "@haxtheweb/haxcms-nodejs/dist/lib/EntityRegistry.js";
 import JosIndexStorage from "@haxtheweb/haxcms-nodejs/dist/lib/JosIndexStorage.js";
 import { t } from "../i18n.js";
@@ -33,6 +35,7 @@ import { convertSite } from "../blueprint/convert.js";
 import { cascade } from "../blueprint/css.js";
 import { readDesign } from "../blueprint/design.js";
 import { checkDesign, themeFor } from "../blueprint/theme.js";
+import { bringFiles, filesIn, withFiles } from "../blueprint/files.js";
 import { textOf } from "../blueprint/html.js";
 import { families, ownNames, PART_KINDS, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
@@ -62,6 +65,22 @@ async function defaultFetcher(url) {
     url: r.url || url,
     type: r.headers.get("content-type") || "",
     text: await r.text(),
+  };
+}
+
+// a file larger than this is left where it is and listed
+const FILE_MB = 25;
+const LOGO_BYTES = 256 * 1024;
+async function defaultFileFetcher(url) {
+  const r = await safeFetch(url, {
+    headers: { "User-Agent": `${AGENT}/1.0 (+https://haxtheweb.org)` },
+    maxBytes: FILE_MB * 1024 * 1024,
+  });
+  return {
+    ok: r.ok,
+    status: r.status,
+    type: r.headers.get("content-type") || "",
+    bytes: r.ok ? Buffer.from(await r.arrayBuffer()) : Buffer.alloc(0),
   };
 }
 
@@ -229,6 +248,8 @@ export async function scanSite(address, options = {}) {
       .filter(worthKeeping)
       .map((x) => toBlueprint(x, result.platform.id, result.menu)),
     pages: site.pages.map((p) => p.url),
+    allowed: site.allowed,
+    paceOf: site.paceOf,
     // for telling whether another site was built from the same parts
     names: ownNames(answered, result.platform.id),
     // for a conversion: the site as HAX pages. Pages that came out empty have nothing to bring over
@@ -353,6 +374,32 @@ async function saveRegion(dir, region, content) {
     { scope: "site" },
   );
 }
+/** Files saved the way the editor saves an upload: checked, cleaned, named so none is written over, and in the site's list. */
+async function fileSaver(dir) {
+  const site = await haxcmsLib.systemStructureContext(dir);
+  const root = stageRemote.getBulkImportStagingRoot();
+  let n = 0;
+  return async (name, bytes) => {
+    const staged = stageRemote.stageFileBuffer(bytes, root, n++, name);
+    try {
+      const { status, data } = await new HAXCMSFile().save(
+        {
+          path: staged,
+          name,
+          originalname: name,
+          size: bytes.length,
+          "bulk-import": true,
+        },
+        site,
+      );
+      if (status !== 200)
+        throw new Error((data && data.message) || `HTTP ${status}`);
+      return data.file.url;
+    } finally {
+      if (staged) fs.rmSync(staged, { force: true });
+    }
+  };
+}
 const STARTER = "item-home-default-starter";
 /** A HAX site of its own from converted pages: with a theme HAX has, or one matched to the design. */
 export async function makeSite({
@@ -364,6 +411,7 @@ export async function makeSite({
   footer,
   saveRegion,
   run,
+  files,
 }) {
   const quiet = ["--y", "--no-i"];
   const dir = path.join(cwd, site);
@@ -382,6 +430,62 @@ export async function makeSite({
     throw new BlueprintError(t("blueprintSiteFailed", { site }));
   // the page every new site starts with would keep the home address from the one that was converted
   await run(["site", "node:delete", "--item-id", STARTER, ...quiet], dir);
+  let copied = null;
+  if (files) {
+    const { origin, saver, begin, end, ...how } = files;
+    const logo = !theme && design.logo ? design.logo.src : "";
+    const urls = filesIn(
+      [...items.map((i) => i.content), footer || ""],
+      origin,
+    );
+    begin();
+    try {
+      let drawn = null;
+      const { places, missed, bytes } = await bringFiles(
+        [...new Set([...(logo ? [logo] : []), ...urls])],
+        {
+          ...how,
+          fetchFile: async (url) => {
+            const r = await how.fetchFile(url);
+            if (url === logo) drawn = r;
+            return r;
+          },
+          save: await saver(dir),
+        },
+      );
+      // Security: HAXcms does not take svg files unless it is told to, since one opened as a page can run scripts. A
+      // logo that is one goes into the theme as the source of an <img>, where a browser never runs them
+      if (
+        logo &&
+        !places.has(logo) &&
+        drawn &&
+        drawn.ok &&
+        /^image\/svg\+xml\b/i.test(drawn.type) &&
+        drawn.bytes.length <= LOGO_BYTES
+      ) {
+        places.set(
+          logo,
+          `data:image/svg+xml;base64,${drawn.bytes.toString("base64")}`,
+        );
+        missed.splice(
+          missed.findIndex((m) => m.src === logo),
+          1,
+        );
+      }
+      copied = { count: new Set(places.values()).size, missed, bytes };
+      if (places.has(logo))
+        design = { ...design, logo: { ...design.logo, src: places.get(logo) } };
+      // only the theme holds a logo that is not a file
+      if (/^data:/.test(places.get(logo) || "")) places.delete(logo);
+      items = items.map((i) => ({
+        ...i,
+        content: withFiles(i.content, origin, places),
+      }));
+      footer = footer && withFiles(footer, origin, places);
+    } finally {
+      end();
+    }
+  }
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-"));
   try {
     const itemsFile = path.join(tmp, "items.json");
@@ -417,7 +521,7 @@ export async function makeSite({
   }
   fs.writeFileSync(siteFile, `${JSON.stringify(manifest, null, 2)}\n`);
   if (footer) await saveRegion(dir, "footerPrimary", footer);
-  return dir;
+  return { dir, files: copied };
 }
 
 /** What someone said the names in a parts file mean: { name: kind }, a kind still to be filled in being "". */
@@ -562,7 +666,7 @@ const wholeNumber = (value, name) => {
 
 export async function runBlueprint(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
-  const { max, save, cache, review, parts, items, design, site, theme } =
+  const { max, save, cache, review, parts, items, design, site, theme, files } =
     commandRun.options;
   if (!BLUEPRINT_ACTIONS.includes(action))
     throw new BlueprintError(
@@ -674,9 +778,24 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       }
     }
     if (action === "convert" && site) {
-      await makeSite({
+      const copying = progress(1, seams.progress);
+      const made = await makeSite({
         site,
         cwd,
+        files:
+          files === false
+            ? null
+            : {
+                origin: data.url,
+                fetchFile: seams.fetchFile || defaultFileFetcher,
+                saver: seams.fileSaver || fileSaver,
+                allowed: found.allowed,
+                paceOf: found.paceOf,
+                ...(seams.wait ? { wait: seams.wait } : {}),
+                begin: () => copying.begin(t("blueprintFilesCopying")),
+                onStep: copying.step,
+                end: copying.stop,
+              },
         theme,
         items: data.converted.items,
         design: { ...data.design, bands: [...(bandsOf || [])] },
@@ -685,6 +804,19 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         run: seams.run || runCli,
       });
       data.site = path.join(cwd, site);
+      if (made.files) {
+        const { count, missed, bytes } = made.files;
+        data.files = { copied: count, bytes, missed };
+        lines.push(
+          "",
+          t("blueprintFiles", {
+            count,
+            size: (bytes / 1048576).toFixed(1),
+            missed: missed.length,
+          }),
+          ...missed.slice(0, 10).map((m) => `    ${m.reason}  ${m.src}`),
+        );
+      }
       lines.push(
         "",
         t(theme ? "blueprintSiteMade" : "blueprintSiteMatched", {
