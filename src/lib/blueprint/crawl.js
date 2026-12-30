@@ -168,14 +168,24 @@ export async function crawl(address, options) {
   if (home.origin !== given.origin) robots = await robotsAt(home.origin);
   const pause = Math.max(delay, Math.min(robots.delay, 10) * 1000);
   // an address with a path (example.edu/president, sites.google.com/view/name) is a site of its own on a host it
-  // shares: stay under that path
-  let base = pageAddress(home.href, home.href).slice(home.origin.length);
+  // shares: stay under that path. One given without a path is the whole site, wherever its front page really is
+  // (/Pages/home.aspx, /en/); a page of its own (/en.html) stands for what is below it too (/en/news.html)
+  let base =
+    given.pathname === "/"
+      ? ""
+      : pageAddress(home.href, home.href)
+          .slice(home.origin.length)
+          .replace(/\.(html?|php|aspx?)$/i, "");
   const sameSite = (href, from) => {
     const a = pageAddress(href, from);
     if (!a) return "";
     const u = new URL(a);
     if (bareHost(u.hostname) !== bareHost(home.hostname)) return "";
-    if (base && u.pathname !== base && !u.pathname.startsWith(`${base}/`))
+    if (
+      base &&
+      u.pathname.replace(/\.(html?|php|aspx?)$/i, "") !== base &&
+      !u.pathname.startsWith(`${base}/`)
+    )
       return "";
     return `${home.origin}${u.pathname === "/" ? "" : u.pathname}`;
   };
@@ -245,7 +255,17 @@ export async function crawl(address, options) {
     queue = linksOf(start);
   }
   const found = new Set([homeAddress, ...(usesMap ? listed : queue)]);
-  while (queue.length && pages.length < max) {
+  // a sitemap can name three pages of a site that has thousands: when it runs out, the links on its pages go on
+  const linked = usesMap ? linksOf(start) : [];
+  while (pages.length < max) {
+    if (!queue.length) {
+      queue = spread(
+        [...new Set(linked.splice(0))].filter((u) => !seen.has(u)),
+        max * 2,
+      );
+      if (!queue.length) break;
+      for (const u of queue) found.add(u);
+    }
     onStep({ read: pages.length, of: Math.min(max, found.size), pause });
     const url = queue.shift();
     if (seen.has(url)) continue;
@@ -272,7 +292,8 @@ export async function crawl(address, options) {
       seen.add(answered);
     }
     const page = keep(answered, r);
-    if (!usesMap)
+    if (usesMap) linked.push(...linksOf(page));
+    else
       for (const l of linksOf(page))
         if (!found.has(l)) {
           found.add(l);

@@ -1,5 +1,12 @@
 [
   {
+    "id": "aem-c7e27afb",
+    "platform": "aem",
+    "type": "",
+    "body": "div.aem-Grid",
+    "title": "title"
+  },
+  {
     "id": "blogger-8b402dcc",
     "platform": "blogger",
     "type": "",
@@ -13,6 +20,22 @@
     "body": "div.post-content",
     "title": "title",
     "menu": "ul.hierarchy"
+  },
+  {
+    "id": "docusaurus-a79d9228",
+    "platform": "docusaurus",
+    "type": "",
+    "body": "div.theme-doc-markdown.markdown",
+    "title": "h1",
+    "menu": "nav.theme-layout-navbar.navbar.navbar--fixed-top"
+  },
+  {
+    "id": "docusaurus-e2f538ca",
+    "platform": "docusaurus",
+    "type": "",
+    "body": "div.theme-layout-main.main-wrapper",
+    "title": "h1",
+    "menu": "nav.theme-layout-navbar.navbar.navbar--fixed-top"
   },
   {
     "id": "ghost-161b24e7",
@@ -60,6 +83,14 @@
     "type": "article",
     "body": "div.com-content-article.item-page",
     "title": "h1"
+  },
+  {
+    "id": "mkdocs-278e7675",
+    "platform": "mkdocs",
+    "type": "",
+    "body": "article.md-content__inner.md-typeset",
+    "title": "title",
+    "menu": "nav.md-nav.md-nav--primary.md-nav--lifted"
   },
   {
     "id": "squarespace-91db3301",

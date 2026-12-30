@@ -18,9 +18,11 @@ import {
   platformOf,
   readPage,
   isSpecific,
+  pageTitle,
   stableClass,
   takenFrom,
   toBlueprint,
+  worthKeeping,
 } from "../../dist/lib/blueprint/fingerprint.js";
 import {
   crawl,
@@ -114,6 +116,13 @@ test("html: a tag that never closes ends the reading, not the program", () => {
   assert.equal(textOf(parseHtml('<p>ok</p><a href="x')), "ok");
   assert.equal(textOf(parseHtml("<!-- open")), "");
   assert.equal(textOf(parseHtml(null)), "");
+  assert.equal(
+    selectOne(
+      parseHtml('<a href="/x?a=1&copy=2&amp;b=3">&copy; &para;</a>'),
+      "a",
+    ).attrs.get("href"),
+    "/x?a=1&copy=2&b=3",
+  );
 });
 
 // pages of one made-up site, analyzed the way a scan does
@@ -964,6 +973,106 @@ test("review: each picture says what it needs, and a site's own alt text is offe
   assert.deepEqual(data.review.vagueLinks, [
     { url: "https://one.example/news/p-13", count: 1 },
   ]);
+});
+
+test("html: a page with two body tags is one body, as in a browser", () => {
+  const r = parseHtml(
+    '<html><head><title>T</title><!--[if !IE]>--><body><!--<![endif]--><link rel="x" href="y"></head><body class="page"><p>words</p></body></html>',
+  );
+  const bodies = selectAll(r, "body");
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].attrs.get("class"), "page");
+  assert.equal(textOf(bodies[0]), "words");
+});
+
+test("crawl: a front page at an address of its own does not become the whole site", async () => {
+  const html = (n, links) =>
+    `<title>${n}</title><p>${words(n, 40)}</p>${links.map((l) => `<a href="${l}">x</a>`).join("")}`;
+  const files = {
+    "/": html("home", ["/Pages/a.aspx", "/tax/Pages/b.aspx"]),
+    "/Pages/a.aspx": html("a", []),
+    "/tax/Pages/b.aspx": html("b", ["/tax/Pages/c.aspx"]),
+    "/tax/Pages/c.aspx": html("c", []),
+  };
+  const fetcher = async (url) => {
+    const path = new URL(url).pathname;
+    const text = files[path];
+    return {
+      ok: Boolean(text),
+      status: text ? 200 : 404,
+      url: path === "/" ? "https://state.example/Pages/home.aspx" : url,
+      type: "text/html",
+      text: text || "",
+    };
+  };
+  const options = { fetcher, delay: 0, wait: async () => {} };
+  const r = await crawl("https://state.example/", options);
+  assert.equal(r.pages.length, 4);
+  // /en.html is the front page of what is under /en/
+  const en = {
+    "/en.html": html("en", ["/en/news.html", "/de.html"]),
+    "/en/news.html": html("news", []),
+    "/de.html": html("de", []),
+  };
+  const two = await crawl("https://uni.example/en.html", {
+    ...options,
+    fetcher: async (url) => {
+      const text = en[new URL(url).pathname];
+      return {
+        ok: Boolean(text),
+        status: text ? 200 : 404,
+        url,
+        type: "text/html",
+        text: text || "",
+      };
+    },
+  });
+  assert.deepEqual(two.pages.map((p) => p.url).sort(), [
+    "https://uni.example/en.html",
+    "https://uni.example/en/news.html",
+  ]);
+});
+
+test("crawl: when a sitemap names only a few pages, the links on them go on", async () => {
+  const web = wordpress("one.example", "Lake");
+  web.files["/sitemap.xml"][1] =
+    "<urlset><url><loc>https://one.example/</loc></url><url><loc>https://one.example/news/p-10/</loc></url></urlset>";
+  const r = await crawl("https://one.example/", {
+    ...serve(web),
+    delay: 0,
+  });
+  assert.equal(r.source, "sitemap");
+  // home and the one post listed, then About and Visit from the menu
+  assert.equal(r.pages.length, 4);
+});
+
+test("platform: a framework is the answer only when nothing behind it leaves a mark", () => {
+  const next = '<script src="/_next/static/a.js"></script>'.repeat(6);
+  const page = (more) => readPage("https://a.example/", next + more);
+  assert.equal(platformOf([page(""), page("")]).id, "nextjs");
+  const media = '<img src="https://edge.sitecorecloud.io/a.jpg">';
+  assert.equal(platformOf([1, 2, 3].map(() => page(media))).id, "sitecore");
+});
+
+test("body: names a build made up are used for this site, and never stored", () => {
+  const page = (i) =>
+    `<title>T${i}</title><body><div id="root"><div class="page-module--Side--9cc11"><nav>${"<a href='/a'>A long list of links</a> ".repeat(12)}</nav></div><div class="page-module--Box--be0a1"><p>${words(`own${i}`, 9)}</p></div></div></body>`;
+  const { templates } = site([0, 1, 2, 3, 4, 5].map(page));
+  assert.equal(templates[0].blueprint.body, "div.page-module--Box--be0a1");
+  assert.equal(worthKeeping(templates[0]), false);
+});
+
+test("title: a heading several pages share is their department, not their title", () => {
+  const page = (i) =>
+    `<title>Topic ${i} | Parking Office | State</title><body><h1>${i < 4 ? "Parking Office" : `Topic ${i}`}</h1><div class="page-text"><p>${words(`own${i}`, 20)}</p></div></body>`;
+  const { templates, affix } = site(
+    Array.from({ length: 12 }, (_, i) => page(i)),
+  );
+  for (const t of templates)
+    assert.notEqual(
+      pageTitle(t.pages[0], t.blueprint, affix),
+      "Parking Office",
+    );
 });
 
 test("the shipped library holds selectors that parse, on platforms the scan can name, and no site's words", () => {

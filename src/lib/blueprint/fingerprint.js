@@ -58,6 +58,7 @@ export function stableClass(name) {
     /__|--|^sc-/.test(s)
   )
     return "";
+  if (/_(?=\w*[A-Z\d])[A-Za-z\d]{4}$/.test(name)) return ""; // title_Kdtz
   return s;
 }
 const stableId = (n) => {
@@ -305,7 +306,7 @@ const PLATFORMS = [
   // its images and scripts keep these addresses whatever the site calls itself
   {
     id: "sitecore",
-    assets: ["/-/media/", "/~/media/", "edge.sitecorecloud.io/"],
+    assets: ["/-/media/", "/~/media/", ".sitecorecloud.io/"],
   },
   { id: "aem", assets: ["/etc.clientlibs/", "/etc/designs/", "/content/dam/"] },
   // the link its editors sign in with, and the comments around what they can edit
@@ -315,6 +316,7 @@ const PLATFORMS = [
   },
   {
     id: "terminalfour",
+    generator: ["terminalfour", "terminal four", "t4 "],
     comments: ["published by terminalfour", "<!-- navigation object"],
   },
   // Cascade writes plain files and signs none of them, so there is nothing to look for
@@ -337,11 +339,16 @@ const PLATFORMS = [
     assets: ["++resource++", "++plone++", "++theme++"],
     importer: "plone",
   },
-  // a framework, not a content system: the content is in a service behind it that a page does not name
-  { id: "nextjs", assets: ["/_next/static/"] },
+  // a framework, not a content system: it is the answer only when the service behind it, which the content is in,
+  // leaves no mark on most pages
+  { id: "nextjs", framework: true, assets: ["/_next/static/"] },
   { id: "gatsby", generator: ["gatsby"], comments: ['id="___gatsby"'] },
   { id: "docusaurus", generator: ["docusaurus"] },
-  { id: "mkdocs", generator: ["mkdocs"] },
+  {
+    id: "mkdocs",
+    generator: ["mkdocs"],
+    comments: ["mkdocs version :"],
+  },
   { id: "eleventy", generator: ["eleventy"] },
   {
     id: "hugo",
@@ -408,7 +415,10 @@ export function platformOf(pages) {
   let best = null;
   for (const p of PLATFORMS) {
     const score = total.get(p.id) || 0;
-    if (score >= 3 && (!best || score > best.score)) best = { p, score };
+    if (score < 3) continue;
+    const behind = best?.p.framework && score >= pages.length;
+    const ahead = p.framework && best && best.score >= pages.length;
+    if (!best || behind || (score > best.score && !ahead)) best = { p, score };
   }
   if (!best) return { id: "unknown" };
   return best.p.importer
@@ -499,6 +509,15 @@ function selectorFor(page, node) {
       sel = `${label} ${sel}`;
   }
 }
+/** The same, by any one class as it stands, a build's own (page-module--Box--9cc11) included. */
+function builtSelectorFor(page, node) {
+  for (const c of classesOf(node))
+    if (/^[\w-]{1,80}$/.test(c)) {
+      const sel = `${node.tag}.${c}`;
+      if (selectOne(page.root, sel) === node) return sel;
+    }
+  return null;
+}
 /** The candidate most pages agree on: { value, share }. */
 function vote(values, of) {
   const n = new Map();
@@ -525,7 +544,7 @@ const headTitle = (root) => {
 };
 
 /** The containers a template's pages suggest for their body, as selectors: any that half of them come up with. */
-function inferBodies(group) {
+function inferBodies(group, selector = selectorFor) {
   const pages = group.pages;
   const hits = new Map();
   let usable = 0;
@@ -534,19 +553,31 @@ function inferBodies(group) {
     if (!path) return;
     usable++;
     for (const n of path) {
-      const s = selectorFor(page, n);
+      const s = selector(page, n);
       // the whole page is not an answer, with or without the classes its body carries
       if (s && !/^body[.#\w-]*$/.test(s)) hits.set(s, (hits.get(s) || 0) + 1);
     }
   });
   return [...hits].filter(([, n]) => n >= usable / 2).map(([s]) => s);
 }
-function inferTitle(group, chrome) {
+/** Headings three pages or more share: a department's name over all of its pages, which is not the title of any. */
+function sharedHeadings(pages) {
+  const on = new Map();
+  for (const p of pages)
+    for (const t of new Set(
+      find(p.root, (n) => n.tag === "h1").map((n) => textOf(n)),
+    ))
+      if (t) on.set(t, (on.get(t) || 0) + 1);
+  return new Set([...on].filter(([, n]) => n >= 3).map(([t]) => t));
+}
+function inferTitle(group, chrome, shared) {
   const picks = group.pages.map((p) => {
     const head = p.title.toLowerCase();
     const h = find(p.root, (n) => n.tag === "h1").find((n) => {
       const t = textOf(n);
-      return t && !chrome.has(t) && head.includes(t.toLowerCase());
+      return (
+        t && !chrome.has(t) && !shared.has(t) && head.includes(t.toLowerCase())
+      );
     });
     return h ? selectorFor(p, h) : null;
   });
@@ -815,7 +846,7 @@ export function pageTitle(page, blueprint, affix) {
   if (blueprint.title && blueprint.title !== "title") {
     const n = selectOne(page.root, blueprint.title);
     const t = n ? textOf(n) : "";
-    if (t) return t;
+    if (t && !affix.shared?.has(t)) return t;
   }
   let t = page.title;
   if (
@@ -883,7 +914,7 @@ const worth = (c) => c.holds - c.extra;
  * because its site looked alike: it is tried, like any other proposal, on the pages in hand. best is the proposal
  * that fits and is worth most, or null.
  */
-function chooseBody(group, { platform, library, inferred, sitePages }) {
+function chooseBody(group, { platform, library, inferred, built, sitePages }) {
   const tried = new Map();
   const propose = (how, body, more = {}) => {
     if (!body || tried.has(body)) return;
@@ -923,6 +954,15 @@ function chooseBody(group, { platform, library, inferred, sitePages }) {
       : c;
   };
   let best = all.filter(fitsWell).sort(order)[0] || null;
+  if (!best && group.pages.length >= 3) {
+    // names a build made up hold for this site until its next build, which is long enough to move it: they are used
+    // when nothing better fits, and never stored
+    for (const body of built()) propose("inferred", body, { passing: true });
+    const found = [...tried.values()]
+      .filter((c) => c.passing && fitsWell(c))
+      .sort(order)[0];
+    if (found) return { best: lessDrops(found), nearest: found };
+  }
   if (best) best = { ...lessDrops(best), alone: true };
   else {
     // nothing holds the content alone: the tightest container that holds it, less what the site repeats inside it
@@ -950,6 +990,7 @@ function chooseBody(group, { platform, library, inferred, sitePages }) {
 export function analyze(pages, { library = [], sameSite }) {
   const platform = platformOf(pages);
   const chrome = chromeText(pages);
+  const shared = sharedHeadings(pages);
   for (const p of pages) sizeUp(p, chrome);
   const rare = rareNames(pages);
   for (const p of pages) p.layout = layoutOf(p, rare);
@@ -964,11 +1005,12 @@ export function analyze(pages, { library = [], sameSite }) {
     const inferred = {};
     const attempt = (repeats) => {
       for (const p of g.pages) sizeUp(p, repeats);
-      inferred.title = inferTitle(g, repeats);
+      inferred.title = inferTitle(g, repeats, shared);
       return chooseBody(g, {
         platform: platform.id,
         library,
         inferred: inferBodies(g),
+        built: () => inferBodies(g, builtSelectorFor),
         sitePages: pages.length,
       });
     };
@@ -1014,7 +1056,7 @@ export function analyze(pages, { library = [], sameSite }) {
     platform,
     chrome,
     menu: inferMenu(pages, sameSite),
-    affix: titleAffix(pages.map((p) => p.title)),
+    affix: { ...titleAffix(pages.map((p) => p.title)), shared },
     templates,
   };
 }
