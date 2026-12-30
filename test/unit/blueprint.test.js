@@ -1698,6 +1698,74 @@ test("menu: the site's own tree is kept, with a page for a heading that is not o
   assert.equal(c.pages.length, 5);
 });
 
+test("menu: links in a box under an item, and in columns under a heading, are under them", () => {
+  const nav = `<nav class="navbar"><ul class="navbar-nav">
+<li><a href="/" aria-label="Home"><i></i></a></li>
+<li class="dropdown"><a href="#">Study</a><div class="dropdown-menu"><div class="row">
+  <div class="col"><h5><a href="/programs">Programs overview</a></h5><div class="list"><a href="/programs/online">Online</a><a href="/coming-soon">Soon</a></div>
+  <h5>Money</h5><div class="list"><a href="/fees">Fees</a></div></div>
+  <div class="col"><h5><a href="/visit">Visit</a></h5></div>
+</div></div></li>
+<li><button>Campus</button><div><h4>Campus</h4><a href="/food">Food</a></div></li>
+<li><a href="/about">About</a><div><a href="/about/team">Team</a></div></li>
+<li><a href="/news">News</a> <a href="/news-feed">Feed</a></li>
+</ul></nav>`;
+  // a second menu, longer and flat, is not the main one
+  const flat = `<nav class="navbar"><ul>${"abcdefgh"
+    .split("")
+    .map((x) => `<li><a href="/${x}">${x}</a></li>`)
+    .join("")}</ul></nav>`;
+  const html = `<html><body><header>${flat}${nav}</header><main><h2>T</h2><p>${words("w", 10)}</p></main></body></html>`;
+  const page = (path) => ({
+    page: readPage(`https://a.example${path}`, html),
+    blueprint: { body: "main", title: "h2" },
+    title: path.split("/").pop() || "Front",
+  });
+  const c = convertSite(
+    [
+      "",
+      "/programs",
+      "/programs/online",
+      "/coming-soon",
+      "/fees",
+      "/visit",
+      "/food",
+      "/about",
+      "/about/team",
+      "/news",
+      "/news-feed",
+    ].map(page),
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  const title = (id) => (c.items.find((i) => i.id === id) || {}).title;
+  assert.deepEqual(
+    c.items.slice(1).map((i) => [i.title, title(i.parent)]),
+    [
+      ["Study", undefined],
+      ["programs", "Study"],
+      ["online", "programs"],
+      ["coming-soon", "programs"],
+      ["Money", "Study"],
+      ["fees", "Money"],
+      ["visit", "Study"],
+      ["Campus", undefined],
+      ["food", "Campus"],
+      ["about", undefined],
+      ["team", "about"],
+      ["news", undefined],
+      // beside News, not under it
+      ["news-feed", undefined],
+    ],
+  );
+  assert.equal(c.sections, 3);
+  assert.equal(Math.max(...c.items.map((i) => i.indent)), 2);
+});
+
 test("menu: a first row uses the menu's short names, and the page keeps its own title", () => {
   const page = (url, title) => ({
     page: readPage(url, SITE),

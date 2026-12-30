@@ -242,6 +242,33 @@ export function footOf(root, body) {
   });
 }
 
+/** The words an item of a menu goes by: its own link, button or span, not those of a list it holds. */
+export const headOfItem = (li) =>
+  find(li, (n) => n.tag === "a" || n.tag === "button" || n.tag === "span").find(
+    (n) => {
+      for (let up = n.parent; up && up !== li; up = up.parent)
+        if (up.tag === "ul" || up.tag === "li") return false;
+      return textOf(n);
+    },
+  );
+
+/**
+ * Whether a link hangs under the head of the menu item it is in: it is in a list of its own there, or in a box that opens
+ * beside the head (`<li><a>Study</a><div><a>Apply</a></div></li>`). Two links next to each other are only that.
+ */
+export function hangsUnder(a, head, li) {
+  if (!head || head === a) return false;
+  const above = new Set();
+  for (let x = head; x && x !== li; x = x.parent) above.add(x);
+  let box = a;
+  for (let x = a; x && x !== li; x = x.parent) {
+    if (above.has(x)) break;
+    if (x !== a && x.tag === "li") return true;
+    box = x;
+  }
+  return box !== a && ["div", "section", "nav", "ul"].includes(box.tag);
+}
+
 const MENU_NAME = /main|primary|global|site-?nav|navbar|menu--?main|top-?nav/i;
 /**
  * The site's main menu on a page: the list outside the content and the footer that is most like one, by its first row (a
@@ -275,9 +302,11 @@ export function mainMenu(root, body) {
       (c) => c.tag === "li" && find(c, (x) => x.tag === "a")[0],
     );
     if (items.length < 3 || items.length > 14) continue;
-    const deep = items.filter(
-      (i) => find(i, (x) => x.tag === "ul").length,
-    ).length;
+    const deep = items.filter((i) => {
+      if (find(i, (x) => x.tag === "ul").length) return true;
+      const head = headOfItem(i);
+      return find(i, (x) => x.tag === "a").some((a) => hangsUnder(a, head, i));
+    }).length;
     const score = named + (deep ? 2 : 0) + Math.min(items.length, 8) / 8;
     if (score > bestScore) {
       best = n;
