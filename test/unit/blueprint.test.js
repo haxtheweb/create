@@ -11,12 +11,19 @@ import {
   selectOne,
   textOf,
 } from "../../dist/lib/blueprint/html.js";
+import {
+  convertBody,
+  convertSite,
+  slugOf,
+  videoOf,
+} from "../../dist/lib/blueprint/convert.js";
 import { formOf, pictureOf } from "../../dist/lib/blueprint/review.js";
 import {
   families,
   kindOf,
   ownNames,
   partsOf,
+  schemeFor,
 } from "../../dist/lib/blueprint/parts.js";
 import {
   analyze,
@@ -1173,6 +1180,257 @@ test("families: sites are related by names their builders made up, not by a tool
   ]);
   assert.equal(found[0].shared, 26);
   assert.equal(names(own, "wix"), null);
+});
+
+/** One body converted. `platform` decides which names mean something. */
+const converted = (html, { platform = "", answers, title = "" } = {}) => {
+  const root = parseHtml(`<main>${html}</main>`);
+  return convertBody(selectOne(root, "main"), new Set(), {
+    scheme: schemeFor(inBody([html]), platform),
+    answers,
+    title,
+    url: "https://a.example/x/",
+    altFor: () => "",
+    linkTo: (href) => (href === "/known" ? "known" : ""),
+  });
+};
+const PROSE = "The lake was calm that morning and everyone went out. ";
+
+test("convert: plain writing keeps its words and marks, and loses the old design", () => {
+  const { html } = converted(
+    `<div class="w1"><h1>Title</h1><h1>Other</h1><div style="color:red">loose <b class="q">bold</b> words</div>
+     <p onclick="x()">See <a href="/known" class="z">this</a> &amp; <a href="b.html">that</a> <a href="javascript:x()">not</a></p>
+     <p>&nbsp;</p><script>bad()</script><ul class="n"><li><p>one</p></li><li>two</li></ul></div>`,
+    { title: "Title" },
+  );
+  assert.equal(
+    html,
+    [
+      "<h2>Other</h2>",
+      "<p>loose <b>bold</b> words</p>",
+      '<p>See <a href="known">this</a> &amp; <a href="https://a.example/x/b.html">that</a> not</p>',
+      "<ul><li>one</li><li>two</li></ul>",
+    ].join("\n"),
+  );
+});
+
+test("convert: parts become the element made for them", () => {
+  const wp = (html) => converted(html, { platform: "wordpress" }).html;
+  assert.equal(
+    wp(
+      '<div class="wp-block-button"><a class="b" href="/known">Apply</a></div>',
+    ),
+    '<simple-cta label="Apply" link="known"></simple-cta>',
+  );
+  assert.equal(
+    wp("<blockquote><p>So it goes.</p><cite>\u2014 K. V.</cite></blockquote>"),
+    '<block-quote citation="K. V."><p>So it goes.</p></block-quote>',
+  );
+  assert.equal(
+    wp(
+      '<figure><img src="/a.jpg" alt="A lake"><figcaption>Dawn</figcaption></figure>',
+    ),
+    '<media-image source="https://a.example/a.jpg" alt="A lake" caption="Dawn"></media-image>',
+  );
+  assert.match(
+    wp(
+      '<figure class="wp-block-gallery"><img src="/a.jpg" alt="A"><img src="/b.jpg" alt="B"></figure>',
+    ),
+    /^<image-gallery mode="masonry">(<media-image [^>]*><\/media-image>){2}<\/image-gallery>$/,
+  );
+  assert.equal(
+    wp(
+      '<iframe src="https://www.youtube-nocookie.com/embed/abc?rel=0" title="Tour"></iframe>',
+    ),
+    '<video-player source="https://www.youtube.com/watch?v=abc" media-title="Tour"></video-player>',
+  );
+  assert.equal(
+    wp(
+      '<pre><code class="language-js">if (a &lt; b) {\n  <span class="k">go</span>();\n}</code></pre>',
+    ),
+    '<code-sample type="javascript" copy-clipboard-button><template preserve-content="preserve-content">if (a &lt; b) {\n  go();\n}</template></code-sample>',
+  );
+});
+
+test("convert: what a page says opens what becomes a collapse, wherever it is, and an empty one keeps its words", () => {
+  const { html } = converted(
+    `<details><summary>When?</summary><p>At noon.</p></details>
+     <h3><button aria-controls="p1">Where?</button></h3><div id="p1" hidden><p>By the lake.</p></div>
+     <button aria-controls="p2">A question nobody ever answered here</button><div id="p2"></div>
+     <details></details>`,
+  );
+  assert.ok(
+    html.includes(
+      '<a11y-collapse heading="When?" heading-button><p>At noon.</p></a11y-collapse>',
+    ),
+  );
+  assert.ok(
+    html.includes(
+      '<a11y-collapse heading="Where?" heading-button><p>By the lake.</p></a11y-collapse>',
+    ),
+  );
+  assert.ok(html.includes("A question nobody ever answered here"));
+  assert.ok(!html.includes("<h3></h3>"));
+  assert.equal(
+    converted(
+      '<div class="docusaurus-mt-lg tabs-container"><ul role="tablist"><li role="tab">npm</li><li role="tab">Yarn</li></ul><div><div role="tabpanel"><p>one</p></div><div role="tabpanel"><p>two</p></div></div></div>',
+      { answers: { "tabs-container": "tabs" } },
+    ).html,
+    '<a11y-tabs><a11y-tab label="npm"><p>one</p></a11y-tab><a11y-tab label="Yarn"><p>two</p></a11y-tab></a11y-tabs>',
+  );
+});
+
+test("convert: menus and forms are left out and said to be, writing beside or inside one is not", () => {
+  const menu =
+    '<nav><a href="/a">Alpha</a><a href="/b">Beta</a></nav>' +
+    `<p>${PROSE.repeat(2)}</p>`;
+  const left = converted(menu);
+  assert.ok(!left.html.includes("Alpha"));
+  assert.equal(left.notes[0].what, "left out");
+  assert.equal(left.omitted.size, 1);
+  // an answer in a <nav>, as Webflow has it
+  assert.ok(
+    converted(`<nav><p>${PROSE.repeat(2)}</p></nav><p>x</p>`).html.includes(
+      "lake",
+    ),
+  );
+  const form = converted(
+    `<p>${PROSE}</p><form><label>Name <input name="n" value="secret"></label></form>`,
+  );
+  assert.deepEqual(
+    form.notes.map((n) => n.what),
+    ["form"],
+  );
+  assert.ok(!/Name|secret/.test(form.html));
+  // a system that wraps every page in one form
+  assert.ok(
+    converted(
+      `<form><input type="hidden"><p>${PROSE.repeat(20)}</p></form>`,
+    ).html.includes("lake"),
+  );
+});
+
+test("convert: nothing is made up for a picture without alt text, and an icon that means nothing is dropped", () => {
+  const { html, notes } = converted(
+    '<img src="/a.jpg"><img src="/b.jpg" alt=""><img src="/plus.svg" alt="">',
+  );
+  assert.equal((html.match(/alt=""/g) || []).length, 2);
+  assert.ok(!html.includes("plus.svg"));
+  assert.deepEqual(notes, [{ what: "alt", src: "https://a.example/a.jpg" }]);
+});
+
+test("convert: an answer goes before what a name seems to be", () => {
+  const html = `<div class="paragraph--type--odd"><h3>One</h3><p>Text</p><a href="/known">More</a></div><p>${PROSE}</p>`;
+  assert.ok(
+    converted(html, { platform: "drupal" }).notes.some(
+      (n) => n.what === "unknown part" && n.name === "paragraph--type--odd",
+    ),
+  );
+  assert.match(
+    converted(html, {
+      platform: "drupal",
+      answers: { "paragraph--type--odd": "card" },
+    }).html,
+    /^<ddd-card title="One" href="known" label="More"><p>Text<\/p><\/ddd-card>/,
+  );
+});
+
+test("convert: a page's address and a video's own address", () => {
+  assert.equal(slugOf("https://a.example/About Us/Team.aspx"), "about-us/team");
+  assert.equal(slugOf("https://a.example/"), "home");
+  assert.equal(slugOf("https://a.example/x/search"), "page-x/search");
+  assert.equal(
+    videoOf("https://player.vimeo.com/video/12?h=a"),
+    "https://vimeo.com/12",
+  );
+  assert.equal(videoOf("https://a.example/page"), "");
+  assert.equal(
+    pictureOf(
+      parseHtml(
+        '<img src="https://static.wixstatic.com/media/a~mv2.jpg/v1/fill/w_49,h_12,blur_2/a.jpg">',
+      ).children[0],
+      "https://a.example/",
+    ),
+    "https://static.wixstatic.com/media/a~mv2.jpg",
+  );
+});
+
+test("convert: a site becomes a tree with its front page first, links that hold, and a list of moved addresses", () => {
+  const page = (url, body) => ({
+    page: readPage(url, `<main>${body}</main>`),
+    blueprint: { body: "main", title: "h1" },
+    title: url.split("/").pop() || "Front",
+  });
+  const c = convertSite(
+    [
+      page(
+        "https://a.example/docs/one.html",
+        '<h2 id="part">Part</h2><p><a href="#part">down</a> or <a href="#gone">lost</a></p>',
+      ),
+      page(
+        "https://a.example/docs",
+        '<p><a href="/docs/one.html#part">part</a> or <a href="/docs/one.html#no">none</a></p>',
+      ),
+      page("https://a.example/", "<p>Welcome</p>"),
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example/",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  assert.deepEqual(
+    c.items.map((i) => [i.slug, i.indent, i.order]),
+    [
+      ["home", 0, 0],
+      ["docs/one", 1, 0],
+      ["docs", 0, 1],
+    ],
+  );
+  const by = (slug) => c.items.find((i) => i.slug === slug);
+  assert.equal(by("docs/one").parent, by("docs").id);
+  assert.ok(
+    by("docs/one").content.includes('<a href="docs/one#part">down</a> or lost'),
+  );
+  assert.ok(
+    by("docs").content.includes(
+      '<a href="docs/one#part">part</a> or <a href="docs/one">none</a>',
+    ),
+  );
+  assert.deepEqual(c.redirects, [{ from: "/docs/one.html", to: "docs/one" }]);
+  assert.ok(c.pages.every((p) => p.kept === 1));
+});
+
+test("command: convert writes items site:items-import takes, and keeps answers about parts in a file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-convert-"));
+  const run = (options) =>
+    runBlueprint(
+      {
+        arguments: { action: "convert", target: "https://one.example/" },
+        options,
+      },
+      dir,
+      { ...serve(wordpress("one.example", "Lake")), wait: async () => {} },
+    );
+  const { data } = await run({ items: "items.json", parts: "parts.json" });
+  const items = JSON.parse(
+    fs.readFileSync(path.join(dir, "items.json"), "utf8"),
+  );
+  assert.deepEqual(items, data.converted.items);
+  assert.equal(items[0].slug, "home");
+  assert.equal(new Set(items.map((i) => i.slug)).size, items.length);
+  assert.ok(items.length > 4 && items.every((i) => i.title && i.content));
+  assert.ok(data.converted.pages.every((p) => p.kept >= 0.95));
+  assert.equal(
+    typeof JSON.parse(fs.readFileSync(path.join(dir, "parts.json"), "utf8")),
+    "object",
+  );
+  fs.writeFileSync(path.join(dir, "parts.json"), '{"thing":"crad"}');
+  await assert.rejects(run({ parts: "parts.json" }), /crad.*card/s);
+  fs.writeFileSync(path.join(dir, "parts.json"), "[1]");
+  await assert.rejects(run({ parts: "parts.json" }), /parts\.json/);
+  fs.rmSync(dir, { recursive: true });
 });
 
 test("the shipped library holds selectors that parse, on platforms the scan can name, and no site's words", () => {
