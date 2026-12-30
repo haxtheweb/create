@@ -10,7 +10,13 @@ import { find, parseHtml, selectAll, selectOne, textOf } from "./html.js";
 import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
 import { colorOf, hexOf, splitTop } from "./css.js";
-import { contrast, footOf, mainMenu } from "./design.js";
+import {
+  contrast,
+  footOf,
+  hangsUnder,
+  headOfItem,
+  mainMenu,
+} from "./design.js";
 
 const escape = (s) =>
   String(s)
@@ -1537,6 +1543,42 @@ export function wordsIn(html) {
   return out.join(" ");
 }
 
+const HEADING = /^h[1-6]$/;
+/** The heading that is all an element says, or null. */
+function onlyHeading(n) {
+  const h = HEADING.test(n.tag) ? n : find(n, (x) => HEADING.test(x.tag))[0];
+  return h && textOf(h) && textOf(h) === textOf(n) ? h : null;
+}
+
+/**
+ * What a link of a menu is under, nearest first: the headings of the columns it is in and the items whose lists or boxes
+ * hold it. Each is { key, head }: the element it was found by and the words that name it.
+ */
+function headsOver(a, nav) {
+  const out = [];
+  const add = (key, head) => {
+    const last = out[out.length - 1];
+    // a box that opens under "Study" and says "Study" again at its top is one level, not two
+    if (last && textOf(last.head) === textOf(head)) out.pop();
+    out.push({ key, head });
+  };
+  for (let x = a; x && x !== nav; x = x.parent) {
+    if (x.tag === "li") {
+      const head = headOfItem(x);
+      if (hangsUnder(a, head, x)) add(x, head);
+    }
+    const row = (x.parent && x.parent.children) || [];
+    if (x.tag === "li" || onlyHeading(x)) continue;
+    for (let i = row.indexOf(x) - 1; i >= 0; i--) {
+      const h = typeof row[i] === "string" ? null : onlyHeading(row[i]);
+      if (!h) continue;
+      add(h, find(h, (n) => n.tag === "a" && textOf(n))[0] || h);
+      break;
+    }
+  }
+  return out;
+}
+
 /**
  * Convert a scanned site. `pages` is [{ page, blueprint, title }] with an answer, `home` the address of its first page,
  * `menu` the menu's selector or null. Returns { items, pages, notes, redirects }: JSON Outline Schema items `hax site site:items-import` takes.
@@ -1589,16 +1631,6 @@ export function convertSite(
   const labels = new Map();
   const firstRow = new Set();
   if (nav) {
-    const linkOf = (li) =>
-      find(
-        li,
-        (n) => n.tag === "a" || n.tag === "button" || n.tag === "span",
-      ).find((n) => {
-        // its own words, not those of a list it holds
-        for (let up = n.parent; up && up !== li; up = up.parent)
-          if (up.tag === "ul" || up.tag === "li") return false;
-        return textOf(n);
-      });
     const addressOf = (n) =>
       (n &&
         n.tag === "a" &&
@@ -1613,17 +1645,15 @@ export function convertSite(
       position.set(to, position.size);
       labels.set(to, textOf(a));
       let at = to;
-      let li = a.parent;
-      while (li && li !== nav && li.tag !== "li") li = li.parent;
-      for (let up = li && li.parent; up && up !== nav; up = up.parent) {
-        if (up.tag !== "li") continue;
-        const head = linkOf(up);
-        if (!head || head === a) continue;
+      for (const { key, head } of headsOver(a, nav)) {
         const above = addressOf(head);
         if (above === home) continue;
-        const known = above && slugs.has(above) ? above : sectionOf.get(up);
+        const known = above && slugs.has(above) ? above : sectionOf.get(key);
         if (known) {
-          if (known !== at) under.set(at, known);
+          // a page the menu has twice can be named as the head of what it is itself under
+          let x = known;
+          while (x && x !== at) x = under.get(x);
+          if (!x) under.set(at, known);
           break;
         }
         const label = textOf(head);
@@ -1634,9 +1664,9 @@ export function convertSite(
         while (used.has(slug)) slug += "-1";
         used.add(slug);
         slugs.set(url, slug);
-        sectionOf.set(up, url);
+        sectionOf.set(key, url);
         sections.push({ url, title: label, address: above });
-        position.set(url, position.get(to) - 0.5);
+        position.set(url, position.get(at) - 0.01);
         under.set(at, url);
         at = url;
       }
@@ -1649,8 +1679,9 @@ export function convertSite(
     for (const li of list ? list.children.filter((c) => c.tag === "li") : []) {
       const from = first.page.at || first.page.url;
       const links = find(li, (n) => n.tag === "a");
-      const a = links.find((n) => textOf(n));
-      const leads = a && !attr(a, "href").startsWith("#");
+      // a button that opens a menu leads nowhere; the first link in what it opens is not its page
+      const a = headOfItem(li);
+      const leads = a && a.tag === "a" && !attr(a, "href").startsWith("#");
       const to = leads ? sameSite(attr(a, "href"), from) : "";
       if (to && to === home) continue;
       const known = to && slugs.has(to) ? to : sectionOf.get(li);
