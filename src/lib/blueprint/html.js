@@ -33,6 +33,8 @@ const NAMED = {
   quot: '"',
   apos: "'",
   nbsp: "\u00a0",
+  para: "\u00b6",
+  sect: "\u00a7",
   ndash: "\u2013",
   mdash: "\u2014",
   rsquo: "\u2019",
@@ -51,7 +53,8 @@ const NAMED = {
 
 export function decode(text) {
   return String(text).replace(
-    /&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+));?/gi,
+    // a name with no ";" before "=" is a parameter in an address (?a=1&copy=2), not a character
+    /&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|([a-z]+)(?![a-z]*=));?/gi,
     (all, hex, dec, name) => {
       if (name)
         return Object.prototype.hasOwnProperty.call(NAMED, name.toLowerCase())
@@ -130,6 +133,7 @@ export function parseHtml(source) {
   const text = (t) => {
     if (t !== "") cur.children.push(t);
   };
+  let body = null;
   const closeOpen = (names, stop) => {
     for (let n = cur; n.parent; n = n.parent) {
       if (names.includes(n.tag)) {
@@ -180,10 +184,22 @@ export function parseHtml(source) {
     }
     const t = readTag(s, lt + 1);
     if (!t) break;
+    // a page has one body: a second tag for it (left by old browser switches) only adds its attributes to the first,
+    // and either one ends the head, as in a browser
+    if (t.tag === "body") {
+      i = t.end;
+      if (body) {
+        for (const [k, v] of t.attrs)
+          if (!body.attrs.has(k)) body.attrs.set(k, v);
+        continue;
+      }
+      while (cur.parent && cur.tag !== "html") cur = cur.parent;
+    }
     if (ENDS_P.has(t.tag) && cur.tag === "p") cur = cur.parent;
     if (CLOSES[t.tag]) while (closeOpen(CLOSES[t.tag], BOUNDARY));
     const el = { tag: t.tag, attrs: t.attrs, children: [], parent: cur };
     cur.children.push(el);
+    if (t.tag === "body") body = el;
     i = t.end;
     if (RAW.has(t.tag)) {
       const close = lower.indexOf(`</${t.tag}`, i);
