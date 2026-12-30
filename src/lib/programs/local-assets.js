@@ -569,6 +569,13 @@ export function shipLocalAssets(out, source = installedFrontEnd()) {
       full === path.join(out, "assets") ||
       full === path.join(out, "wc-registry.json"),
   );
+  // the scripts of the plugins the copy carries: their icons and imports come
+  // from the front-end build too
+  walkFiles(path.join(out, "files", "haxcms-managed", "plugins"), (file) => {
+    if (/\.m?js$/i.test(file)) {
+      content.push({ file, text: readText(file) });
+    }
+  });
   const tracer = new Tracer(
     source,
     languagesOf(

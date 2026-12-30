@@ -209,6 +209,18 @@ test("a custom theme's package imports are followed", (t) => {
   assert.ok(has(s, `${H}unused/unused.js`));
 });
 
+test("the plugins the copy carries bring their icons and imports", (t) => {
+  const s = setup(t, "<p>x</p>", {
+    "files/haxcms-managed/plugins/tips/tip-jar.js": `import "${H}unused/unused.js"; header({ icon: "icons:alarm" });`,
+    // an upload is a download, not code the site runs
+    "files/mine.js": 'header({ icon: "icons:settings" });',
+  });
+  shipLocalAssets(s.out, s.source);
+  assert.ok(has(s, `${H}simple-icon/lib/svgs/icons/alarm.svg`));
+  assert.ok(has(s, `${H}unused/unused.js`));
+  assert.ok(!has(s, `${H}simple-icon/lib/svgs/icons/settings.svg`));
+});
+
 test("a site can not name a file outside the front end", (t) => {
   const s = setup(t, "<p>x</p>", {
     "custom/build/custom.es6.js":
