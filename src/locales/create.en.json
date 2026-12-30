@@ -941,7 +941,7 @@
   "siteBuildStaticNoBuild": "--cdn ./ but {out} has no build/ folder: the published site will not load. Copy a HAX front-end build into build/, or leave --cdn off to load it from the CDN.",
   "siteBuildStaticNoRenderer": "This haxcms-nodejs has no page renderer; update the HAX CLI to render each page",
   "siteBuildStaticShells": "Drew the site's theme into {drawn} pages ({failed} without it)",
-  "siteBuildStaticLiveOnly": "{count} pages use {title} blocks that need the live site: {pages}. The static copy shows a notice there instead.",
+  "siteBuildStaticLiveOnly": "Pages using {title} blocks that need the live site: {count} ({pages}). The static copy shows a notice there instead.",
   "siteBuildStaticLiveUrlInvalid": "--live-url takes a web address that starts with http:// or https://, not \"{url}\"",
   "siteBuildStaticInstallConfirm": "Install the theme's code to draw it into the static pages? (npm install {packages})",
   "siteBuildStaticShellsInstalled": "Installed the theme's code ({count} packages) to draw the pages",
