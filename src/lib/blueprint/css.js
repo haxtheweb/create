@@ -11,6 +11,7 @@ const INHERITED = new Set([
   "font-family",
   "font-size",
   "font-weight",
+  "text-align",
   "text-transform",
 ]);
 const KEPT = new Set([
@@ -27,6 +28,7 @@ const KEPT = new Set([
   "float",
   "grid-column",
   "grid-template-columns",
+  "height",
   "max-width",
   "position",
   "visibility",

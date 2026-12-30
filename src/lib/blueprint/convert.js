@@ -12,6 +12,7 @@ import { pictureOf, samePicture } from "./review.js";
 import { colorOf, hexOf, splitTop } from "./css.js";
 import {
   contrast,
+  fillOf,
   footOf,
   hangsUnder,
   headOfItem,
@@ -39,6 +40,22 @@ const isWriting = (n) => {
 };
 
 /** A line's text without the breaks and spaces around it, and with no more than one blank line in a row inside. */
+/** Whether words are one phrase said six times or more and nothing else. */
+function isPattern(text) {
+  const all = words(text);
+  for (let size = 1; size <= 8 && size * 6 <= all.length; size++)
+    if (all.every((w, i) => w === all[i % size])) return true;
+  return false;
+}
+
+/** The words of a checkbox that opens and closes something: a control, not something the page says. */
+const isToggle = (n, near) =>
+  n.tag === "label" &&
+  attr(n, "for") &&
+  find(near, (x) => x.tag === "input" && attr(x, "id") === attr(n, "for")).some(
+    (x) => attr(x, "type") === "checkbox",
+  );
+
 function tidyBreaks(html) {
   const pieces = html.split("<br>").map((x) => x.trim());
   while (pieces.length && !pieces[0]) pieces.shift();
@@ -487,9 +504,11 @@ export function convertBody(body, without, context) {
   };
 
   // ---- blocks ----
+  const fills = new Map();
   const solid = (n) => {
-    const c = colorOf(styled(n, "background-color"));
-    return c && c[3] >= 0.5 ? hexOf(c) : "";
+    if (!styleOf) return "";
+    if (!fills.has(n)) fills.set(n, fillOf(n, styleOf));
+    return fills.get(n);
   };
   const behind = (n) => {
     for (let x = n; x && x.attrs; x = x.parent) {
@@ -529,8 +548,19 @@ export function convertBody(body, without, context) {
       .map((c) => inline([c]).trim())
       .filter(Boolean)
       .join(" | ")}</p>`;
+  // words set in the middle stay there; HAX's own headings and paragraphs start at the side
+  const middle = (n) =>
+    n && !context.menus && styled(n, "text-align") === "center"
+      ? "center"
+      : undefined;
+  const owners = new Map(
+    [body, ...find(body, () => true)].map((n) => [n.children, n]),
+  );
   const blocks = (nodes, linked = "") => {
     const out = [];
+    const owner =
+      owners.get(nodes) ||
+      (nodes.find((c) => typeof c !== "string") || {}).parent;
     let run = [];
     const flush = () => {
       // links side by side with nothing between them were buttons in a row
@@ -561,7 +591,13 @@ export function convertBody(body, without, context) {
           html.replace(/&(nbsp|#160|zwnj|zwj|#820[345]);/g, ""),
         )
       )
-        out.push(`<p>${linked ? tag("a", { href: linked }, html) : html}</p>`);
+        out.push(
+          tag(
+            "p",
+            { "data-text-align": middle(owner) },
+            linked ? tag("a", { href: linked }, html) : html,
+          ),
+        );
     };
     for (const c of nodes) {
       if (typeof c !== "string" && (!live(c) || (GONE.has(c.tag) && !read(c))))
@@ -581,8 +617,8 @@ export function convertBody(body, without, context) {
   // the inside of a list item or a cell: one paragraph alone needs no <p>
   const within = (n) => {
     const html = blocks(n.children);
-    return html.length === 1 && /^<p>[^]*<\/p>$/.test(html[0])
-      ? html[0].slice(3, -4)
+    return html.length === 1 && /^<p( [^>]*)?>[^]*<\/p>$/.test(html[0])
+      ? html[0].replace(/^<p[^>]*>|<\/p>$/g, "")
       : html.join("");
   };
   const less = (n, what, build) => {
@@ -603,17 +639,43 @@ export function convertBody(body, without, context) {
     // What is hidden and said nowhere else (an answer, a tab) is content and stays
     const hidden = find(
       body,
-      (n) => styled(n, "display") === "none" && textOf(n) && !without.has(n),
+      (n) =>
+        (styled(n, "display") === "none" ||
+          styled(n, "visibility") === "hidden") &&
+        textOf(n) &&
+        !without.has(n),
     );
+    const flat = (t) => t.toLowerCase().replace(/\s+/g, " ").trim();
+    const drop = (n) => {
+      gone.add(n);
+      omitted.add(n);
+    };
     if (hidden.length) {
-      const flat = (t) => t.toLowerCase().replace(/\s+/g, " ");
-      const shown = flat(textOf(body, new Set([...without, ...hidden])));
-      for (const n of hidden)
-        if (shown.includes(flat(textOf(n)))) {
-          gone.add(n);
-          omitted.add(n);
+      // the first lines of something, shown until it is opened: the whole of it is what the page says
+      for (const n of hidden) {
+        const all = flat(textOf(n));
+        const row = (n.parent && n.parent.children) || [];
+        for (const x of row.slice(0, row.indexOf(n)).slice(-4)) {
+          if (typeof x === "string" || hidden.includes(x)) continue;
+          const start = flat(
+            textOf(x, new Set(find(x, (y) => isToggle(y, n.parent)))),
+          ).replace(/[\s.\u2026]+$/, "");
+          if (start.length < 40 || !all.startsWith(start)) continue;
+          drop(x);
+          find(n, (y) => isToggle(y, n.parent)).forEach(drop);
         }
+      }
+      const shown = flat(textOf(body, new Set([...without, ...hidden])));
+      for (const n of hidden) if (shown.includes(flat(textOf(n)))) drop(n);
     }
+    // a phrase said over and over behind the page is a pattern made of words
+    for (const n of find(body, (x) =>
+      /absolute|fixed/.test(styled(x, "position")),
+    ))
+      if (isPattern(textOf(n))) {
+        drop(n);
+        note("left out", { kind: "pattern", words: textOf(n).slice(0, 80) });
+      }
   }
   // the name a menu has for screen readers only is not something to print over it
   if (context.menus)
@@ -1178,8 +1240,10 @@ export function convertBody(body, without, context) {
     const fill = solid(n);
     if (!fill || contrast(fill, behind(n.parent)) < 1.05) return "";
     const size = words(said(n)).length;
-    // most of a page on a colour is what the page looks like; a word or two is a label
-    return size >= 3 && size < whole * 0.7 ? fill : "";
+    // most of a page on a colour is what the page looks like, unless it is nothing like the rest of the site; a word or
+    // two is a label
+    const apart = context.background && contrast(fill, context.background) >= 3;
+    return size >= 3 && (apart || size < whole * 0.7) ? fill : "";
   };
   const inSlot = (html, i) =>
     html.replace(/^<([\w-]+)/, `<$1 slot="col-${i + 1}"`);
@@ -1296,7 +1360,7 @@ export function convertBody(body, without, context) {
             ? ""
             : tag(
                 level,
-                { id },
+                { id, "data-text-align": middle(n) },
                 linked ? tag("a", { href: linked }, html) : html,
               ),
         ];
@@ -1462,7 +1526,11 @@ export function convertBody(body, without, context) {
         const words = inline(n.children, true).trim();
         for (const x of links) gone.delete(x);
         return [
-          tag(`h${level}`, { id: anchorOf(n) }, words),
+          tag(
+            `h${level}`,
+            { id: anchorOf(n), "data-text-align": middle(n) },
+            words,
+          ),
           `<p>${links
             .map((x) => inline([x]).trim())
             .filter(Boolean)
@@ -1477,7 +1545,7 @@ export function convertBody(body, without, context) {
       return [
         tag(
           `h${level}`,
-          { id: anchorOf(n) },
+          { id: anchorOf(n), "data-text-align": middle(n) },
           linked ? tag("a", { href: linked }, html) : html,
         ),
       ];
@@ -1505,7 +1573,7 @@ export function convertBody(body, without, context) {
       ({ label }) => !/^(a|label)$/.test(label.tag),
     ),
   ).join("\n");
-  return { html, notes, omitted };
+  return { html, notes, omitted, titled };
 }
 
 /** The share of a text's words that are in another, each counted as often as it is there. */
@@ -1622,13 +1690,34 @@ function headsOver(a, nav) {
   return out;
 }
 
+/** What the site is called: what it says itself, else the part of its first page's title that other pages' share. */
+function siteTitle({ page, title }, pages) {
+  const said = find(
+    page.root,
+    (n) => n.tag === "meta" && attr(n, "property") === "og:site_name",
+  )[0];
+  if (said && attr(said, "content")) return attr(said, "content");
+  const split = (s) =>
+    (s || "")
+      .split(/\s+[|\u2013\u2014\u00b7:-]\s+|\s*\|\s*/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  const others = pages.slice(1).flatMap((p) => split(p.page.title));
+  const shared = split(page.title)
+    .map((x) => [x, others.filter((o) => o === x).length])
+    .sort((a, b) => b[1] - a[1])[0];
+  return shared && shared[1] > 1
+    ? shared[0]
+    : title.replace(/[\s|\u2013\u2014\u00b7:-]+$/, "");
+}
+
 /**
  * Convert a scanned site. `pages` is [{ page, blueprint, title }] with an answer, `home` the address of its first page,
  * `menu` the menu's selector or null. Returns { items, pages, notes, redirects }: JSON Outline Schema items `hax site site:items-import` takes.
  */
 export function convertSite(
   pages,
-  { platform, answers, menu, home, sameSite, bands },
+  { platform, answers, menu, home, sameSite, bands, background },
 ) {
   const scheme = schemeFor(pages, platform);
   const slugs = new Map();
@@ -1691,7 +1780,15 @@ export function convertSite(
     for (const a of find(nav, (n) => n.tag === "a")) {
       const to = addressOf(a);
       if (heads.has(to) && heads.get(to) !== a) continue;
-      if (to === home && textOf(a)) homeInMenu = true;
+      if (to === home && textOf(a)) {
+        homeInMenu = true;
+        // a link home further along is a language or a version to choose
+        const [head] = heads.values();
+        if (a === head && !attr(a, "lang") && !attr(a, "hreflang")) {
+          labels.set(home, textOf(a));
+          firstRow.add(home);
+        }
+      }
       if (!to || !slugs.has(to) || position.has(to) || to === home) continue;
       position.set(to, position.size);
       labels.set(to, textOf(a));
@@ -1760,6 +1857,53 @@ export function convertSite(
       firstRow.add(url);
     }
   }
+  // what a browser's tab says is written for search engines; a title is what a reader sees, or what the menu calls it
+  const seen = new Map();
+  const times = new Map();
+  for (const { page, blueprint, title } of pages) {
+    times.set(title, (times.get(title) || 0) + 1);
+    seen.set(
+      page.url,
+      (blueprint.title && blueprint.title !== "title") ||
+        find(page.root, (n) => HEADING.test(n.tag)).some(
+          (h) => textOf(h).toLowerCase() === title.toLowerCase(),
+        ),
+    );
+  }
+  // pages that all have the same title are told apart by what the links to them say
+  const called = new Map();
+  const leads = new Map();
+  if ([...times.values()].some((n) => n > 1))
+    for (const { page } of pages)
+      for (const a of find(page.root, (n) => n.tag === "a")) {
+        const text = textOf(a);
+        if (text.length > 60 || !/\p{L}{3}/u.test(text)) continue;
+        const to = sameSite(attr(a, "href"), page.at || page.url);
+        if (!slugs.has(to) || to === page.url) continue;
+        if (!called.has(to)) called.set(to, new Map());
+        const by = called.get(to);
+        if (!by.has(text)) by.set(text, new Set());
+        by.get(text).add(page.url);
+        if (!leads.has(text)) leads.set(text, new Set());
+        leads.get(text).add(to);
+      }
+  const nameOf = (url, title) => {
+    const label = labels.get(url) || "";
+    const alone = times.get(title) < 2;
+    if (seen.get(url) && alone) return "";
+    const same = [...labels.values()].filter((x) => x === label).length;
+    if (label && label.length <= 60 && (alone || (label !== title && same < 2)))
+      return label;
+    if (alone || !called.has(url)) return "";
+    // "Next" and "English" lead to many pages, and a link in one sentence is not a name
+    const best = [...called.get(url)]
+      .filter(
+        ([text, by]) =>
+          text !== title && by.size > 2 && leads.get(text).size === 1,
+      )
+      .sort((a, b) => b[1].size - a[1].size)[0];
+    return best ? best[0] : "";
+  };
   const order = [
     ...pages,
     ...sections.map((x) => ({
@@ -1777,6 +1921,7 @@ export function convertSite(
     order.map((p, i) => [slugs.get(p.page.url), `item-${i + 1}`]),
   );
   const report = [];
+  let frontTitled = true;
   const notes = [];
   const siblings = new Map();
   const items = [];
@@ -1794,6 +1939,7 @@ export function convertSite(
           answers,
           styleOf,
           bands,
+          background,
           url: page.at || page.url,
           title,
           altFor: (src) => alts.get(samePicture(src)) || "",
@@ -1808,11 +1954,13 @@ export function convertSite(
           },
         })
       : { html: "", notes: [], omitted: new Set() };
+    if (page.url === home && body) frontTitled = made.titled;
+    const name = section ? "" : nameOf(page.url, title);
     const kept =
       body && !made.omitted.has(body)
         ? shareKept(
             said(body, new Set([...without, ...made.omitted])),
-            `${title} ${wordsIn(made.html)}`,
+            `${title} ${name} ${wordsIn(made.html)}`,
           )
         : made.html || made.omitted.size
           ? 1
@@ -1835,6 +1983,7 @@ export function convertSite(
     const label = labels.get(page.url) || "";
     const short =
       firstRow.has(page.url) &&
+      (section || seen.get(page.url)) &&
       label &&
       label.length <= 30 &&
       title.length > label.length;
@@ -1842,7 +1991,7 @@ export function convertSite(
       made.html = `<h2>${escape(title)}</h2>${made.html ? `\n${made.html}` : ""}`;
     items.push({
       id: ids.get(slug),
-      title: (short ? label : title) || slug,
+      title: name || (short ? label : title) || slug,
       slug,
       parent,
       order: n,
@@ -1919,6 +2068,9 @@ export function convertSite(
   for (const i of items) i.indent = deep(i);
   return {
     items,
+    title: first ? siteTitle(first, pages) : "",
+    // false when the first page does not say its own title, as most front pages do not
+    frontTitled,
     pages: report,
     sections: sections.length,
     footer,
