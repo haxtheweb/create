@@ -1,245 +1,269 @@
 {
-  "about": "Sites to seed the blueprint library with, three per platform. `platform` is what each is expected to run; `hax blueprint seed` checks it and marks a site that has moved with ??. `source` is where the claim comes from.",
+  "about": "Sites to seed the blueprint library with. `platform` is what a site is expected to run, three sites to a platform; `hax blueprint seed` checks it and marks a site it could not confirm with ??. `source` is where the claim comes from, and `confirmed` the day a scan last agreed with it; a site without one is a candidate nobody has checked. `group` names sites of one organization, which are also counted together: they show whether blueprints carry over inside an organization.",
   "sites": [
     {
       "url": "https://www.ilovechickpea.ca/",
       "platform": "wix",
       "kind": "restaurant",
-      "source": "https://www.sitebuilderreport.com/wix-examples"
+      "source": "https://www.sitebuilderreport.com/wix-examples",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://www.samaschool.org/",
+      "url": "http://lbbc.com/",
       "platform": "wix",
-      "kind": "nonprofit",
-      "source": "https://www.sitebuilderreport.com/wix-examples"
+      "kind": "camp",
+      "source": "https://www.sitebuilderreport.com/weebly-examples",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://www.mintspringsfarm.net/",
+      "url": "https://www.catrike.com/",
       "platform": "wix",
-      "kind": "event venue",
-      "source": "https://www.sitebuilderreport.com/wix-examples"
+      "kind": "trike maker",
+      "source": "https://www.sitebuilderreport.com/wix-examples",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://museumofvancouver.ca/",
       "platform": "squarespace",
       "kind": "museum",
-      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
+      "source": "https://www.tooltester.com/en/blog/squarespace-website-examples",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://dudleysnyc.com/",
+      "url": "https://www.themuddlersclubbelfast.com/",
       "platform": "squarespace",
       "kind": "restaurant",
       "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
     },
     {
-      "url": "https://creativeartworks.org/",
+      "url": "https://www.alexhonnold.com/",
       "platform": "squarespace",
-      "kind": "nonprofit",
+      "kind": "personal site",
       "source": "https://www.tooltester.com/en/blog/squarespace-website-examples"
-    },
-    {
-      "url": "https://sgvhumane.org/",
-      "platform": "godaddy",
-      "kind": "animal shelter",
-      "source": "https://www.sitebuilderreport.com/godaddy-examples"
     },
     {
       "url": "https://stpaulwilkesboro.org/",
       "platform": "godaddy",
       "kind": "church",
+      "source": "https://www.sitebuilderreport.com/godaddy-examples",
+      "confirmed": "2026-12-29"
+    },
+    {
+      "url": "https://cocoriverorganics.com/",
+      "platform": "godaddy",
+      "kind": "soap maker",
       "source": "https://www.sitebuilderreport.com/godaddy-examples"
     },
     {
-      "url": "https://bombaywok.com/",
+      "url": "https://womenworkingintechnology.org/",
       "platform": "godaddy",
-      "kind": "restaurant",
+      "kind": "nonprofit",
       "source": "https://www.sitebuilderreport.com/godaddy-examples"
     },
     {
       "url": "https://news.harvard.edu/gazette/",
       "platform": "wordpress",
       "kind": "university news",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://blog.mozilla.org/",
       "platform": "wordpress",
       "kind": "company blog",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.nasa.gov/",
       "platform": "wordpress",
       "kind": "large agency site",
-      "source": "general knowledge"
-    },
-    {
-      "url": "https://www.ox.ac.uk/",
-      "platform": "drupal",
-      "kind": "university",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.rutgers.edu/",
       "platform": "drupal",
       "kind": "university",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://drupal.uw.edu/",
       "platform": "drupal",
       "kind": "university user group",
-      "source": "https://drupal.uw.edu/wiki/drupal-sites-uw"
+      "source": "https://drupal.uw.edu/wiki/drupal-sites-uw",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.vouschurch.com/",
       "platform": "webflow",
       "kind": "church",
-      "source": "https://www.flowninja.com/blog/webflow-showcase"
+      "source": "https://www.flowninja.com/blog/webflow-showcase",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.dwellito.com/",
       "platform": "webflow",
       "kind": "marketplace",
-      "source": "https://www.flowninja.com/blog/webflow-showcase"
+      "source": "https://www.flowninja.com/blog/webflow-showcase",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.kubo-patisserie.com/",
       "platform": "webflow",
       "kind": "bakery",
-      "source": "https://www.flowninja.com/blog/webflow-showcase"
+      "source": "https://www.flowninja.com/blog/webflow-showcase",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.deathwishcoffee.com/",
       "platform": "shopify",
       "kind": "coffee",
-      "source": "https://wisepops.com/blog/shopify-stores"
+      "source": "https://wisepops.com/blog/shopify-stores",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://hiutdenim.co.uk/",
       "platform": "shopify",
       "kind": "clothing",
-      "source": "https://wisepops.com/blog/shopify-stores"
+      "source": "https://wisepops.com/blog/shopify-stores",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://tattly.com/",
       "platform": "shopify",
       "kind": "temporary tattoos",
-      "source": "https://wisepops.com/blog/shopify-stores"
+      "source": "https://wisepops.com/blog/shopify-stores",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://ofsds.org/",
+      "url": "http://kerlinbbq.com/",
       "platform": "weebly",
-      "kind": "animal rescue",
+      "kind": "restaurant",
       "source": "https://www.sitebuilderreport.com/weebly-examples"
     },
     {
-      "url": "http://lbbc.com/",
+      "url": "http://argyleyarnshop.com/",
       "platform": "weebly",
-      "kind": "camp",
+      "kind": "yarn shop",
       "source": "https://www.sitebuilderreport.com/weebly-examples"
     },
     {
-      "url": "https://eastshelbyvilleanimalclinic.com/",
+      "url": "http://awdsoa.org/",
       "platform": "weebly",
-      "kind": "veterinary clinic",
+      "kind": "high school",
       "source": "https://www.sitebuilderreport.com/weebly-examples"
     },
     {
       "url": "https://magazine.joomla.org/",
       "platform": "joomla",
       "kind": "magazine",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://showcase.joomla.org/",
       "platform": "joomla",
       "kind": "directory",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.circuitpaulricard.com/",
       "platform": "joomla",
       "kind": "race track",
-      "source": "https://showcase.joomla.org/browse-sites/25737.html"
+      "source": "https://showcase.joomla.org/browse-sites/25737.html",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.404media.co/",
       "platform": "ghost",
       "kind": "news",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.platformer.news/",
       "platform": "ghost",
       "kind": "newsletter",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://fromfilmerstofarmers.com/",
       "platform": "ghost",
       "kind": "personal blog",
-      "source": "https://bloggingguide.com/ghost-website-examples/"
+      "source": "https://bloggingguide.com/ghost-website-examples/",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://meteorites.fieldmuseum.org/",
       "platform": "google-sites",
       "kind": "museum collection",
-      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+      "source": "https://www.sitebuilderreport.com/google-sites-examples",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://www.pvft.org/",
       "platform": "google-sites",
       "kind": "teachers' organization",
-      "source": "https://www.sitebuilderreport.com/google-sites-examples"
+      "source": "https://www.sitebuilderreport.com/google-sites-examples",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://www.petersfieldhigh.com/",
+      "url": "https://www.japanday.org.nz/",
       "platform": "google-sites",
-      "kind": "school",
+      "kind": "festival",
       "source": "https://www.sitebuilderreport.com/google-sites-examples"
     },
     {
       "url": "https://testing.googleblog.com/",
       "platform": "blogger",
       "kind": "engineering blog",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://chromereleases.googleblog.com/",
       "platform": "blogger",
       "kind": "release notes",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://spoilerslost.blogspot.com/",
       "platform": "blogger",
       "kind": "fan blog",
-      "source": "https://temovision.com/top-blogs-hosted-on-blogger/"
+      "source": "https://temovision.com/top-blogs-hosted-on-blogger/",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://jekyllrb.com/",
       "platform": "jekyll",
       "kind": "documentation",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://choosealicense.com/",
       "platform": "jekyll",
       "kind": "reference",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
-      "url": "https://dmd.psu.edu/",
+      "url": "https://just-the-docs.com/",
       "platform": "jekyll",
-      "kind": "degree program",
+      "kind": "documentation",
       "source": "general knowledge"
     },
     {
       "url": "https://gohugo.io/",
       "platform": "hugo",
       "kind": "documentation",
-      "source": "general knowledge"
+      "source": "general knowledge",
+      "confirmed": "2026-12-29"
     },
     {
       "url": "https://letsencrypt.org/",
@@ -252,6 +276,59 @@
       "platform": "hugo",
       "kind": "documentation",
       "source": "https://kubernetes.io/blog/2018/05/05/hugo-migration/"
+    },
+    {
+      "url": "https://www.psu.edu/",
+      "kind": "university",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://www.psu.edu/president",
+      "kind": "president's office",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://bjc.psu.edu/",
+      "kind": "arena",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://sites.psu.edu/",
+      "kind": "blog network",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://hhd.psu.edu/",
+      "platform": "drupal",
+      "kind": "college",
+      "group": "penn-state",
+      "source": "scanned",
+      "confirmed": "2026-12-29"
+    },
+    {
+      "url": "https://ist.psu.edu/",
+      "kind": "college",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://www.engr.psu.edu/",
+      "kind": "college",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://arts.psu.edu/",
+      "kind": "college",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://agsci.psu.edu/",
+      "kind": "college",
+      "group": "penn-state"
+    },
+    {
+      "url": "https://dmd.psu.edu/",
+      "kind": "degree program",
+      "group": "penn-state"
     }
   ]
 }

@@ -162,11 +162,9 @@ export async function crawl(address, options) {
   const home = new URL(first.url || given.href);
   if (home.origin !== given.origin) robots = await robotsAt(home.origin);
   const pause = Math.max(delay, Math.min(robots.delay, 10) * 1000);
-  // sites like sites.google.com/view/name share a host: stay under the address given when it has a path
-  const base =
-    home.hostname === "sites.google.com"
-      ? home.pathname.split("/").slice(0, 3).join("/")
-      : "";
+  // an address with a path (example.edu/president, sites.google.com/view/name) is a site of its own on a host it
+  // shares: stay under that path
+  let base = pageAddress(home.href, home.href).slice(home.origin.length);
   const sameSite = (href, from) => {
     const a = pageAddress(href, from);
     if (!a) return "";
@@ -231,12 +229,17 @@ export async function crawl(address, options) {
   const start = keep(homeAddress, first);
 
   const usesMap = listed.size > 1;
-  const queue = usesMap
+  let queue = usesMap
     ? spread(
         [...listed].filter((u) => u !== homeAddress),
         max * 2,
       )
     : linksOf(start);
+  // nothing under the path given: it was one page of a site (example.edu/about), not a site of its own
+  if (base && !queue.length) {
+    base = "";
+    queue = linksOf(start);
+  }
   const found = new Set([homeAddress, ...(usesMap ? listed : queue)]);
   while (queue.length && pages.length < max) {
     const url = queue.shift();
@@ -246,7 +249,8 @@ export async function crawl(address, options) {
       skipped++;
       continue;
     }
-    await wait(pause);
+    // a page a cache already holds costs the site nothing, so there is nothing to wait for
+    if (!(fetcher.has && fetcher.has(url))) await wait(pause);
     const r = await tryFetch(url);
     if (r.status === 429 || r.status === 503)
       throw new Error(
