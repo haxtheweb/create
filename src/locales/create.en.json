@@ -1376,7 +1376,7 @@
   "cliArgBlueprintAction": "scan <url> to read one site, seed <file> to read a list of sites",
   "cliArgBlueprintTarget": "the site's address (scan) or a JSON list of sites (seed)",
   "cliOptBlueprintMax": "most pages to read per site (default 40)",
-  "cliOptBlueprintSave": "JSON file to store the templates found in, and to match against",
+  "cliOptBlueprintSave": "JSON file to store the blueprints found in, and to match against; seed starts it over",
   "cliOptBlueprintFormat": "text (default), json or yaml",
   "cliOptBlueprintOut": "write the result to this file",
   "blueprintBadUrl": "Not a website address: {url}",
@@ -1398,7 +1398,10 @@
   "blueprintTokens": "About {every} tokens to have a model read these pages; {briefs} for the briefs above.",
   "blueprintSaved": "{count} new blueprints stored in {file}",
   "blueprintSeedRow": "{templates} templates: {known} known, {inferred} inferred, {usual} usual, {unsure} unsure",
-  "blueprintSeedTotal": "{read} of {sites} sites read, {templates} templates: {known} already known, {unsure} left for a model. {blueprints} blueprints stored.",
-  "blueprintHolds": "(holds at least {percent}% of what is each page's own)",
+  "blueprintSeedTotal": "{read} of {sites} sites read. {pagesAnswered} of {pages} pages answered without a model. {templates} templates: {known} known from another site, {unsure} left for a model. {blueprints} blueprints stored.",
+  "blueprintQuality": "(fits {fits}% of pages, holds {holds}% of their own content, {extra}% of it is text the whole site repeats)",
+  "blueprintBadCache": "{file} is not a page cache this command wrote; remove it or name another folder",
+  "blueprintSeedGroup": "{group}: {read} of {sites} sites read, {pagesAnswered} of {pages} pages answered without a model, {known} of {templates} templates known from another site",
+  "cliOptBlueprintCache": "folder to keep the pages read in, so a later run reads no site twice",
   "blueprintWrote": "Wrote {file}"
 }

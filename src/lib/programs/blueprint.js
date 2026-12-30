@@ -3,11 +3,16 @@
 //   hax blueprint scan https://example.edu                  # templates, how each was worked out, what is left for a model
 //   hax blueprint scan https://example.edu --save lib.json  # and store its templates as blueprints
 //   hax blueprint seed src/lib/blueprint/seed-sites.json    # scan a list of sites, saving as it goes
+//   hax blueprint seed sites.json --cache pages             # keep what was read, so the next run reads no site twice
 //
 // Nothing here calls a model. The brief a scan prints for a template it is unsure of is what to hand to one.
+//
+// An address with a path (example.edu/president) is scanned as a site of its own, under that path. A seed run starts
+// its --save file over, so that a blueprint a site is said to know came from another site on the list.
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as zlib from "node:zlib";
 import * as safeFetchLib from "@haxtheweb/haxcms-nodejs/dist/lib/safeFetch.js";
 import { t } from "../i18n.js";
 import { crawl, AGENT } from "../blueprint/crawl.js";
@@ -15,7 +20,7 @@ import {
   analyze,
   pageTitle,
   toBlueprint,
-  holds,
+  worthKeeping,
 } from "../blueprint/fingerprint.js";
 import { selectOne, textOf } from "../blueprint/html.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
@@ -45,6 +50,42 @@ async function defaultFetcher(url) {
   };
 }
 
+/**
+ * Keep what a site answered in one file per site under `dir`, and answer from it the next time. A site is read once,
+ * however many times its pages are worked on afterwards. Returns the fetcher to use and `flush()` to write the file.
+ */
+export function pageCache(dir, address, fetcher) {
+  // letters, digits, dots and dashes only, so a name can never leave the folder
+  const name = `${address.host}${address.pathname}`
+    .split(/[^a-z0-9.-]+/i)
+    .filter(Boolean)
+    .join("_");
+  const file = path.join(dir, `${name}.json.gz`);
+  let kept = {};
+  try {
+    kept = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)).toString("utf8"));
+  } catch (e) {
+    if (e.code !== "ENOENT")
+      throw new BlueprintError(t("blueprintBadCache", { file }));
+  }
+  let changed = false;
+  const cached = async (url) => {
+    if (Object.hasOwn(kept, url)) return kept[url];
+    const r = await fetcher(url);
+    kept[url] = r;
+    changed = true;
+    return r;
+  };
+  cached.has = (url) => Object.hasOwn(kept, url);
+  cached.flush = () => {
+    if (!changed) return;
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(file, zlib.gzipSync(JSON.stringify(kept)));
+    changed = false;
+  };
+  return cached;
+}
+
 /** Scan one site and describe it as plain data. */
 export async function scanSite(address, options = {}) {
   let url;
@@ -55,12 +96,20 @@ export async function scanSite(address, options = {}) {
   } catch {
     throw new BlueprintError(t("blueprintBadUrl", { url: address }));
   }
-  const site = await crawl(url.href, {
-    fetcher: options.fetcher || defaultFetcher,
-    max: options.max || 40,
-    delay: options.delay ?? 500,
-    ...(options.wait ? { wait: options.wait } : {}),
-  });
+  let fetcher = options.fetcher || defaultFetcher;
+  if (options.cache) fetcher = pageCache(options.cache, url, fetcher);
+  let site;
+  try {
+    site = await crawl(url.href, {
+      fetcher,
+      max: options.max || 40,
+      delay: options.delay ?? 500,
+      ...(options.wait ? { wait: options.wait } : {}),
+    });
+  } finally {
+    // what was read is kept even when the site stopped answering part of the way
+    if (fetcher.flush) fetcher.flush();
+  }
   const result = analyze(site.pages, {
     library: options.library || shipped,
     sameSite: site.sameSite,
@@ -80,10 +129,12 @@ export async function scanSite(address, options = {}) {
       hash: tpl.hash,
       pages: tpl.pages.length,
       how: tpl.how,
-      sure: tpl.sure,
-      holds: holds(tpl.pages, tpl.blueprint.body, result.chrome),
-      ...tpl.blueprint,
-      ...(tpl.blueprint.id ? { blueprint: tpl.blueprint.id, id: tpl.id } : {}),
+      fits: tpl.fits,
+      holds: tpl.holds,
+      extra: tpl.extra,
+      body: tpl.blueprint.body,
+      title: tpl.blueprint.title,
+      ...(tpl.blueprint.id ? { blueprint: tpl.blueprint.id } : {}),
       sample,
       ...(tpl.brief ? { brief: tpl.brief } : {}),
     };
@@ -100,6 +151,10 @@ export async function scanSite(address, options = {}) {
         ? { importer: result.platform.importer }
         : {}),
       pages: site.pages.length,
+      // pages whose template has a body no model was needed for
+      pagesAnswered: templates
+        .filter((x) => x.how !== "unsure")
+        .reduce((n, x) => n + x.pages, 0),
       found: site.found,
       source: site.source,
       skippedByRobots: site.skipped,
@@ -110,8 +165,7 @@ export async function scanSite(address, options = {}) {
       tokens: { everyPage: tokens(raw), briefs: tokens(brief) },
     },
     blueprints: result.templates
-      // a template seen on one page is as likely to be that page's own layout as a template
-      .filter((x) => x.how === "inferred" && x.pages.length >= 3)
+      .filter(worthKeeping)
       .map((x) => toBlueprint(x, result.platform.id, result.menu)),
   };
 }
@@ -135,8 +189,8 @@ export function scanLines(d) {
   lines.push(t("blueprintMenu", { menu: d.menu || "-" }), "");
   for (const x of d.templates) {
     lines.push(
-      `${x.id}  ${x.pages}p  ${x.how} (${x.sure})  ${x.type || "-"}  ${x.hash}`,
-      `    body: ${x.body}  ${t("blueprintHolds", { percent: Math.round(x.holds * 100) })}`,
+      `${x.id}  ${x.pages}p  ${x.how}${x.blueprint ? ` ${x.blueprint}` : ""}  ${x.type || "-"}  ${x.hash}`,
+      `    body: ${x.body}  ${t("blueprintQuality", { fits: Math.round(x.fits * 100), holds: Math.round(x.holds * 100), extra: Math.round(x.extra * 100) })}`,
       `    title: ${x.title}`,
     );
     for (const s of x.sample)
@@ -195,7 +249,7 @@ const wholeNumber = (value, name) => {
 
 export async function runBlueprint(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
-  const { max, save } = commandRun.options;
+  const { max, save, cache } = commandRun.options;
   if (!BLUEPRINT_ACTIONS.includes(action))
     throw new BlueprintError(
       t("blueprintBadAction", {
@@ -208,8 +262,13 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       action === "scan" ? t("blueprintNeedsAddress") : t("blueprintNeedsList"),
     );
   const file = save ? path.resolve(cwd, save) : null;
-  const own = file ? readLibrary(file) : [];
-  const options = { ...seams, max: wholeNumber(max, "--max") };
+  // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site
+  let own = file && action === "scan" ? readLibrary(file) : [];
+  const options = {
+    ...seams,
+    max: wholeNumber(max, "--max"),
+    ...(cache ? { cache: path.resolve(cwd, cache) } : {}),
+  };
   const library = () => [
     ...(seams.library || shipped),
     ...own.filter(
@@ -217,9 +276,8 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     ),
   ];
   const store = (blueprints) => {
-    if (!file) return 0;
     const added = addToLibrary(own, blueprints);
-    fs.writeFileSync(file, `${JSON.stringify(own, null, 2)}\n`);
+    if (file) fs.writeFileSync(file, `${JSON.stringify(own, null, 2)}\n`);
     return added;
   };
 
@@ -242,10 +300,15 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
   const seeds = JSON.parse(fs.readFileSync(seedFile, "utf8")).sites;
   if (!Array.isArray(seeds))
     throw new BlueprintError(t("blueprintBadSeedFile", { file: seedFile }));
+  own = [];
   const rows = [];
   const lines = [];
   for (const seed of seeds) {
-    let row = { url: seed.url, expected: seed.platform };
+    let row = {
+      url: seed.url,
+      ...(seed.platform ? { expected: seed.platform } : {}),
+      ...(seed.group ? { group: seed.group } : {}),
+    };
     try {
       const { data, blueprints } = await scanSite(seed.url, {
         ...options,
@@ -255,8 +318,12 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       row = {
         ...row,
         platform: data.platform,
-        asExpected: data.platform === seed.platform,
+        // a site listed without a platform is there for another reason (its group), so there is nothing to check
+        ...(seed.platform
+          ? { asExpected: data.platform === seed.platform }
+          : {}),
         pages: data.pages,
+        pagesAnswered: data.pagesAnswered,
         templates: data.templates.length,
         known: count("known"),
         inferred: count("inferred"),
@@ -265,9 +332,21 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         needsBrowser: data.needsBrowser,
         tokens: data.tokens,
         added: store(blueprints),
+        // each template's answer, so a reader of the report can judge it without scanning again
+        bodies: data.templates.map((x) => ({
+          pages: x.pages,
+          how: x.how,
+          body: x.body,
+          title: x.title,
+          fits: x.fits,
+          holds: x.holds,
+          extra: x.extra,
+          ...(x.blueprint ? { blueprint: x.blueprint } : {}),
+        })),
       };
+      const mark = !seed.platform ? "  " : row.asExpected ? "ok" : "??";
       lines.push(
-        `${row.asExpected ? "ok" : "??"}  ${seed.url}  ${row.platform}  ${t("blueprintSeedRow", row)}`,
+        `${mark}  ${seed.url}  ${row.platform}  ${t("blueprintSeedRow", row)}`,
       );
     } catch (e) {
       row.error = e.message;
@@ -275,16 +354,30 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     }
     rows.push(row);
   }
-  const read = rows.filter((r) => !r.error);
-  const sum = (k) => read.reduce((n, r) => n + r[k], 0);
-  const totals = {
-    sites: rows.length,
-    read: read.length,
-    templates: sum("templates"),
-    known: sum("known"),
-    unsure: sum("unsure"),
-    blueprints: own.length,
+  const total = (list) => {
+    const read = list.filter((r) => !r.error);
+    const sum = (k) => read.reduce((n, r) => n + r[k], 0);
+    return {
+      sites: list.length,
+      read: read.length,
+      pages: sum("pages"),
+      pagesAnswered: sum("pagesAnswered"),
+      templates: sum("templates"),
+      known: sum("known"),
+      unsure: sum("unsure"),
+    };
   };
+  const totals = { ...total(rows), blueprints: own.length };
   lines.push("", t("blueprintSeedTotal", totals));
-  return { ok: read.length > 0, data: { totals, sites: rows }, lines };
+  // sites listed as a group (one organization's) are also counted together: do blueprints carry over inside it?
+  const groups = {};
+  for (const name of new Set(rows.map((r) => r.group).filter(Boolean))) {
+    groups[name] = total(rows.filter((r) => r.group === name));
+    lines.push(t("blueprintSeedGroup", { group: name, ...groups[name] }));
+  }
+  return {
+    ok: totals.read > 0,
+    data: { totals, groups, sites: rows },
+    lines,
+  };
 }

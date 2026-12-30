@@ -1,9 +1,12 @@
 // Fingerprinting: which pages of a site were made by the same template, and where that template puts its title, body
 // and menu. All of it is counting; nothing here calls a model.
-//   1. A page is reduced to its layout: containers with their classes, no text and no content tags.
-//   2. Pages with a close enough layout are one template. A page type the platform prints on <body> settles it.
-//   3. Comparing pages shows what repeats (the theme) and what changes (the content), which locates the body.
-//   4. A template that matches a stored blueprint skips step 3. One the counting is unsure of gets a short brief.
+//   1. Comparing a site's pages shows what repeats (the theme) and what changes (each page's own content).
+//   2. A page is reduced to the theme's part of its layout: containers with their names, down to where the content
+//      starts. What is inside the content is the page's, not the template's, so it does not split templates.
+//   3. Pages with a close enough layout are one template. A page type the platform prints on <body> settles it.
+//   4. A body is a container that holds nearly all of each page's own content and little of the theme. A stored
+//      blueprint, the comparison of pages and the platform's habit each propose one; every proposal is measured the
+//      same way on the pages themselves, and the tightest that fits wins. A template none fits gets a short brief.
 import {
   classesOf,
   decode,
@@ -31,15 +34,18 @@ const SKIP = new Set(
 const STATE =
   /^(js|is|has|no)-|^(active|open|opened|closed|show|hide|hidden|visible|current|selected|loaded|loading|lazy.*|first|last|odd|even|clearfix|animated)$/i;
 export const SAME_TEMPLATE = 0.7;
-export const SAME_BLUEPRINT = 0.8;
-export const SURE = 0.75;
-// how much of a page's own content its body has to hold; less, and an import would lose some without saying so
-const HOLDS = 0.95;
+// a body has to hold this much of a page's own content; less, and an import would lose some without saying so
+export const HOLDS = 0.9;
+// and it has to do so on this share of a template's pages
+export const FITS = 0.8;
+// no more than this share of a body may be text the whole site repeats; more, and it is the theme, not a body
+export const EXTRA = 0.5;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const round = (n) => Math.round(n * 100) / 100;
+const norm = (s) => decode(s).replace(/\s+/g, " ").trim();
 
-/** A class name without what changes per page or per build: numbers become #, generated names are dropped ("" ). */
+/** A class name without what changes per page or per build: numbers become #, generated names are dropped (""). */
 export function stableClass(name) {
   if (STATE.test(name) || name.length > 60 || /[^\w-]/.test(name)) return "";
   const s = name.replace(/\d+/g, "#");
@@ -56,13 +62,26 @@ const stableId = (n) => {
   const id = n.attrs.get("id") || "";
   return /^[A-Za-z][A-Za-z_-]{1,40}$/.test(id) ? id : "";
 };
-function labelOf(n) {
-  if (n.tag === "body") return "body"; // its classes are read as the page type instead
+/** The names a container goes by in a layout: its id and classes, less the ones in `rare`. */
+function namesOf(n, rare) {
   const id = stableId(n);
-  const classes = [...new Set(classesOf(n).map(stableClass).filter(Boolean))]
-    .sort(byText)
-    .slice(0, 4);
-  return n.tag + (id ? `#${id}` : "") + classes.map((c) => `.${c}`).join("");
+  const classes = [...new Set(classesOf(n).map(stableClass).filter(Boolean))];
+  return {
+    id: id && !rare.has(`#${id}`) ? id : "",
+    classes: classes.filter((c) => !rare.has(`.${c}`)).sort(byText),
+  };
+}
+function labelOf(n, rare) {
+  if (n.tag === "body") return "body"; // its classes are read as the page type instead
+  const { id, classes } = namesOf(n, rare);
+  return (
+    n.tag +
+    (id ? `#${id}` : "") +
+    classes
+      .slice(0, 4)
+      .map((c) => `.${c}`)
+      .join("")
+  );
 }
 
 /** FNV-1a over UTF-8 bytes, twice with different seeds: 16 hex digits. */
@@ -75,27 +94,110 @@ export function hashOf(text) {
   return run(2166136261) + run(3735928559);
 }
 
-/** The layout of a page as { steps: Map(step -> weight), hash }. A step is a container and the two around it. */
-export function layoutOf(root) {
+const MEDIA = new Set(["img", "video", "iframe"]);
+const isNav = (n) => n.tag === "nav" || n.attrs.get("role") === "navigation";
+const mediaKey = (n) => `${n.tag} ${n.attrs.get("src") || ""}`;
+
+/** Text (and media) that repeats across a site's pages: the theme. */
+export function chromeText(pages) {
+  const seen = new Map();
+  for (const p of pages) {
+    const mine = new Set();
+    const go = (n) => {
+      for (const c of n.children)
+        if (typeof c === "string") {
+          const t = norm(c);
+          if (t) mine.add(t);
+        } else if (!SKIP.has(c.tag)) {
+          if (MEDIA.has(c.tag)) mine.add(mediaKey(c));
+          go(c);
+        }
+    };
+    go(p.body);
+    for (const t of mine) seen.set(t, (seen.get(t) || 0) + 1);
+  }
+  const least = Math.max(2, Math.ceil(pages.length * 0.4));
+  return new Set([...seen].filter(([, n]) => n >= least).map(([t]) => t));
+}
+
+/**
+ * Measure every container of a page once: how much of what it holds is the page's own, and how much the site
+ * repeats. The page's title is neither: a body need not hold it. Navigation is the site's however much it changes
+ * from one section to the next, so nothing inside a nav counts as the page's own. Kept as page.sizes, a Map of node
+ * to [own, repeated].
+ */
+function sizeUp(page, chrome) {
+  const sizes = new Map();
+  const title = page.title;
+  const go = (n, inNav) => {
+    let own = 0;
+    let rep = 0;
+    for (const c of n.children)
+      if (typeof c === "string") {
+        const t = norm(c);
+        if (!t) continue;
+        if (inNav || chrome.has(t)) rep += t.length;
+        else if (!(t.length > 3 && title.includes(t))) own += t.length;
+      } else if (!SKIP.has(c.tag)) {
+        const [o, r] = go(c, inNav || isNav(c));
+        own += o;
+        rep += r;
+        if (MEDIA.has(c.tag)) {
+          if (inNav || chrome.has(mediaKey(c))) rep += 20;
+          else own += 20;
+        }
+      }
+    sizes.set(n, [own, rep]);
+    return [own, rep];
+  };
+  go(page.body, false);
+  page.sizes = sizes;
+}
+const ownOf = (page, n) => (page.sizes.get(n) || [0, 0])[0];
+
+/** Names only one page of a site uses (a page's own id on its wrapper): they describe the page, not a template. */
+export function rareNames(pages) {
+  const seen = new Map();
+  for (const p of pages) {
+    const mine = new Set();
+    walk(p.body, (n) => {
+      if (SKIP.has(n.tag)) return false;
+      if (!isLayout(n.tag)) return true;
+      const id = stableId(n);
+      if (id) mine.add(`#${id}`);
+      for (const c of classesOf(n)) {
+        const s = stableClass(c);
+        if (s) mine.add(`.${s}`);
+      }
+      return true;
+    });
+    for (const k of mine) seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  // with only a few pages, once is not rare
+  if (pages.length < 5) return new Set();
+  return new Set([...seen].filter(([, n]) => n === 1).map(([k]) => k));
+}
+
+/**
+ * The layout of a page as { steps: Map(step -> weight), hash }. A step is a container and the two around it. Only
+ * the theme's part is followed: a container holding nothing the site repeats is content, and is not looked into.
+ */
+export function layoutOf(page, rare = new Set()) {
   const steps = new Map();
   const go = (n, trail, depth) => {
     for (const c of n.children) {
       if (typeof c === "string" || SKIP.has(c.tag)) continue;
-      if (c.tag === "html") {
-        go(c, trail, depth);
-        continue;
-      }
       if (!isLayout(c.tag)) {
         if (!CONTENT.has(c.tag)) go(c, trail, depth);
         continue;
       }
-      const next = [...trail, labelOf(c)].slice(-3);
+      const next = [...trail, labelOf(c, rare)].slice(-3);
       const key = next.join(">");
       if (!steps.has(key)) steps.set(key, 1 / depth); // outer containers say more about a template than inner ones
-      go(c, next, depth + 1);
+      if ((page.sizes.get(c) || [0, 0])[1] > 0) go(c, next, depth + 1);
     }
   };
-  go(root, [], 1);
+  go(page.body, ["body"], 1);
   return { steps, hash: hashOf([...steps.keys()].sort(byText).join("\n")) };
 }
 
@@ -136,84 +238,150 @@ export function pageTypeOf(root) {
   return [...new Set(out)].sort(byText).join("+");
 }
 
-// what a page says about how it was made (compared in lower case); the first with a hit wins. `importer` is one HAX
-// already has that reads the platform's own data, which beats reading its pages.
+// What a page says about how it was made. Only where a platform itself leaves marks counts: the generator it names,
+// the hosts its own scripts, styles and images load from, attributes and elements it writes. A link or a mention in
+// the page's words is not a mark: a site that thanks its sponsor is not built by them. `importer` is one HAX already
+// has that reads the platform's own data, which beats reading its pages.
 const PLATFORMS = [
   {
     id: "haxcms",
-    marks: ['name="generator" content="haxcms', "<haxcms-site-builder"],
+    generator: ["haxcms"],
+    tags: ["haxcms-site-builder"],
     importer: "haxcms",
   },
   {
     id: "wix",
-    marks: [
-      "static.wixstatic.com",
-      "static.parastorage.com",
-      "wix.com website",
-    ],
+    generator: ["wix.com"],
+    assets: ["static.wixstatic.com", "static.parastorage.com"],
   },
-  { id: "squarespace", marks: [".squarespace.com/", "this is squarespace"] },
+  {
+    id: "squarespace",
+    assets: [
+      "static1.squarespace.com",
+      "assets.squarespace.com",
+      "images.squarespace-cdn.com",
+    ],
+    comments: ["<!-- this is squarespace"],
+  },
   {
     id: "godaddy",
-    marks: ["img1.wsimg.com", "starfield technologies", "go daddy website"],
+    generator: ["starfield technologies", "go daddy website builder"],
+    assets: ["img1.wsimg.com"],
   },
-  { id: "shopify", marks: ["cdn.shopify.com", "/cdn/shop/", "shopify.theme"] },
+  { id: "shopify", assets: ["cdn.shopify.com", "/cdn/shop/"] },
   // Square Online grew out of Weebly and shares its file host, so its own marks are looked for first
-  {
-    id: "square-online",
-    marks: ["editmysite.com/app/", "square.online", "squarecdn.com"],
-  },
-  { id: "weebly", marks: [".editmysite.com", "_w.configdomain"] },
+  { id: "square-online", assets: ["editmysite.com/app/", "squarecdn.com"] },
+  { id: "weebly", assets: [".editmysite.com", "weebly.com/"] },
   {
     id: "webflow",
-    marks: ["data-wf-page=", "data-wf-site=", 'content="webflow'],
+    generator: ["webflow"],
+    attrs: ["data-wf-page", "data-wf-site"],
+    assets: ["website-files.com", "uploads-ssl.webflow.com"],
   },
   {
     id: "google-sites",
-    marks: ['content="https://sites.google.com', "ssl.gstatic.com/atari"],
+    metas: ["https://sites.google.com"],
+    assets: ["ssl.gstatic.com/atari"],
   },
-  {
-    id: "blogger",
-    marks: ['content="blogger', "content='blogger", "blogger.com/static"],
-  },
-  { id: "ghost", marks: ['content="ghost '] },
+  { id: "blogger", generator: ["blogger"], assets: ["blogger.com/static"] },
+  { id: "ghost", generator: ["ghost "] },
   {
     id: "joomla",
-    marks: ['content="joomla', "/media/system/js/", "/media/vendor/joomla"],
+    generator: ["joomla"],
+    assets: ["/media/system/js/", "/media/vendor/", "/media/templates/"],
   },
   {
     id: "drupal",
-    marks: [
-      'content="drupal',
-      "data-drupal-",
-      "drupal.settings",
-      "/sites/default/files/",
-      "/sites/all/themes/",
-      "/sites/all/modules/",
-    ],
+    generator: ["drupal"],
+    attrs: ["data-drupal-"],
+    assets: ["/sites/default/files/", "/sites/all/", "/core/misc/"],
     importer: "drupal",
   },
   {
     id: "wordpress",
-    marks: ['content="wordpress', "/wp-content/", "/wp-includes/"],
+    generator: ["wordpress"],
+    assets: ["/wp-content/", "/wp-includes/"],
     importer: "wordpress",
   },
   {
+    id: "plone",
+    generator: ["plone"],
+    assets: ["++resource++", "++plone++", "++theme++"],
+    importer: "plone",
+  },
+  // a framework, not a content system: the content is in a service behind it that a page does not name
+  { id: "nextjs", assets: ["/_next/static/"] },
+  {
     id: "hugo",
-    marks: ['content="hugo '],
+    generator: ["hugo "],
     importer: "importer-hugo (needs the repository)",
   },
   {
     id: "jekyll",
-    marks: ['content="jekyll', "begin jekyll seo tag"],
+    generator: ["jekyll"],
+    comments: ["begin jekyll seo tag"],
     importer: "importer-jekyll (needs the repository)",
   },
 ];
-export function platformOf(html) {
-  const page = html.toLowerCase();
-  const hit = PLATFORMS.find((p) => p.marks.some((m) => page.includes(m)));
-  if (!hit) return { id: "unknown" };
-  return hit.importer ? { id: hit.id, importer: hit.importer } : { id: hit.id };
+const ASSET_ATTR = { script: "src", img: "src", link: "href" };
+const ASSET_LINK = /stylesheet|preload|icon|preconnect|prefetch/;
+
+/** One page's marks, scored per platform: Map(id -> score). A named generator outweighs everything else. */
+export function evidenceOf(page) {
+  let generator = "";
+  const metas = [];
+  const assets = [];
+  const attrs = new Set();
+  const tags = new Set();
+  walk(page.root, (n) => {
+    tags.add(n.tag);
+    for (const name of n.attrs.keys())
+      if (name.startsWith("data-")) attrs.add(name);
+    if (n.tag === "meta") {
+      const content = (n.attrs.get("content") || "").toLowerCase();
+      if ((n.attrs.get("name") || "").toLowerCase() === "generator")
+        generator = content;
+      else metas.push(content);
+    }
+    const at = ASSET_ATTR[n.tag];
+    if (at && (n.tag !== "link" || ASSET_LINK.test(n.attrs.get("rel") || "")))
+      assets.push((n.attrs.get(at) || "").toLowerCase());
+    return true;
+  });
+  const html = page.html.toLowerCase();
+  const scores = new Map();
+  for (const p of PLATFORMS) {
+    let score = 0;
+    if ((p.generator || []).some((g) => generator.startsWith(g))) score += 10;
+    if ((p.tags || []).some((x) => tags.has(x))) score += 5;
+    if ((p.attrs || []).some((a) => [...attrs].some((x) => x.startsWith(a))))
+      score += 5;
+    if ((p.comments || []).some((c) => html.includes(c))) score += 5;
+    if ((p.metas || []).some((m) => metas.some((x) => x.startsWith(m))))
+      score += 5;
+    const hits = assets.filter((a) =>
+      (p.assets || []).some((x) => a.includes(x)),
+    ).length;
+    score += Math.min(hits, 5);
+    if (score) scores.set(p.id, score);
+  }
+  return scores;
+}
+/** The platform a site's pages point to: { id, importer? }. One stray image from another host names nothing. */
+export function platformOf(pages) {
+  const total = new Map();
+  for (const p of pages)
+    for (const [id, score] of evidenceOf(p))
+      total.set(id, (total.get(id) || 0) + score);
+  let best = null;
+  for (const p of PLATFORMS) {
+    const score = total.get(p.id) || 0;
+    if (score >= 3 && (!best || score > best.score)) best = { p, score };
+  }
+  if (!best) return { id: "unknown" };
+  return best.p.importer
+    ? { id: best.p.id, importer: best.p.importer }
+    : { id: best.p.id };
 }
 
 /** Group pages by template: [{ type, pages, core }], biggest first. core is the layout most of its pages share. */
@@ -257,60 +425,15 @@ export function cluster(pages) {
   );
 }
 
-// ---- locating title, body and menu by comparing pages ----
+// ---- locating title, body and menu ----
 
-const norm = (s) => decode(s).replace(/\s+/g, " ").trim();
-const bodyOf = (root) => find(root, (n) => n.tag === "body")[0] || root;
-
-/** Text that repeats across a site's pages: the theme. */
-export function chromeText(pages) {
-  const seen = new Map();
-  for (const p of pages) {
-    const mine = new Set();
-    const go = (n) => {
-      for (const c of n.children)
-        if (typeof c === "string") {
-          const t = norm(c);
-          if (t) mine.add(t);
-        } else if (!SKIP.has(c.tag)) {
-          if (MEDIA.has(c.tag)) mine.add(mediaKey(c));
-          go(c);
-        }
-    };
-    go(bodyOf(p.root));
-    for (const t of mine) seen.set(t, (seen.get(t) || 0) + 1);
-  }
-  const least = Math.max(2, Math.ceil(pages.length * 0.4));
-  return new Set([...seen].filter(([, n]) => n >= least).map(([t]) => t));
-}
-const MEDIA = new Set(["img", "video", "iframe"]);
-const mediaKey = (n) => `${n.tag} ${n.attrs.get("src") || ""}`;
-/** How much of a node's text (and media) is its own page's; `title` is left out, a body need not hold it. */
-function ownContent(node, chrome, title = "") {
-  let sum = 0;
-  const go = (n) => {
-    for (const c of n.children)
-      if (typeof c === "string") {
-        const t = norm(c);
-        if (
-          t &&
-          !chrome.has(t) &&
-          !(title && t.length > 3 && title.includes(t))
-        )
-          sum += t.length;
-      } else if (!SKIP.has(c.tag)) {
-        if (MEDIA.has(c.tag) && !chrome.has(mediaKey(c))) sum += 20;
-        go(c);
-      }
-  };
-  go(node);
-  return sum;
-}
-/** The container that holds a page's own content: go in while one child holds nearly all of it. */
-function regionOf(page, chrome) {
-  let node = bodyOf(page.root);
-  const title = headTitle(page.root);
-  const total = ownContent(node, chrome, title);
+// how much of a page's own content a container needs to be worth proposing as its body; proposals are loose on
+// purpose, since each one is measured afterwards
+const WORTH_TRYING = 0.75;
+/** The containers that could be a page's body, outermost first: go in while one child holds most of its content. */
+function regionOf(page) {
+  let node = page.body;
+  const total = ownOf(page, node);
   if (total < 40) return null;
   const path = [node];
   for (;;) {
@@ -318,7 +441,7 @@ function regionOf(page, chrome) {
       (c) =>
         typeof c !== "string" &&
         isLayout(c.tag) &&
-        ownContent(c, chrome, title) >= total * HOLDS,
+        ownOf(page, c) >= total * WORTH_TRYING,
     );
     if (!next) return path;
     node = next;
@@ -369,36 +492,26 @@ const headTitle = (root) => {
   return t ? norm(t.children.join("")) : "";
 };
 
-function inferBody(group, chrome) {
+/** The containers a template's pages suggest for their body, as selectors: any that half of them come up with. */
+function inferBodies(group) {
   const pages = group.pages;
-  const paths = pages.map((p) => regionOf(p, chrome));
-  // every container on the way in is a candidate; the deepest that is right for most pages wins
-  const score = new Map();
-  paths.forEach((path, i) => {
-    if (path)
-      path.forEach((n, depth) => {
-        const s = selectorFor(pages[i], n);
-        if (!s) return;
-        const e = score.get(s) || { hits: 0, depth: 0 };
-        e.hits++;
-        e.depth += depth;
-        score.set(s, e);
-      });
+  const hits = new Map();
+  let usable = 0;
+  pages.forEach((page) => {
+    const path = regionOf(page);
+    if (!path) return;
+    usable++;
+    for (const n of path) {
+      const s = selectorFor(page, n);
+      // the whole page is not an answer, with or without the classes its body carries
+      if (s && !/^body[.#\w-]*$/.test(s)) hits.set(s, (hits.get(s) || 0) + 1);
+    }
   });
-  const usable = paths.filter(Boolean).length;
-  let best = null;
-  for (const [sel, e] of score) {
-    const share = e.hits / usable;
-    if (share < 0.8 && !(usable < 3 && share === 1)) continue;
-    const depth = e.depth / e.hits;
-    if (!best || depth > best.depth) best = { sel, share, depth };
-  }
-  if (!best || best.sel === "body") return { value: null, share: 0 };
-  return { value: best.sel, share: best.share };
+  return [...hits].filter(([, n]) => n >= usable / 2).map(([s]) => s);
 }
 function inferTitle(group, chrome) {
   const picks = group.pages.map((p) => {
-    const head = headTitle(p.root).toLowerCase();
+    const head = p.title.toLowerCase();
     const h = find(p.root, (n) => n.tag === "h1").find((n) => {
       const t = textOf(n);
       return t && !chrome.has(t) && head.includes(t.toLowerCase());
@@ -406,26 +519,54 @@ function inferTitle(group, chrome) {
     return h ? selectorFor(p, h) : null;
   });
   const v = vote(picks, group.pages.length);
-  return v.share >= 0.6 ? v : { value: "title", share: 0 }; // the <title> element, less what every page's repeats
+  return v.share >= 0.6 ? v.value : "title"; // the <title> element, less what every page's repeats
 }
-/** The least any page of a template keeps of its own content inside a body selector, 0 to 1. */
-export function holds(pages, selector, chrome) {
-  let least = 1;
+
+/**
+ * How well a body selector does on a template's pages: { fits, holds, extra }. fits is the share of pages where it
+ * holds nearly all of the page's own content, holds is how much of that content it holds on average, and extra is
+ * the share of what it holds that the whole site repeats. A page with next to nothing of its own says nothing
+ * either way and is left out.
+ */
+export function fitOf(pages, selector) {
+  let counted = 0;
+  let fit = 0;
+  let held = 0;
+  let mine = 0;
+  let repeated = 0;
   for (const p of pages) {
-    const title = headTitle(p.root);
-    const all = ownContent(bodyOf(p.root), chrome, title);
-    const body = selectOne(p.root, selector);
-    if (all >= 40)
-      least = Math.min(least, body ? ownContent(body, chrome, title) / all : 0);
+    const all = ownOf(p, p.body);
+    if (all < 40) continue;
+    counted++;
+    let node = null;
+    try {
+      node = selectOne(p.root, selector);
+    } catch {
+      break; // a selector this reader does not understand fits nothing
+    }
+    const size = node && p.sizes.get(node);
+    if (!size) continue;
+    if (size[0] >= all * HOLDS) fit++;
+    held += size[0] / all;
+    mine += size[0];
+    repeated += size[1];
   }
-  return round(least);
+  return {
+    fits: counted ? round(fit / counted) : 0,
+    holds: counted ? round(held / counted) : 0,
+    extra: mine + repeated ? round(repeated / (mine + repeated)) : 0,
+  };
 }
+const fitsWell = (f) => f.fits >= FITS && f.extra <= EXTRA;
+// a selector made of tag names alone (main, article) is a habit, not something learned from a site
+const isSpecific = (selector) => /[.#]/.test(selector);
+
 /** The site's menu: the outermost list of internal links that most pages repeat, header before footer. */
 export function inferMenu(pages, sameSite) {
   const picks = pages.map((p) => {
     let best = null;
     let most = 1;
-    walk(bodyOf(p.root), (n) => {
+    walk(p.body, (n) => {
       if (n.tag === "footer") return false;
       if (n.tag !== "ul" && n.tag !== "nav") return true;
       const links = new Set(
@@ -441,7 +582,8 @@ export function inferMenu(pages, sameSite) {
     });
     return best ? selectorFor(p, best) : null;
   });
-  return vote(picks, pages.length);
+  const v = vote(picks, pages.length);
+  return v.share >= 0.5 ? v.value : null;
 }
 
 // where a platform's own themes usually keep these; used when comparing pages is not enough (a template seen once)
@@ -464,51 +606,22 @@ const USUAL_BODY = {
   jekyll: [".post-content", "main", "article"],
   hugo: ["main", "article"],
 };
-function usualBody(platform, pages) {
-  for (const sel of [
-    ...(USUAL_BODY[platform] || []),
-    "main article",
-    "main",
-    "article",
-  ]) {
-    if (
-      pages.every((p) => {
-        const n = selectOne(p.root, sel);
-        return n && textOf(n).length > 40;
-      })
-    )
-      return sel;
-  }
-  return null;
-}
-
-/** The stored blueprint this template matches, or null: { blueprint, score }. */
-export function matchBlueprint(group, platform, library) {
-  let best = null;
-  for (const b of library) {
-    if (b.platform !== platform || (b.type || "") !== group.type) continue;
-    const s = similarity(new Map(Object.entries(b.layout)), group.core);
-    if (s < SAME_BLUEPRINT || (best && s <= best.score)) continue;
-    // a layout can look right and still not hold; the selector has to find something on most pages
-    if (
-      group.pages.filter((p) => selectOne(p.root, b.body)).length <
-      group.pages.length * 0.8
-    )
-      continue;
-    best = { blueprint: b, score: s };
-  }
-  return best;
-}
+const usualBodies = (platform) => [
+  ...(USUAL_BODY[platform] || []),
+  "main article",
+  "main",
+  "article",
+];
 
 /** What a model needs to name the body of one page, and no more: the layout with a few words of each text. */
-export function briefOf(page, chrome, limit = 3000) {
+export function briefOf(page, limit = 3000) {
   const lines = [];
   const go = (n, depth) => {
     let last = "";
     let times = 0;
     for (const c of n.children) {
       if (typeof c === "string" || SKIP.has(c.tag)) continue;
-      const content = ownContent(c, chrome);
+      const content = ownOf(page, c);
       if (!content || !isLayout(c.tag)) continue;
       const label = own(c);
       if (label === last) {
@@ -525,7 +638,7 @@ export function briefOf(page, chrome, limit = 3000) {
     }
     if (times) lines.push(`${" ".repeat(depth)}(${times} more)`);
   };
-  go(bodyOf(page.root), 0);
+  go(page.body, 0);
   let out = "";
   for (const l of lines) {
     if (out.length + l.length > limit) {
@@ -574,7 +687,7 @@ export function pageTitle(page, blueprint, affix) {
     const t = n ? textOf(n) : "";
     if (t) return t;
   }
-  let t = headTitle(page.root);
+  let t = page.title;
   if (
     affix.before &&
     t.startsWith(affix.before) &&
@@ -594,24 +707,100 @@ export function pageTitle(page, blueprint, affix) {
 
 export function readPage(url, html) {
   const root = parseHtml(html);
-  return { url, html, root, layout: layoutOf(root), type: pageTypeOf(root) };
+  return {
+    url,
+    html,
+    root,
+    body: find(root, (n) => n.tag === "body")[0] || root,
+    title: headTitle(root),
+    type: pageTypeOf(root),
+  };
+}
+
+/** Whether a stored blueprint's title selector finds a title on most of these pages. */
+const titleWorks = (pages, selector) =>
+  selector === "title" ||
+  pages.filter((p) => {
+    try {
+      const n = selectOne(p.root, selector);
+      return n && textOf(n);
+    } catch {
+      return false;
+    }
+  }).length >=
+    pages.length * FITS;
+
+/** How far in a selector's container sits, on the first page that has it. */
+function depthOf(pages, selector) {
+  for (const p of pages) {
+    let n = null;
+    try {
+      n = selectOne(p.root, selector);
+    } catch {
+      return 0;
+    }
+    if (!n) continue;
+    let depth = 0;
+    for (; n.parent; n = n.parent) depth++;
+    return depth;
+  }
+  return 0;
+}
+// what a body is worth: the content it holds, less the theme it drags along
+const worth = (c) => c.holds - c.extra;
+/**
+ * Every proposal for a template's body, measured on its pages: { best, tried }. A stored blueprint is not believed
+ * because its site looked alike: it is tried, like any other proposal, on the pages in hand. best is the proposal
+ * that fits and is worth most, or null.
+ */
+function chooseBody(group, { platform, library, inferred, sitePages }) {
+  const tried = new Map();
+  const propose = (how, body, more = {}) => {
+    if (!body || tried.has(body)) return;
+    tried.set(body, {
+      how,
+      body,
+      ...fitOf(group.pages, body),
+      depth: depthOf(group.pages, body),
+      ...more,
+    });
+  };
+  for (const b of library)
+    if (typeof b.body === "string" && isSpecific(b.body))
+      propose("known", b.body, { from: b });
+  // a single page has nothing of its own kind to compare with, so it only counts when a whole site backs it up
+  if (group.pages.length >= 3 || sitePages >= 4)
+    for (const body of inferred) propose("inferred", body);
+  for (const body of usualBodies(platform)) propose("usual", body);
+  const rank = { known: 0, inferred: 1, usual: 2 };
+  const near = (c) => (c.from && c.from.platform === platform ? 0 : 1);
+  const order = (a, b) =>
+    round(worth(b)) - round(worth(a)) ||
+    // worth the same, the one further in is the tighter of the two
+    b.depth - a.depth ||
+    rank[a.how] - rank[b.how] ||
+    near(a) - near(b) ||
+    byText(a.body, b.body);
+  const all = [...tried.values()];
+  return {
+    best: all.filter(fitsWell).sort(order)[0] || null,
+    // when nothing fits, the nearest miss is what a reader (or a model) is shown
+    nearest: all.filter((c) => c.holds > 0).sort(order)[0] || null,
+  };
 }
 
 /**
  * A site's pages in, its templates out. `library` holds stored blueprints; `sameSite(href, from)` resolves a link to
- * a page address of this site, or "". Each template has a blueprint and says how it was reached:
- * known (stored), inferred (by comparing pages), usual (the platform's habit) or unsure (needs a person or a model).
+ * a page address of this site, or "". Each template says how its body was reached, known (a stored blueprint),
+ * inferred (by comparing pages), usual (the platform's habit) or unsure (needs a person or a model), and how well
+ * that body does on its pages (fits, extra).
  */
 export function analyze(pages, { library = [], sameSite }) {
-  const votes = vote(
-    pages.map((p) => platformOf(p.html).id).filter((id) => id !== "unknown"),
-    pages.length,
-  );
-  const platform = votes.value
-    ? platformOf(pages.find((p) => platformOf(p.html).id === votes.value).html)
-    : { id: "unknown" };
+  const platform = platformOf(pages);
   const chrome = chromeText(pages);
-  const menu = inferMenu(pages, sameSite);
+  for (const p of pages) sizeUp(p, chrome);
+  const rare = rareNames(pages);
+  for (const p of pages) p.layout = layoutOf(p, rare);
   const templates = cluster(pages).map((g, i) => {
     const base = {
       id: `t${i + 1}`,
@@ -620,71 +809,68 @@ export function analyze(pages, { library = [], sameSite }) {
       layout: g.core,
       hash: hashOf([...g.core.keys()].sort(byText).join("\n")),
     };
-    const known = matchBlueprint(g, platform.id, library);
-    if (known)
+    const ownTitle = inferTitle(g, chrome);
+    const { best: pick, nearest } = chooseBody(g, {
+      platform: platform.id,
+      library,
+      inferred: inferBodies(g),
+      sitePages: pages.length,
+    });
+    if (!pick) {
+      const body = nearest ? nearest.body : "body";
       return {
         ...base,
-        how: "known",
-        sure: round(known.score),
-        blueprint: {
-          id: known.blueprint.id,
-          body: known.blueprint.body,
-          title: known.blueprint.title,
-          drop: known.blueprint.drop || [],
-        },
+        how: "unsure",
+        ...fitOf(g.pages, body),
+        blueprint: { body, title: ownTitle },
+        brief: briefOf(g.pages[0]),
       };
-    const title = inferTitle(g, chrome);
-    const body = inferBody(g, chrome);
-    // one page has nothing of its own kind to be compared with, so it only counts when the whole site backs it up
-    const sure = body.value
-      ? body.share * (g.pages.length >= 3 ? 1 : pages.length >= 4 ? 0.8 : 0.6)
-      : 0;
-    if (sure >= SURE)
-      return {
-        ...base,
-        how: "inferred",
-        sure: round(sure),
-        blueprint: { body: body.value, title: title.value, drop: [] },
-      };
-    const usual = usualBody(platform.id, g.pages);
-    if (usual)
-      return {
-        ...base,
-        how: "usual",
-        sure: 0.6,
-        blueprint: { body: usual, title: title.value, drop: [] },
-      };
+    }
+    const title =
+      pick.from && pick.from.title && titleWorks(g.pages, pick.from.title)
+        ? pick.from.title
+        : ownTitle;
     return {
       ...base,
-      how: "unsure",
-      sure: round(sure),
-      blueprint: { body: body.value || "body", title: title.value, drop: [] },
-      brief: briefOf(g.pages[0], chrome),
+      how: pick.how,
+      fits: pick.fits,
+      holds: pick.holds,
+      extra: pick.extra,
+      blueprint: {
+        ...(pick.from ? { id: pick.from.id } : {}),
+        body: pick.body,
+        title,
+      },
     };
   });
   return {
     platform,
     chrome,
-    menu: menu.share >= 0.5 ? menu.value : null,
-    affix: titleAffix(pages.map((p) => headTitle(p.root))),
+    menu: inferMenu(pages, sameSite),
+    affix: titleAffix(pages.map((p) => p.title)),
     templates,
   };
 }
 
-/** A template as a stored blueprint: layout and selectors only, none of the site's words or addresses. */
+/** Whether a template's answer is worth keeping for other sites: worked out here, on enough pages, and specific. */
+export const worthKeeping = (template) =>
+  template.how === "inferred" &&
+  template.pages.length >= 3 &&
+  isSpecific(template.blueprint.body);
+
+/**
+ * A template as a stored blueprint: where the body, title and menu are, and nothing else. It holds none of the
+ * site's words, addresses or layout, and two sites built the same way make the same blueprint.
+ */
 export function toBlueprint(template, platform, menu) {
-  const layout = {};
-  for (const k of [...template.layout.keys()].sort(byText))
-    layout[k] = round(template.layout.get(k));
+  const { body, title } = template.blueprint;
   const out = {
-    id: `${platform}-${template.hash.slice(0, 8)}`,
+    id: `${platform}-${hashOf(`${platform}\n${body}\n${title}`).slice(0, 8)}`,
     platform,
     type: template.type,
-    body: template.blueprint.body,
-    title: template.blueprint.title,
+    body,
+    title,
   };
   if (menu) out.menu = menu;
-  if (template.blueprint.drop.length) out.drop = template.blueprint.drop;
-  out.layout = layout;
   return out;
 }

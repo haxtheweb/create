@@ -11,11 +11,12 @@ import {
   textOf,
 } from "../../dist/lib/blueprint/html.js";
 import {
-  cluster,
-  layoutOf,
+  analyze,
+  fitOf,
   platformOf,
   readPage,
   stableClass,
+  toBlueprint,
 } from "../../dist/lib/blueprint/fingerprint.js";
 import {
   crawl,
@@ -23,7 +24,11 @@ import {
   readRobots,
   spread,
 } from "../../dist/lib/blueprint/crawl.js";
-import { runBlueprint, scanSite } from "../../dist/lib/programs/blueprint.js";
+import {
+  pageCache,
+  runBlueprint,
+  scanSite,
+} from "../../dist/lib/programs/blueprint.js";
 
 const words = (seed, n) =>
   Array.from({ length: n }, (_, i) => `${seed}${i}word`).join(" ");
@@ -102,31 +107,63 @@ test("html: a tag that never closes ends the reading, not the program", () => {
   assert.equal(textOf(parseHtml(null)), "");
 });
 
+// pages of one made-up site, analyzed the way a scan does
+const site = (pages) => {
+  const read = pages.map((html, i) => readPage(`https://a.example/${i}`, html));
+  return {
+    read,
+    ...analyze(read, { sameSite: () => "" }),
+  };
+};
+const shell = (main, extra = "") =>
+  `<title>T</title><body><header><nav><a href="/">Home</a><a href="/a">About us</a></nav></header>${main}<footer><p>Copyright The Example Organization</p>${extra}</footer></body>`;
+
 test("fingerprint: names that change per page or per build do not count", () => {
   assert.equal(stableClass("post-123"), "post-#");
   assert.equal(stableClass("css-1q2w3e"), "");
   assert.equal(stableClass("is-active"), "");
   assert.equal(stableClass("entry-content"), "entry-content");
-  const a = layoutOf(parseHtml('<body><div class="post-1"><p>x</p></div>'));
-  const b = layoutOf(
-    parseHtml('<body><div class="post-2"><h2>y</h2><ul><li>z</ul></div>'),
+});
+
+test("fingerprint: what is inside a page's content does not split its template", () => {
+  // a page builder: every page arranges its own sections inside the same theme
+  const { templates } = site(
+    [0, 1, 2, 3, 4, 5].map((i) =>
+      shell(
+        `<main class="page"><div class="content">${Array.from(
+          { length: i + 1 },
+          (_, k) =>
+            `<section class="block-${"abc"[k % 3]}"><div class="inner"><div class="col"><p>${words(`s${i}k${k}`, 12)}</p></div></div></section>`,
+        ).join("")}</div></main>`,
+      ),
+    ),
   );
-  assert.equal(a.hash, b.hash, "content and ids do not change a layout");
+  assert.equal(templates.length, 1);
+  assert.equal(templates[0].pages.length, 6);
+});
+
+test("fingerprint: a page's own id on its wrapper does not split its template", () => {
+  const ids = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
+  const { templates } = site(
+    ids.map((id) =>
+      shell(
+        `<div id="pages"><div id="${id}"><div class="${id}-wrap"><main><p>${words(id, 20)}</p></main></div></div></div>`,
+      ),
+    ),
+  );
+  assert.equal(templates.length, 1);
 });
 
 test("fingerprint: page types printed on body keep templates apart", () => {
   const p = (type, i) =>
-    readPage(
-      `https://a.example/${i}`,
-      `<body class="${type}"><main><div></div></main>`,
-    );
-  const groups = cluster([
+    `<title>T</title><body class="${type}"><main><div><p>${words(`t${i}`, 15)}</p></div></main></body>`;
+  const { templates } = site([
     p("page-node-type-article", 1),
     p("page-node-type-person", 2),
     p("page-node-type-article", 3),
   ]);
   assert.deepEqual(
-    groups.map((g) => [g.type, g.pages.length]),
+    templates.map((g) => [g.type, g.pages.length]),
     [
       ["article", 2],
       ["person", 1],
@@ -134,17 +171,74 @@ test("fingerprint: page types printed on body keep templates apart", () => {
   );
 });
 
-test("fingerprint: platforms are told by what they print", () => {
+const platformOfHtml = (html) =>
+  platformOf([readPage("https://a.example/", html)]);
+
+test("platform: told by the marks a platform leaves, the strongest winning", () => {
   assert.equal(
-    platformOf('<meta name="Generator" content="Drupal 11">').importer,
+    platformOfHtml('<meta name="Generator" content="Drupal 11">').importer,
     "drupal",
   );
   assert.equal(
-    platformOf('<img src="https://static.wixstatic.com/a.png">').id,
+    platformOfHtml(
+      '<img src="https://static.wixstatic.com/a.png"><script src="https://static.parastorage.com/x.js"></script><img src="https://static.wixstatic.com/b.png">',
+    ).id,
     "wix",
   );
-  assert.equal(platformOf('<html data-wf-page="1">').id, "webflow");
-  assert.equal(platformOf("<p>plain</p>").id, "unknown");
+  assert.equal(platformOfHtml('<html data-wf-page="1">').id, "webflow");
+  assert.equal(platformOfHtml("<p>plain</p>").id, "unknown");
+  // a store button on a WordPress site does not make it a Shopify site
+  assert.equal(
+    platformOfHtml(
+      '<link rel="stylesheet" href="/wp-content/themes/a/style.css"><script src="/wp-includes/js/a.js"></script><script src="/wp-content/plugins/b.js"></script><script src="https://cdn.shopify.com/buy-button.js"></script>',
+    ).id,
+    "wordpress",
+  );
+});
+
+test("platform: a link or a mention in the page's words is not a mark", () => {
+  assert.equal(
+    platformOfHtml(
+      '<p>Thanks to our sponsor <a href="https://www.squarespace.com/">Squarespace</a>. This is Squarespace country. Read our <a href="https://example.org/wp-content/report.pdf">report</a>.</p>',
+    ).id,
+    "unknown",
+  );
+  // and one stray image from another host names nothing
+  assert.equal(
+    platformOfHtml('<img src="https://static.wixstatic.com/a.png">').id,
+    "unknown",
+  );
+});
+
+test("body: navigation is the site's, even when each section has its own", () => {
+  // a section menu longer than the page's text, different in every section
+  const page = (i) =>
+    shell(
+      `<div class="wrap"><aside><nav class="section-menu">${words(`menu${i % 3}`, 60)}</nav></aside><div class="copy"><p>${words(`p${i}`, 20)}</p></div></div>`,
+    );
+  const { templates } = site([0, 1, 2, 3, 4, 5].map(page));
+  assert.equal(templates[0].blueprint.body, "div.copy");
+  assert.equal(templates[0].fits, 1);
+});
+
+test("body: a container that holds the content but mostly the theme is not a body", () => {
+  const { read } = site(
+    [0, 1, 2, 3].map((i) =>
+      shell(
+        `<div class="all"><div class="promo"><p>${words("same", 80)}</p></div><div class="copy"><p>${words(`p${i}`, 20)}</p></div></div>`,
+      ),
+    ),
+  );
+  const wide = fitOf(read, "div.all");
+  assert.equal(wide.fits, 1);
+  assert.ok(wide.extra > 0.5, "most of it repeats across the site");
+  assert.deepEqual(fitOf(read, "div.copy"), { fits: 1, holds: 1, extra: 0 });
+  assert.deepEqual(fitOf(read, "div.nowhere"), { fits: 0, holds: 0, extra: 0 });
+  assert.equal(
+    fitOf(read, "div:not(.x)").fits,
+    0,
+    "a selector not understood fits nothing",
+  );
 });
 
 test("crawl: robots.txt rules, longest match, own group first", () => {
@@ -217,6 +311,49 @@ test("crawl: stops when the site asks for fewer requests or will not say what is
   );
 });
 
+test("crawl: an address with a path is a site of its own, and stays under it", async () => {
+  const page = (links) =>
+    links.map((l) => `<a href="${l}">${l}</a>`).join("") +
+    `<p>${words("w", 10)}</p>`;
+  const files = {
+    "/office": page(["/office/team", "/admissions", "/"]),
+    "/office/team": page(["/office", "/office/team/ann"]),
+    "/office/team/ann": page([]),
+    "/admissions": page([]),
+    "": page(["/office"]),
+  };
+  const fetcher = async (url) => {
+    const hit = files[new URL(url).pathname.replace(/\/$/, "")];
+    return hit === undefined
+      ? { ok: false, status: 404, url, type: "", text: "" }
+      : { ok: true, status: 200, url, type: "text/html", text: hit };
+  };
+  const under = await crawl("https://a.example/office/", {
+    fetcher,
+    wait: async () => {},
+  });
+  assert.deepEqual(under.pages.map((p) => new URL(p.url).pathname).sort(), [
+    "/office",
+    "/office/team",
+    "/office/team/ann",
+  ]);
+  // one page of a site, given as the address, is not a site of its own
+  const whole = await crawl("https://a.example/admissions", {
+    fetcher: async (url) =>
+      new URL(url).pathname === "/admissions"
+        ? {
+            ok: true,
+            status: 200,
+            url,
+            type: "text/html",
+            text: page(["/", "/office"]),
+          }
+        : fetcher(url),
+    wait: async () => {},
+  });
+  assert.ok(whole.pages.some((p) => new URL(p.url).pathname === "/office"));
+});
+
 test("scan: templates, body and title are found by comparing pages", async () => {
   const web = serve(wordpress("one.example", "Lake"));
   const { data, blueprints } = await scanSite("one.example", {
@@ -226,6 +363,7 @@ test("scan: templates, body and title are found by comparing pages", async () =>
   assert.equal(data.platform, "wordpress");
   assert.equal(data.importer, "wordpress");
   assert.equal(data.pages, 8);
+  assert.equal(data.pagesAnswered, 8);
   assert.equal(data.skippedByRobots, 1);
   assert.ok(
     !web.asked.some((u) => u.includes("p-15")),
@@ -236,25 +374,33 @@ test("scan: templates, body and title are found by comparing pages", async () =>
   assert.equal(posts.how, "inferred");
   assert.equal(posts.body, "div.entry-content");
   assert.equal(posts.title, "h1.entry-title");
-  assert.equal(posts.holds, 1);
+  assert.deepEqual([posts.fits, posts.holds, posts.extra], [1, 1, 0]);
   assert.equal(posts.sample[0].title, "Lake post 10");
   assert.equal(pages.how, "inferred");
   assert.equal(pages.body, "div.copy");
   assert.ok(data.menu.includes("nav"));
   assert.equal(data.tokens.briefs, 0);
   assert.equal(blueprints.length, 2);
+  assert.deepEqual(Object.keys(blueprints[0]).sort(), [
+    "body",
+    "id",
+    "menu",
+    "platform",
+    "title",
+    "type",
+  ]);
   assert.ok(
     !JSON.stringify(blueprints).includes("Lake"),
     "a blueprint holds none of the site's words",
   );
 });
 
-test("scan: a second site on the same theme is known from the first", async () => {
+test("scan: a second site built the same way is known from the first", async () => {
   const first = await scanSite("https://one.example/", {
     ...serve(wordpress("one.example", "Lake")),
     library: [],
   });
-  const { data } = await scanSite("https://two.example/", {
+  const { data, blueprints } = await scanSite("https://two.example/", {
     ...serve(wordpress("two.example", "Hill")),
     library: first.blueprints,
   });
@@ -263,6 +409,72 @@ test("scan: a second site on the same theme is known from the first", async () =
     ["known", "known"],
   );
   assert.equal(data.templates[0].body, "div.entry-content");
+  assert.equal(
+    data.templates[0].blueprint,
+    first.blueprints.find((b) => b.body === "div.entry-content").id,
+  );
+  assert.deepEqual(
+    blueprints,
+    [],
+    "what was already known is not stored again",
+  );
+});
+
+test("scan: a stored blueprint is tried on the pages, not believed", async () => {
+  // same platform and page type as the site, but its body is somewhere this site keeps other things, or nowhere
+  const wrong = [
+    {
+      id: "wordpress-1",
+      platform: "wordpress",
+      type: "post",
+      body: "aside.sidebar",
+      title: "title",
+    },
+    {
+      id: "wordpress-2",
+      platform: "wordpress",
+      type: "post",
+      body: "div.post-body",
+      title: "title",
+    },
+    {
+      id: "wordpress-3",
+      platform: "wordpress",
+      type: "post",
+      body: "div[data-x]",
+      title: "title",
+    },
+  ];
+  const { data } = await scanSite("https://one.example/", {
+    ...serve(wordpress("one.example", "Lake")),
+    library: wrong,
+  });
+  assert.deepEqual(
+    data.templates.map((x) => [x.how, x.body]),
+    [
+      ["inferred", "div.entry-content"],
+      ["inferred", "div.copy"],
+    ],
+  );
+});
+
+test("scan: a blueprint from another platform is used when it fits", async () => {
+  const { data } = await scanSite("https://one.example/", {
+    ...serve(wordpress("one.example", "Lake")),
+    library: [
+      {
+        id: "drupal-9",
+        platform: "drupal",
+        type: "",
+        body: "div.entry-content",
+        title: "h1.entry-title",
+      },
+    ],
+  });
+  assert.deepEqual(
+    [data.templates[0].how, data.templates[0].blueprint],
+    ["known", "drupal-9"],
+  );
 });
 
 test("scan: a page nothing can be compared with gets a brief, not a guess", async () => {
@@ -272,12 +484,81 @@ test("scan: a page nothing can be compared with gets a brief, not a guess", asyn
     library: [],
   });
   assert.equal(data.templates[0].how, "unsure");
+  assert.equal(data.pagesAnswered, 0);
   assert.match(data.templates[0].brief, /div\.left/);
   assert.ok(data.templates[0].brief.length < html.length);
   assert.deepEqual(blueprints, []);
 });
 
-test("command: seed marks a site that is not what the list says and keeps going past one that is down", async () => {
+test("blueprint: two sites built the same way make the same blueprint, and a bare tag is not one", async () => {
+  const one = await scanSite("https://one.example/", {
+    ...serve(wordpress("one.example", "Lake")),
+    library: [],
+  });
+  const two = await scanSite("https://two.example/", {
+    ...serve(wordpress("two.example", "Hill")),
+    library: [],
+  });
+  assert.deepEqual(one.blueprints, two.blueprints);
+  const tpl = { type: "", blueprint: { body: "main", title: "title" } };
+  assert.equal(toBlueprint(tpl, "hugo", null).menu, undefined);
+  // a site whose body is plain <main> is answered, and has nothing to teach the next site
+  const plain = (i) => shell(`<main><p>${words(`m${i}`, 20)}</p></main>`);
+  const files = {
+    "": [
+      "text/html",
+      plain(0) + '<a href="/b">b</a><a href="/c">c</a><a href="/d">d</a>',
+    ],
+  };
+  for (const [i, k] of ["b", "c", "d"].entries())
+    files[`/${k}`] = ["text/html", plain(i + 1)];
+  const { data, blueprints } = await scanSite("https://plain.example/", {
+    ...serve({ host: "plain.example", files }),
+    library: [],
+  });
+  assert.equal(data.templates[0].body, "main");
+  assert.deepEqual(blueprints, []);
+});
+
+test("cache: a site read once is not asked again", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-cache-"));
+  const web = serve(wordpress("one.example", "Lake"));
+  const waits = [];
+  const wait = async (ms) => waits.push(ms);
+  const first = await scanSite("https://one.example/", {
+    ...web,
+    wait,
+    library: [],
+    cache: dir,
+  });
+  const asked = web.asked.length;
+  assert.ok(asked > 8 && waits.length > 0);
+  assert.deepEqual(fs.readdirSync(dir), ["one.example.json.gz"]);
+  waits.length = 0;
+  const again = await scanSite("https://one.example/", {
+    ...web,
+    wait,
+    library: [],
+    cache: dir,
+  });
+  assert.equal(web.asked.length, asked, "nothing more was asked of the site");
+  assert.deepEqual(waits, [], "and there was nothing to wait for");
+  assert.deepEqual(again.data, first.data);
+  // a site at a path keeps its own file; a file that is not a cache is said to be one
+  assert.equal(
+    typeof pageCache(dir, new URL("https://one.example/office/"), web.fetcher)
+      .has,
+    "function",
+  );
+  fs.writeFileSync(path.join(dir, "bad.example.json.gz"), "not gzip");
+  assert.throws(
+    () => pageCache(dir, new URL("https://bad.example/"), web.fetcher),
+    /bad\.example/,
+  );
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("command: seed builds its library from its list alone, counts groups, and keeps going past a site that is down", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-"));
   fs.writeFileSync(
     path.join(dir, "sites.json"),
@@ -285,13 +566,28 @@ test("command: seed marks a site that is not what the list says and keeps going 
       sites: [
         { url: "https://one.example/", platform: "wordpress" },
         { url: "https://gone.example/", platform: "wix" },
-        { url: "https://two.example/", platform: "drupal" },
+        { url: "https://two.example/", platform: "drupal", group: "campus" },
+        { url: "https://three.example/", group: "campus" },
       ],
     }),
+  );
+  // a library left by an earlier run would make every site know itself
+  fs.writeFileSync(
+    path.join(dir, "lib.json"),
+    JSON.stringify([
+      {
+        id: "old-1",
+        platform: "old",
+        type: "",
+        body: "div.old",
+        title: "title",
+      },
+    ]),
   );
   const web = serve(
     wordpress("one.example", "Lake"),
     wordpress("two.example", "Hill"),
+    wordpress("three.example", "Glen"),
   );
   const r = await runBlueprint(
     {
@@ -302,19 +598,47 @@ test("command: seed marks a site that is not what the list says and keeps going 
     { ...web, library: [] },
   );
   assert.deepEqual(r.data.totals, {
-    sites: 3,
-    read: 2,
-    templates: 4,
-    known: 2,
+    sites: 4,
+    read: 3,
+    pages: 24,
+    pagesAnswered: 24,
+    templates: 6,
+    known: 4,
     unsure: 0,
     blueprints: 2,
+  });
+  assert.deepEqual(r.data.groups, {
+    campus: {
+      sites: 2,
+      read: 2,
+      pages: 16,
+      pagesAnswered: 16,
+      templates: 4,
+      known: 4,
+      unsure: 0,
+    },
   });
   assert.ok(r.data.sites[1].error);
   assert.equal(r.data.sites[2].asExpected, false);
   assert.equal(
-    JSON.parse(fs.readFileSync(path.join(dir, "lib.json"), "utf8")).length,
-    2,
+    r.data.sites[3].asExpected,
+    undefined,
+    "a site listed without a platform has nothing to check",
   );
+  assert.deepEqual(r.data.sites[0].bodies[0], {
+    pages: 5,
+    how: "inferred",
+    body: "div.entry-content",
+    title: "h1.entry-title",
+    fits: 1,
+    holds: 1,
+    extra: 0,
+  });
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "lib.json"), "utf8"));
+  assert.deepEqual(saved.map((b) => b.body).sort(), [
+    "div.copy",
+    "div.entry-content",
+  ]);
   fs.rmSync(dir, { recursive: true });
 });
 
@@ -327,16 +651,22 @@ test("command: says what is wrong with what it was given", async () => {
   await assert.rejects(run("seed", "no-such-file.json"), /no-such-file/);
 });
 
-test("the shipped seed list has three sites for each platform, each a platform the scan can name", () => {
+test("the shipped seed list covers each platform three times, and names where each claim comes from", () => {
   const { sites } = JSON.parse(
     fs.readFileSync(
-      new URL("../../dist/lib/blueprint/seed-sites.json", import.meta.url),
+      new URL("../../src/lib/blueprint/seed-sites.json", import.meta.url),
       "utf8",
     ),
   );
   const per = {};
-  for (const s of sites) per[s.platform] = (per[s.platform] || 0) + 1;
+  for (const s of sites.filter((x) => x.platform))
+    per[s.platform] = (per[s.platform] || 0) + 1;
   assert.equal(Object.keys(per).length, 14);
   assert.ok(Object.values(per).every((n) => n === 3));
   assert.equal(new Set(sites.map((s) => s.url)).size, sites.length);
+  assert.ok(
+    sites.every((s) => s.platform || s.group),
+    "every site is there for a platform or a group",
+  );
+  assert.ok(sites.filter((s) => s.group === "penn-state").length >= 9);
 });

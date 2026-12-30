@@ -274,9 +274,13 @@ in that site from anywhere, and
 use the alias's rsync target (or its root)
 .PP
 .B blueprint
-[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A template it is unsure of gets a short brief to give to one.
+[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, and a template with no container that fits gets a short brief to give to a model.
 .B \-\-save
-stores the templates found, and matches later sites against them. robots.txt is followed
+stores the answers as blueprints, and a later scan tries each one on the new site's own pages before using it;
+.B seed
+starts that file over and counts the sites of a group together.
+.B \-\-cache
+keeps the pages read, so a later run reads no site twice. An address with a path is scanned as a site of its own. robots.txt is followed
 .PP
 .B backend
 [show|set <path>|clear] [\-\-format json] \- Which haxcms-nodejs local launches run.
