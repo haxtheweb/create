@@ -273,6 +273,11 @@ in that site from anywhere, and
 .B \-\-destination @name
 use the alias's rsync target (or its root)
 .PP
+.B blueprint
+[scan <url>|seed <file>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A template it is unsure of gets a short brief to give to one.
+.B \-\-save
+stores the templates found, and matches later sites against them. robots.txt is followed
+.PP
 .B backend
 [show|set <path>|clear] [\-\-format json] \- Which haxcms-nodejs local launches run.
 .B hax start, hax serve, site:start

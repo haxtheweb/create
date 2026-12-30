@@ -1,0 +1,282 @@
+// Reading a site politely: robots.txt first, then the sitemap (or links when there is none), one page at a time.
+// `fetcher(url)` returns { ok, status, url, type, text }; the command passes one built on haxcms-nodejs safeFetch.
+import { decode, find, textOf } from "./html.js";
+import { readPage } from "./fingerprint.js";
+
+export const AGENT = "HAXBlueprint";
+const NOT_PAGES =
+  /\.(jpe?g|png|gif|webp|avif|svg|ico|css|m?js|json|xml|rss|atom|txt|pdf|zip|gz|mp[34]|mov|webm|wav|docx?|xlsx?|pptx?|csv|ics|woff2?|ttf|eot)$/i;
+const NOT_CONTENT =
+  /\/(wp-(admin|json|login|content|includes)|xmlrpc|feed|cart|checkout|account|login|logout|signin|signup|user|admin|search|cdn-cgi)(\/|\.php|$)/i;
+
+/** One address per page: no query, fragment, index file or trailing slash. "" for anything that is not a page. */
+export function pageAddress(href, from) {
+  if (typeof href !== "string" || href.trim() === "") return "";
+  let u;
+  try {
+    u = new URL(href.trim(), from);
+  } catch {
+    return "";
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+  if (NOT_PAGES.test(u.pathname) || NOT_CONTENT.test(u.pathname)) return "";
+  let path = u.pathname.replace(/\/(index|default)\.(html?|php|aspx?)$/i, "/");
+  while (path.endsWith("/")) path = path.slice(0, -1);
+  return `${u.origin}${path}`;
+}
+const bareHost = (h) => h.replace(/^www\./, "");
+
+/** The rules robots.txt gives this crawler: { allowed(path), delay (seconds), sitemaps }. */
+export function readRobots(text) {
+  const groups = [];
+  const sitemaps = [];
+  let agents = null;
+  let rules = null;
+  for (const raw of String(text || "").split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    const at = line.indexOf(":");
+    if (at < 1) continue;
+    const key = line.slice(0, at).trim().toLowerCase();
+    const value = line.slice(at + 1).trim();
+    if (key === "sitemap") sitemaps.push(value);
+    else if (key === "user-agent") {
+      if (!agents || rules.length) {
+        agents = [];
+        rules = [];
+        groups.push({ agents, rules });
+      }
+      agents.push(value.toLowerCase());
+    } else if (rules && ["allow", "disallow", "crawl-delay"].includes(key))
+      rules.push({ key, value });
+  }
+  const mine = groups.filter((g) => g.agents.includes(AGENT.toLowerCase()));
+  const use = (
+    mine.length ? mine : groups.filter((g) => g.agents.includes("*"))
+  ).flatMap((g) => g.rules);
+  const fits = (rule, path) => {
+    const anchored = rule.endsWith("$");
+    const parts = (anchored ? rule.slice(0, -1) : rule).split("*");
+    if (!path.startsWith(parts[0])) return false;
+    let i = parts[0].length;
+    for (const p of parts.slice(1)) {
+      const f = path.indexOf(p, i);
+      if (f < 0) return false;
+      i = f + p.length;
+    }
+    return !anchored || i === path.length || parts[parts.length - 1] === "";
+  };
+  const delay = use.find((r) => r.key === "crawl-delay");
+  return {
+    sitemaps,
+    delay: delay ? Math.max(0, parseFloat(delay.value) || 0) : 0,
+    // the longest rule that fits decides, and allow wins a tie (RFC 9309)
+    allowed(path) {
+      let best = null;
+      for (const r of use) {
+        if (r.key === "crawl-delay" || r.value === "" || !fits(r.value, path))
+          continue;
+        if (
+          !best ||
+          r.value.length > best.value.length ||
+          (r.value.length === best.value.length && r.key === "allow")
+        )
+          best = r;
+      }
+      return !best || best.key === "allow";
+    },
+  };
+}
+
+/** The addresses in a sitemap's <loc> elements, CDATA or not. */
+const locs = (xml) =>
+  String(xml)
+    .split(/<loc>/i)
+    .slice(1)
+    .map((part) => {
+      const text = part.slice(0, part.search(/<\/loc>/i)).trim();
+      return decode(
+        text.startsWith("<![CDATA[")
+          ? text.slice(9, text.indexOf("]]>"))
+          : text,
+      ).trim();
+    });
+
+/** Take turns between the sections of a site, so a big blog cannot crowd out its other templates. */
+export function spread(urls, max) {
+  const sections = new Map();
+  for (const u of urls) {
+    const parts = new URL(u).pathname.split("/").filter(Boolean);
+    const key = `${parts.length > 1 ? parts[0] : ""}:${parts.length}`;
+    if (!sections.has(key)) sections.set(key, []);
+    sections.get(key).push(u);
+  }
+  const lists = [...sections.values()];
+  const out = [];
+  for (let i = 0; out.length < max && lists.some((l) => i < l.length); i++)
+    for (const l of lists) if (i < l.length && out.length < max) out.push(l[i]);
+  return out;
+}
+
+/** Crawl a site: { start, pages, found, skipped, failed, source }. `wait(ms)` is a seam for tests. */
+export async function crawl(address, options) {
+  const {
+    fetcher,
+    max = 40,
+    delay = 500,
+    wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+    onPage = () => {},
+  } = options;
+  const tryFetch = async (url) => {
+    try {
+      return await fetcher(url);
+    } catch (e) {
+      return {
+        ok: false,
+        status: 0,
+        url,
+        type: "",
+        text: "",
+        error: e.message,
+      };
+    }
+  };
+  const given = new URL(address);
+  const robotsAt = async (origin) => {
+    const r = await tryFetch(`${origin}/robots.txt`);
+    // RFC 9309: a server that cannot say (5xx, no answer) is read as "not now"; a missing file allows everything
+    if (r.status >= 500 || r.status === 0)
+      throw new Error(
+        `${origin} did not answer its robots.txt (${r.error || `HTTP ${r.status}`})`,
+      );
+    return readRobots(r.ok && !/html/i.test(r.type) ? r.text : "");
+  };
+  let robots = await robotsAt(given.origin);
+  if (!robots.allowed(given.pathname))
+    throw new Error(`robots.txt does not allow ${given.href}`);
+  const first = await tryFetch(given.href);
+  if (!first.ok)
+    throw new Error(
+      `${given.href} could not be read (${first.error || `HTTP ${first.status}`})`,
+    );
+  // the site may answer from another address (https, www); that one is the site from here on
+  const home = new URL(first.url || given.href);
+  if (home.origin !== given.origin) robots = await robotsAt(home.origin);
+  const pause = Math.max(delay, Math.min(robots.delay, 10) * 1000);
+  // sites like sites.google.com/view/name share a host: stay under the address given when it has a path
+  const base =
+    home.hostname === "sites.google.com"
+      ? home.pathname.split("/").slice(0, 3).join("/")
+      : "";
+  const sameSite = (href, from) => {
+    const a = pageAddress(href, from);
+    if (!a) return "";
+    const u = new URL(a);
+    if (bareHost(u.hostname) !== bareHost(home.hostname)) return "";
+    if (base && u.pathname !== base && !u.pathname.startsWith(`${base}/`))
+      return "";
+    return `${home.origin}${u.pathname === "/" ? "" : u.pathname}`;
+  };
+
+  // sitemaps: the ones robots.txt names, or the usual place; an index leads to more
+  const listed = new Set();
+  const maps = robots.sitemaps.length
+    ? [...robots.sitemaps]
+    : [`${home.origin}/sitemap.xml`];
+  const seenMaps = new Set();
+  while (maps.length && seenMaps.size < 12) {
+    let m;
+    try {
+      m = new URL(maps.shift(), home).href;
+    } catch {
+      continue;
+    }
+    if (
+      seenMaps.has(m) ||
+      bareHost(new URL(m).hostname) !== bareHost(home.hostname)
+    )
+      continue;
+    seenMaps.add(m);
+    const r = await tryFetch(m);
+    if (!r.ok || !/<(urlset|sitemapindex)/i.test(r.text)) continue;
+    const isIndex = /<sitemapindex/i.test(r.text);
+    for (const l of locs(r.text)) {
+      if (isIndex) maps.push(l);
+      else {
+        const a = sameSite(l, home.href);
+        if (a) listed.add(a);
+      }
+    }
+  }
+
+  const homeAddress = sameSite(home.href, home.href) || home.origin;
+  const seen = new Set([homeAddress]);
+  const pages = [];
+  const failed = [];
+  let skipped = 0;
+  const linksOf = (page) =>
+    find(page.root, (n) => n.tag === "a")
+      .map((n) => sameSite(n.attrs.get("href"), page.at))
+      .filter(Boolean);
+  // the same page at two addresses (/ and /home) would look like a template that never changes
+  const words = new Set();
+  const keep = (address, r) => {
+    const page = { ...readPage(address, r.text), at: r.url || address };
+    const said = textOf(page.root);
+    if (said.length > 200 && words.has(said)) return page;
+    words.add(said);
+    pages.push(page);
+    onPage(page);
+    return page;
+  };
+  const start = keep(homeAddress, first);
+
+  const usesMap = listed.size > 1;
+  const queue = usesMap
+    ? spread(
+        [...listed].filter((u) => u !== homeAddress),
+        max * 2,
+      )
+    : linksOf(start);
+  const found = new Set([homeAddress, ...(usesMap ? listed : queue)]);
+  while (queue.length && pages.length < max) {
+    const url = queue.shift();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    if (!robots.allowed(new URL(url).pathname)) {
+      skipped++;
+      continue;
+    }
+    await wait(pause);
+    const r = await tryFetch(url);
+    if (r.status === 429 || r.status === 503)
+      throw new Error(
+        `${home.hostname} asked for fewer requests (HTTP ${r.status}); stopped after ${pages.length} pages`,
+      );
+    if (!r.ok || !/html/i.test(r.type)) {
+      failed.push({ url, status: r.status });
+      continue;
+    }
+    const answered = sameSite(r.url || url, url);
+    if (!answered) continue; // it left the site
+    if (answered !== url) {
+      if (seen.has(answered)) continue;
+      seen.add(answered);
+    }
+    const page = keep(answered, r);
+    if (!usesMap)
+      for (const l of linksOf(page))
+        if (!found.has(l)) {
+          found.add(l);
+          queue.push(l);
+        }
+  }
+  return {
+    start: home.href,
+    pages,
+    found: found.size,
+    skipped,
+    failed,
+    source: usesMap ? "sitemap" : "links",
+    sameSite,
+  };
+}
