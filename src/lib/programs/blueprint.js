@@ -25,6 +25,7 @@ import {
   worthKeeping,
 } from "../blueprint/fingerprint.js";
 import { textOf } from "../blueprint/html.js";
+import { families, ownNames, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
 import { progress } from "./blueprint-progress.js";
 import shipped from "../blueprint/library.json" with { type: "json" };
@@ -150,19 +151,18 @@ export async function scanSite(address, options = {}) {
       ...(tpl.brief ? { brief: tpl.brief } : {}),
     };
   });
+  const answered = result.templates
+    .filter((tpl) => tpl.how !== "unsure")
+    .flatMap((tpl) =>
+      tpl.pages.map((page) => ({
+        page,
+        blueprint: tpl.blueprint,
+        title: pageTitle(page, tpl.blueprint, result.affix),
+      })),
+    );
+  const parts = partsOf(answered, result.platform.id);
   const review = options.review
-    ? await reviewSite(
-        result.templates
-          .filter((tpl) => tpl.how !== "unsure")
-          .flatMap((tpl) =>
-            tpl.pages.map((page) => ({
-              page,
-              blueprint: tpl.blueprint,
-              title: pageTitle(page, tpl.blueprint, result.affix),
-            })),
-          ),
-        options.now ? { now: options.now } : {},
-      )
+    ? await reviewSite(answered, options.now ? { now: options.now } : {})
     : null;
   // markup without words is a page its scripts draw; reading it needs a browser, not a blueprint
   const empty = site.pages.filter((p) => textOf(p.root).length < 200).length;
@@ -188,13 +188,39 @@ export async function scanSite(address, options = {}) {
       needsBrowser: empty > site.pages.length / 2,
       menu: result.menu,
       templates,
+      parts,
       ...(review ? { review } : {}),
       tokens: { everyPage: tokens(raw), briefs: tokens(brief) },
     },
     blueprints: result.templates
       .filter(worthKeeping)
       .map((x) => toBlueprint(x, result.platform.id, result.menu)),
+    // for telling whether another site was built from the same parts
+    names: ownNames(answered, result.platform.id),
   };
+}
+
+/** The parts in a few lines: what there is of each kind, then the names no kind is known for. */
+export function partLines(parts) {
+  if (!parts.scheme) return [t("blueprintPartsNone")];
+  const kinds = new Map();
+  for (const p of parts.list)
+    if (p.kind) kinds.set(p.kind, (kinds.get(p.kind) || 0) + p.uses);
+  const unknown = parts.list.filter((p) => !p.kind);
+  return [
+    t(parts.scheme === "own" ? "blueprintPartsOwn" : "blueprintParts", {
+      covered: Math.round(parts.covered * 100),
+      kinds: [...kinds]
+        .sort((a, b) => b[1] - a[1])
+        .map(([k, n]) => `${k} ${n}`)
+        .join(", "),
+    }),
+    ...(unknown.length
+      ? [
+          `  ${t("blueprintPartsUnknown", { names: unknown.map((p) => `${p.name} (${p.pages}p)`).join(", ") })}`,
+        ]
+      : []),
+  ];
 }
 
 export function scanLines(d) {
@@ -239,6 +265,7 @@ export function scanLines(d) {
           .map((l) => `    | ${l}`),
       );
   }
+  lines.push("", ...partLines(d.parts));
   if (d.review) lines.push(...reviewLines(d.review));
   lines.push(
     "",
@@ -376,6 +403,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
   if (!Array.isArray(seeds))
     throw new BlueprintError(t("blueprintBadSeedFile", { file: seedFile }));
   own = [];
+  const named = [];
   const rows = [];
   const lines = [];
   const status = progress(seeds.length, seams.progress);
@@ -387,7 +415,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
       ...(seed.group ? { group: seed.group } : {}),
     };
     try {
-      const { data, blueprints } = await scanSite(seed.url, {
+      const { data, blueprints, names } = await scanSite(seed.url, {
         ...options,
         library: library(),
         onStep: status.step,
@@ -410,6 +438,8 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
         unsure: count("unsure"),
         needsBrowser: data.needsBrowser,
         tokens: data.tokens,
+        parts: data.parts,
+        ownNames: names ? names.size : 0,
         ...(data.review ? { review: reviewCounts(data.review) } : {}),
         added: store(blueprints),
         // each template's answer, so a reader of the report can judge it without scanning again
@@ -426,6 +456,7 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
           ...(x.blueprint ? { blueprint: x.blueprint } : {}),
         })),
       };
+      named.push({ url: seed.url, names });
       const mark = !seed.platform ? "  " : row.asExpected ? "ok" : "??";
       lines.push(
         `${mark}  ${seed.url}  ${row.platform}  ${t("blueprintSeedRow", row)}`,
@@ -460,9 +491,18 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     groups[name] = total(rows.filter((r) => r.group === name));
     lines.push(t("blueprintSeedGroup", { group: name, ...groups[name] }));
   }
+  const related = families(named);
+  for (const f of related)
+    lines.push(
+      t("blueprintFamily", {
+        sites: f.sites.join(", "),
+        shared: f.shared,
+        share: Math.round(f.share * 100),
+      }),
+    );
   return {
     ok: totals.read > 0,
-    data: { totals, groups, sites: rows },
+    data: { totals, groups, families: related, sites: rows },
     lines,
   };
 }

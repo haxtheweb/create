@@ -13,6 +13,12 @@ import {
 } from "../../dist/lib/blueprint/html.js";
 import { formOf, pictureOf } from "../../dist/lib/blueprint/review.js";
 import {
+  families,
+  kindOf,
+  ownNames,
+  partsOf,
+} from "../../dist/lib/blueprint/parts.js";
+import {
   analyze,
   fitOf,
   platformOf,
@@ -1073,6 +1079,100 @@ test("title: a heading several pages share is their department, not their title"
       pageTitle(t.pages[0], t.blueprint, affix),
       "Parking Office",
     );
+});
+
+const inBody = (htmls) =>
+  htmls.map((h, i) => ({
+    page: readPage(`https://a.example/${i}`, `<main>${h}</main>`),
+    blueprint: { body: "main", title: "title" },
+  }));
+
+test("parts: each platform's stamped names are told apart, and a made up name is told by its words", () => {
+  const seen = (platform, html) =>
+    Object.fromEntries(
+      partsOf(inBody([html]), platform).list.map((p) => [p.name, p.kind]),
+    );
+  assert.deepEqual(
+    seen(
+      "squarespace",
+      '<div class="sqs-block sqs-block-html"><div class="sqs-block-content">words</div></div><div class="sqs-block sqs-block-gallery"></div>',
+    ),
+    { "sqs-block-html": "text", "sqs-block-gallery": "gallery" },
+  );
+  assert.deepEqual(
+    seen(
+      "drupal",
+      '<div class="paragraph paragraph--type--news-carousel"></div><div class="paragraph--type--animated-50-50"></div>',
+    ),
+    {
+      "paragraph--type--news-carousel": "carousel",
+      "paragraph--type--animated-50-50": "",
+    },
+  );
+  assert.deepEqual(
+    seen(
+      "wordpress",
+      '<div class="wp-block-group is-layout-flow wp-block-group-is-layout-flow"><blockquote class="wp-block-quote">q</blockquote></div>',
+    ),
+    { "wp-block-group": "layout", "wp-block-quote": "quote" },
+  );
+  assert.deepEqual(seen("wix", '<a class="abC1 wixui-button">b</a>'), {
+    "wixui-button": "button",
+  });
+  // a name on an element that Object.prototype also has is not a part
+  assert.deepEqual(seen("webflow", '<div class="constructor">x</div>'), {});
+  assert.equal(kindOf("constructor"), "");
+});
+
+test("parts: words count once, in the outermost part that says what it is, and what is dropped does not count", () => {
+  const pages = inBody([
+    `<div class="wixui-section"><div class="wixui-rich-text">${"a".repeat(60)}<div class="wixui-image">${"b".repeat(20)}</div></div></div><p>${"c".repeat(20)}</p><div class="ad">${"d".repeat(500)}</div>`,
+  ]);
+  pages[0].blueprint.drop = ["div.ad"];
+  const { covered, list } = partsOf(pages, "wix");
+  assert.equal(covered, 0.79);
+  assert.equal(list.length, 3);
+});
+
+test("parts: a scheme a site made up is found when it has enough names on enough pages", () => {
+  const html =
+    '<div class="component-text">a</div><div class="component-accordion">b</div><div class="component-quick-facts">c</div><div class="block-image">d</div>';
+  const found = partsOf(inBody([html, html]), "unknown");
+  assert.equal(found.scheme, "own");
+  assert.deepEqual(found.list.map((p) => p.kind).sort(), [
+    "accordion",
+    "image",
+    "stats",
+    "text",
+  ]);
+  assert.equal(partsOf(inBody([html]), "unknown").scheme, "");
+  assert.equal(partsOf(inBody(["<p>x</p>", "<p>y</p>"]), "unknown").scheme, "");
+});
+
+test("families: sites are related by names their builders made up, not by a toolkit or a hosted platform's", () => {
+  const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+  const own = letters.map((c) => `<i class="unit-${c}${c}"></i>`).join("");
+  const toolkit = letters
+    .map((c) => `<i class="btn-${c}${c} text-${c}${c}"></i>`)
+    .join("");
+  const names = (html, platform) => ownNames(inBody([html, html]), platform);
+  const site = (n, html, platform = "unknown") => ({
+    url: `https://${n}.example/`,
+    names: names(html, platform),
+  });
+  const found = families([
+    site("one", own + toolkit),
+    site("two", own),
+    site("three", toolkit),
+    site("four", own, "wix"),
+  ]);
+  assert.equal(found.length, 1);
+  assert.deepEqual(found[0].sites, [
+    "https://one.example/",
+    "https://two.example/",
+  ]);
+  assert.equal(found[0].shared, 26);
+  assert.equal(names(own, "wix"), null);
 });
 
 test("the shipped library holds selectors that parse, on platforms the scan can name, and no site's words", () => {
