@@ -517,6 +517,12 @@ export function convertBody(body, without, context) {
         n.children.every(flows),
     );
   };
+  // links a footer has side by side stay on one line
+  const inRow = (links) =>
+    `<p>${links
+      .map((c) => inline([c]).trim())
+      .filter(Boolean)
+      .join(" | ")}</p>`;
   const blocks = (nodes, linked = "") => {
     const out = [];
     let run = [];
@@ -528,6 +534,10 @@ export function convertBody(body, without, context) {
         real.every((c) => c.tag === "a" && link(c) && (said(c) || drawnName(c)))
       ) {
         run = [];
+        if (context.menus) {
+          out.push(inRow(real));
+          return;
+        }
         out.push(
           tag(
             "ul",
@@ -1358,6 +1368,22 @@ export function convertBody(body, without, context) {
         const items = n.children.filter(
           (c) => typeof c !== "string" && live(c),
         );
+        if (
+          context.menus &&
+          items.length > 1 &&
+          items.every(
+            (c) =>
+              c.tag === "li" && inside(c, (x) => x.tag === "a").length === 1,
+          ) &&
+          ((/flex/.test(styled(n, "display")) &&
+            !/^column/.test(styled(n, "flex-direction"))) ||
+            items.every(
+              (c) =>
+                /inline/.test(styled(c, "display")) ||
+                /left|right/.test(styled(c, "float")),
+            ))
+        )
+          return [inRow(items.flatMap((c) => inside(c, (x) => x.tag === "a")))];
         // a list only of pictures or parts is a layout, not a list
         if (
           items.some((c) => c.tag !== "li") ||
@@ -1420,6 +1446,23 @@ export function convertBody(body, without, context) {
     }
     const level = looksLikeHeading(n);
     if (level) {
+      // "News  View all news": the link beside a heading is not part of it
+      const links = inside(n, (x) => x.tag === "a" && link(x));
+      const rest = links.length
+        ? textOf(n, new Set([...without, ...gone, ...links]))
+        : "";
+      if (!linked && /[\p{L}\p{N}]/u.test(rest) && said(n).startsWith(rest)) {
+        for (const x of links) gone.add(x);
+        const words = inline(n.children, true).trim();
+        for (const x of links) gone.delete(x);
+        return [
+          tag(`h${level}`, { id: anchorOf(n) }, words),
+          `<p>${links
+            .map((x) => inline([x]).trim())
+            .filter(Boolean)
+            .join(" ")}</p>`,
+        ];
+      }
       const html = inline(n.children, Boolean(linked)).trim();
       if (said(n) === context.title && !titled) {
         titled = true;
@@ -1606,8 +1649,16 @@ export function convertSite(
         !attr(n, "href").startsWith("#") &&
         sameSite(attr(n, "href"), first.page.at || first.page.url)) ||
       "";
+    // a page can be in the menu twice, under a heading as well as in the first row: the first row is where it is
+    const top = nav.tag === "ul" ? nav : find(nav, (n) => n.tag === "ul")[0];
+    const heads = new Map();
+    for (const li of top ? top.children.filter((c) => c.tag === "li") : []) {
+      const a = linkOf(li);
+      if (addressOf(a)) heads.set(addressOf(a), a);
+    }
     for (const a of find(nav, (n) => n.tag === "a")) {
       const to = addressOf(a);
+      if (heads.has(to) && heads.get(to) !== a) continue;
       if (to === home && textOf(a)) homeInMenu = true;
       if (!to || !slugs.has(to) || position.has(to) || to === home) continue;
       position.set(to, position.size);

@@ -44,7 +44,14 @@ export function checkDesign(given) {
     menu: given.menu === "side" ? "side" : "top",
     uppercaseHeadings: Boolean(given.uppercaseHeadings),
   };
-  if (given.logo) {
+  if (
+    given.logo &&
+    /^(files\/[\p{L}\p{N}_-]+\.[a-z]+|data:image\/svg\+xml;base64,[A-Za-z0-9+/]+=*)$/u.test(
+      given.logo.src,
+    )
+  ) {
+    design.logo = { src: given.logo.src, alt: String(given.logo.alt || "") };
+  } else if (given.logo) {
     let url;
     try {
       url = new URL(given.logo.src);
@@ -53,6 +60,8 @@ export function checkDesign(given) {
     }
     if (!/^https?:$/.test(url.protocol)) bad("logo.src", given.logo.src);
     design.logo = { src: url.href, alt: String(given.logo.alt || "") };
+  }
+  if (given.logo) {
     if (given.logo.width !== undefined) {
       if (
         !Number.isInteger(given.logo.width) ||
@@ -200,6 +209,10 @@ class ${className} extends ${Base} {
           --ddd-palette-accent-ink: ${readableOn(accent)};
           font-family: var(--ddd-font-primary);
         }
+        /* a button with a long label takes the room it needs */
+        ${name} ddd-card::part(button-wrapper) {
+          height: auto;
+        }
         ${name} ddd-card::part(title) {
           font-family: var(--ddd-font-heading);
           color: light-dark(${c.heading && c.heading !== text ? heading : link || heading}, var(--ddd-theme-default-white));
@@ -243,6 +256,11 @@ class ${className} extends ${Base} {
           --page-section-content-padding: 0 var(--ddd-spacing-8);
           --page-section-content-max-width: none;
           margin: var(--ddd-spacing-8) 0;
+        }
+        /* page-section sets words at its own, larger steps; on a band they are the size they are everywhere else */
+        ${name} page-section {
+          --ddd-font-size-xl: var(--ddd-font-size-m);
+          --ddd-font-size-s: var(--ddd-theme-body-font-size, 20px);
         }`
             : ""
         }${bands
@@ -334,6 +352,12 @@ ${variables.map(([k, v]) => `          ${k}: ${v};`).join("\n")}
           font-family: var(--homage-font-body);
           font-size: var(--ddd-font-size-4xs);
           line-height: var(--ddd-lh-150);
+        }
+        .foot a {
+          font-weight: var(--ddd-font-weight-regular);
+        }
+        .foot strong a {
+          font-weight: var(--ddd-font-weight-bold);
         }
         .foot ul {
           margin: 0;
