@@ -1685,7 +1685,7 @@ export function convertSite(
     const top = nav.tag === "ul" ? nav : find(nav, (n) => n.tag === "ul")[0];
     const heads = new Map();
     for (const li of top ? top.children.filter((c) => c.tag === "li") : []) {
-      const a = linkOf(li);
+      const a = headOfItem(li);
       if (addressOf(a)) heads.set(addressOf(a), a);
     }
     for (const a of find(nav, (n) => n.tag === "a")) {
