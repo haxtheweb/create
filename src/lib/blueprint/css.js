@@ -18,6 +18,7 @@ const KEPT = new Set([
   ...INHERITED,
   "background-color",
   "background-image",
+  "background-repeat",
   "background-size",
   "border-radius",
   "display",
@@ -32,6 +33,7 @@ const KEPT = new Set([
   "height",
   "left",
   "max-width",
+  "opacity",
   "position",
   "visibility",
   "width",
@@ -48,7 +50,8 @@ export function splitTop(text, separator) {
     if (quote) {
       if (c === "\\") i++;
       else if (c === quote) quote = "";
-    } else if (c === '"' || c === "'") quote = c;
+    } else if (c === "\\") i++;
+    else if (c === '"' || c === "'") quote = c;
     else if (c === "(" || c === "[") depth++;
     else if (c === ")" || c === "]") depth--;
     else if (
@@ -211,6 +214,11 @@ export function readDeclarations(text) {
     const important = /!\s*important$/i.test(value);
     if (important) value = value.replace(/!\s*important$/i, "").trim();
     if (!value) continue;
+    if (name === "grid-area") {
+      // it says the row and the column at once
+      const p = splitTop(value, "/");
+      if (p.length === 4) add("grid-column", `${p[1]} / ${p[3]}`, important);
+    }
     if (name.startsWith("--") || KEPT.has(name)) add(name, value, important);
     else if (name === "background") {
       add("background-color", `bg(${value})`, important);
@@ -248,10 +256,7 @@ export function readDeclarations(text) {
       value.includes("/")
     )
       add("grid-template-columns", splitTop(value, "/")[1], important);
-    else if (name === "grid-area") {
-      const p = splitTop(value, "/");
-      if (p.length === 4) add("grid-column", `${p[1]} / ${p[3]}`, important);
-    } else if (name === "grid-column-end" && value.startsWith("span"))
+    else if (name === "grid-column-end" && value.startsWith("span"))
       add("grid-column", value, important);
   }
   return out;
@@ -287,6 +292,52 @@ export function readStylesheet(css, base) {
     );
   const rules = [];
   const imports = [];
+  // what a rule says, with the rules written inside it as rules of their own
+  const rule = (selectors, body, inside) => {
+    let own = "";
+    const later = [];
+    let start = 0;
+    let quote = "";
+    for (let i = 0; i < body.length; i++) {
+      const c = body[i];
+      if (c === "\\") i++;
+      else if (quote) {
+        if (c === quote) quote = "";
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === ";") {
+        own += body.slice(start, i + 1);
+        start = i + 1;
+      } else if (c === "{") {
+        let depth = 1;
+        let j = i + 1;
+        for (; j < body.length && depth; j++)
+          if (body[j] === "\\") j++;
+          else if (body[j] === "{") depth++;
+          else if (body[j] === "}") depth--;
+        later.push([body.slice(start, i).trim(), body.slice(i + 1, j - 1)]);
+        i = j - 1;
+        start = j;
+      }
+    }
+    const declarations = readDeclarations(own + body.slice(start));
+    if (declarations.length) rules.push({ selectors, declarations });
+    if (inside > 6) return;
+    for (const [head, inner] of later) {
+      const media = /^@media\b(.*)$/is.exec(head);
+      if (media ? mediaHolds(media[1]) : /^@(supports|layer)\b/i.test(head))
+        rule(selectors, inner, inside + 1);
+      else if (head[0] !== "@")
+        rule(
+          splitTop(head, ",").flatMap((h) =>
+            selectors.map((x) =>
+              h.includes("&") ? h.split("&").join(x) : `${x} ${h}`,
+            ),
+          ),
+          inner,
+          inside + 1,
+        );
+    }
+  };
   const block = (from, to, inside) => {
     let start = from;
     let quote = "";
@@ -297,7 +348,9 @@ export function readStylesheet(css, base) {
         else if (c === quote) quote = "";
         continue;
       }
-      if (c === '"' || c === "'") quote = c;
+      // a quote or a brace in the name of a class (`.content-\[\'\'\]`) opens nothing
+      if (c === "\\") i++;
+      else if (c === '"' || c === "'") quote = c;
       else if (c === ";") {
         const at =
           /^@import\s+(?:url\()?\s*["']?([^"')\s;]+)["']?\s*\)?\s*([^]*)$/i.exec(
@@ -314,7 +367,8 @@ export function readStylesheet(css, base) {
           if (q) {
             if (d === "\\") j++;
             else if (d === q) q = "";
-          } else if (d === '"' || d === "'") q = d;
+          } else if (d === "\\") j++;
+          else if (d === '"' || d === "'") q = d;
           else if (d === "{") depth++;
           else if (d === "}") depth--;
         }
@@ -332,9 +386,7 @@ export function readStylesheet(css, base) {
           )
             block(i + 1, end, inside + 1);
         } else if (head) {
-          const declarations = readDeclarations(text.slice(i + 1, end));
-          if (declarations.length)
-            rules.push({ selectors: splitTop(head, ","), declarations });
+          rule(splitTop(head, ","), text.slice(i + 1, end), 0);
         }
         i = j - 1;
         start = j;
@@ -607,6 +659,8 @@ export function cascade(sheets) {
   const index = (rules, layer) => {
     for (const r of rules)
       for (const text of r.selectors) {
+        // Squarespace hides each banner's picture where its script draws it again, fixed behind the page
+        if (/\.parallax-scrolling\b/.test(text)) continue;
         const selector = readSelector(text);
         order++;
         if (!selector) continue;

@@ -1393,6 +1393,7 @@
   "blueprintBatchNoChrome": "No Chrome found, so no pictures are taken. Set PUPPETEER_EXECUTABLE_PATH to one.",
   "blueprintBatchSlow": "stopped after {minutes} minutes",
   "blueprintBatchNoServer": "the new site did not start",
+  "blueprintBatchNoPages": "no page of it could be converted",
   "blueprintBatchNoResult": "nothing was converted",
   "blueprintBatchTitle": "Converted sites",
   "blueprintBatchHelp": "The old page is on the left and the new one on the right. Sites with something to look at come first.",

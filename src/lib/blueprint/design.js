@@ -88,7 +88,26 @@ export function fillOf(n, styleOf) {
   return "";
 }
 
-export function readDesign(pages, { menu, closing } = {}) {
+/** What a stored selector finds, unless it is a list of languages. */
+export function namedMenu(root, menu) {
+  const nav = selectOne(root, menu);
+  if (!nav || isLanguages(menuItems(menuAt(nav)))) return null;
+  return /skip-?links?/i.test(`${attr(nav, "id")} ${attr(nav, "class")}`)
+    ? null
+    : nav;
+}
+
+/** Whether a link leads to another page of the site; undefined when nothing says which addresses are its own. */
+export const linksIn = (page, sameSite) =>
+  sameSite &&
+  ((a) =>
+    Boolean(
+      attr(a, "href") &&
+        !attr(a, "href").startsWith("#") &&
+        sameSite(attr(a, "href"), page.at || page.url),
+    ));
+
+export function readDesign(pages, { menu, closing, sameSite } = {}) {
   const seen = {
     text: new Map(),
     background: new Map(),
@@ -199,7 +218,9 @@ export function readDesign(pages, { menu, closing } = {}) {
     const words = find(n, (x) => x.tag === "a" && textOf(x))[0] || n;
     return [fill, readableOn(fill, solid(styleOf(words).get("color")))];
   };
-  const nav = mainMenu(root, body) || (menu ? selectOne(root, menu) : null);
+  const nav =
+    mainMenu(root, body, { styleOf, inSite: linksIn(page, sameSite) }) ||
+    (menu ? namedMenu(root, menu) : null);
   if (nav) {
     [colors.menu, colors.onMenu] = band(nav);
     design.menu = isSide(nav, styleOf) ? "side" : "top";
@@ -344,13 +365,21 @@ export function closingOf(pages, home) {
 
 /** The words an item of a menu goes by: its own link, button or span, not those of a list it holds. */
 export const headOfItem = (li) =>
-  find(li, (n) => n.tag === "a" || n.tag === "button" || n.tag === "span").find(
-    (n) => {
-      for (let up = n.parent; up && up !== li; up = up.parent)
-        if (up.tag === "ul" || up.tag === "li") return false;
-      return textOf(n);
-    },
-  );
+  li.tag === "a"
+    ? li
+    : find(
+        li,
+        (n) =>
+          n.tag === "a" ||
+          n.tag === "button" ||
+          n.tag === "span" ||
+          attr(n, "role") === "button" ||
+          /(^|\s)w-dropdown-toggle(\s|$)/.test(attr(n, "class")),
+      ).find((n) => {
+        for (let up = n.parent; up && up !== li; up = up.parent)
+          if (up.tag === "ul" || up.tag === "li") return false;
+        return textOf(n);
+      });
 
 /**
  * Whether a link hangs under the head of the menu item it is in: it is in a list of its own there, or in a box that opens
@@ -366,35 +395,129 @@ export function hangsUnder(a, head, li) {
     if (x !== a && x.tag === "li") return true;
     box = x;
   }
-  return box !== a && ["div", "section", "nav", "ul"].includes(box.tag);
+  return (
+    box !== a &&
+    (["div", "section", "nav", "ul"].includes(box.tag) ||
+      find(box, (x) => x.tag === "a").length > 1)
+  );
 }
 
-const MENU_NAME = /main|primary|global|site-?nav|navbar|menu--?main|top-?nav/i;
+const MENU_NAME = /main|primary|site-?nav|navbar|menu--?main|top-?nav/i;
 /**
- * The site's main menu on a page: the list outside the content and the footer that is most like one, by its first row (a
- * handful of links), what hangs under them, and what it is called. A selector does not always exist for it, or finds a
- * bigger list. Null when nothing is.
+ * The first row of a menu: the items of a list, or of a box whose children are links or a link with what opens under it.
+ * Site builders write a menu both ways.
  */
-export function mainMenu(root, body) {
-  const inside = new Set(body ? find(body, () => true) : []);
-  // some builders put the head of the page in the same box as its content
-  return menuIn(root, (n) => !inside.has(n)) || menuIn(root, () => true, true);
+export function menuItems(nav) {
+  if (!nav) return [];
+  const lists = nav.tag === "ul" || nav.tag === "ol";
+  const kids = nav.children.filter(
+    (c) =>
+      c.tag &&
+      (!lists || c.tag === "li") &&
+      (c.tag === "a" || find(c, (x) => x.tag === "a").length),
+  );
+  if (lists) return kids;
+  const items = kids.filter((c) => {
+    if (c.tag === "a") return textOf(c);
+    if (c.tag === "ul") return false;
+    const head = headOfItem(c);
+    if (!head) return false;
+    const links = find(c, (x) => x.tag === "a");
+    return links.every((a) => a === head || hangsUnder(a, head, c));
+  });
+  return items.length > 1 && items.length >= kids.length * 0.7 ? items : [];
 }
 
-function menuIn(root, allowed, strict) {
+/** Whether a list is the languages a page can be read in. */
+export function isLanguages(items) {
+  const marked = items.filter(
+    (i) =>
+      find({ children: [i] }, (x) => attr(x, "lang") || attr(x, "hreflang"))
+        .length,
+  );
+  return items.length > 1 && marked.length > items.length / 2;
+}
+
+/** The menu a selector found: itself when it is one, else the first list in it. */
+export const menuAt = (nav) =>
+  !nav || menuItems(nav).length
+    ? nav
+    : find(nav, (n) => n.tag === "ul" || menuItems(n).length > 2)[0] || nav;
+
+/**
+ * The site's main menu on a page: what is most like one outside the content and the footer, by its first row (a handful
+ * of links), what hangs under them, what it is called, whether a wide screen shows it and whether it leads to the site's
+ * own pages. A selector does not always exist for it, or finds a bigger list. Null when nothing is.
+ *
+ * `styleOf` and `inSite(link)` sharpen the answer and can be left out.
+ */
+export function mainMenu(root, body, { styleOf, inSite } = {}) {
+  bringPanels(root);
+  const inside = new Set(body ? find(body, () => true) : []);
+  const how = { styleOf, inSite };
+  // some builders put the head of the page in the same box as its content
+  return (
+    menuIn(root, { ...how, allowed: (n) => !inside.has(n) }) ||
+    menuIn(root, { ...how, allowed: () => true, strict: true })
+  );
+}
+
+/** What opens under an item can be written elsewhere on the page and named by the item. It is put in the item. */
+function bringPanels(root) {
+  const named = new Map();
+  for (const n of find(root, (x) => attr(x, "id")))
+    if (!named.has(attr(n, "id"))) named.set(attr(n, "id"), n);
+  for (const li of find(root, (n) => n.tag === "li")) {
+    const head = li.children.find((c) => c.tag === "a" || c.tag === "button");
+    if (!head) continue;
+    const panel = named.get(
+      attr(head, "aria-controls") ||
+        (attr(head, "data-bs-target") || attr(head, "data-target")).slice(1),
+    );
+    if (!panel || find(panel, (x) => x.tag === "a").length < 2) continue;
+    let apart = true;
+    for (let x = panel; x; x = x.parent) if (x.tag === "li") apart = false;
+    for (let x = li; x; x = x.parent) if (x === panel) apart = false;
+    if (!apart) continue;
+    panel.parent.children = panel.parent.children.filter((c) => c !== panel);
+    panel.parent = li;
+    li.children.push(panel);
+  }
+}
+function menuIn(root, { allowed, strict, styleOf, inSite }) {
   let best = null;
-  let bestScore = 2;
-  for (const n of find(root, (x) => x.tag === "ul" && allowed(x))) {
+  let bestScore = 1.1;
+  const taken = new Set();
+  const maybe = (x) =>
+    /^(ul|nav|div|span)$/.test(x.tag) &&
+    allowed(x) &&
+    x.children.filter((c) => c.tag).length > 2;
+  for (const n of find(root, maybe)) {
     let named = 0;
     let out = false;
     let nested = false;
     let top = false;
+    let hidden = false;
+    let opens = false;
+    let aside = false;
     for (let x = n; x && x.attrs; x = x.parent) {
+      if (n.tag !== "ul" && taken.has(x)) nested = true;
+      const style = styleOf && styleOf(x);
+      if (
+        style &&
+        (style.get("display") === "none" ||
+          style.get("visibility") === "hidden")
+      )
+        hidden = true;
+      if (style && !top && /absolute/.test(style.get("position") || ""))
+        opens = true;
+      // what the whole page is called says nothing about a part of it
+      if (x.tag === "body" || x.tag === "html") break;
       const names = `${attr(x, "id")} ${attr(x, "class")} ${attr(x, "aria-label")}`;
       if (
         x.tag === "footer" ||
         attr(x, "role") === "contentinfo" ||
-        /(^|[\s_-])(footer|social|breadcrumbs?|utility|util)([\s_-]|$)/i.test(
+        /(^|[\s_-])(footer|social|sociallinks|breadcrumbs?|utility|util|pagination|pager|skip-?links?)([\s_-]|$)/i.test(
           names,
         )
       )
@@ -406,20 +529,59 @@ function menuIn(root, allowed, strict) {
         /^(navigation|banner)$/.test(attr(x, "role"))
       )
         top = true;
+      // a box around the page can say which language it is in
+      if (
+        (x === n || x === n.parent) &&
+        /(^|[\s_-])(languages?|lang|locales?)([\s_-]|$)/i.test(names)
+      )
+        out = true;
+      // the small menus beside the main one: for one kind of visitor, for signing in, for a button or two
+      if (
+        x === n &&
+        /secondary|audience|users?\b|account|login|member|actions|\bcta|topbar/i.test(
+          names,
+        )
+      )
+        aside = true;
       if (MENU_NAME.test(names)) named = 2;
+      // the bar above the menu is often called this, and so is the menu
+      else if (/global/i.test(names)) named = Math.max(named, 1.5);
       else if (!named && (x.tag === "nav" || x.tag === "header")) named = 1;
     }
     if (out || nested || !named || (strict && !top)) continue;
-    const items = n.children.filter(
-      (c) => c.tag === "li" && find(c, (x) => x.tag === "a")[0],
+    // a box that is not a list is only a menu where menus are
+    if (n.tag !== "ul" && !top) continue;
+    const items = menuItems(n).filter(
+      (i) => !styleOf || styleOf(i).get("display") !== "none",
     );
-    if (items.length < 3 || items.length > 14) continue;
+    if (items.length < 3 || items.length > 18) continue;
     const deep = items.filter((i) => {
       if (find(i, (x) => x.tag === "ul").length) return true;
       const head = headOfItem(i);
       return find(i, (x) => x.tag === "a").some((a) => hangsUnder(a, head, i));
     }).length;
-    const score = named + (deep ? 2 : 0) + Math.min(items.length, 8) / 8;
+    // what is inside a box that is a menu is what opens in it
+    for (const i of items) taken.add(i);
+    if (inSite) {
+      const own = items.filter((i) =>
+        [...(i.tag === "a" ? [i] : []), ...find(i, (x) => x.tag === "a")].some(
+          // one that only opens something goes nowhere, here or elsewhere
+          (a) => /^#/.test(attr(a, "href")) || inSite(a),
+        ),
+      );
+      // the menu of the organization above this site, or of its other sites
+      if (own.length < items.length / 2) continue;
+    }
+    if (isLanguages(items)) continue;
+    const score =
+      named +
+      (deep ? 2 : 0) +
+      Math.min(items.length, 8) / 8 -
+      (items.length > 9 ? 0.5 : 0) -
+      (items.length < 4 ? 0.2 : 0) -
+      (opens ? 0.9 : 0) -
+      (aside ? 0.8 : 0) -
+      (hidden ? 0.8 : 0);
     if (score > bestScore) {
       best = n;
       bestScore = score;
