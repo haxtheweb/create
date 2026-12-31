@@ -208,7 +208,11 @@ function columnsIn(text, from) {
   }
   const fields = [];
   for (const part of parts) {
-    const [name, type] = part.trim().replace(/`/g, "").split(/\s+/);
+    const [name, type] = part
+      .trim()
+      // `name`TEXT is as good to MySQL as `name` TEXT
+      .replace(/`([^`]*)`/g, "$1 ")
+      .split(/\s+/);
     if (
       !type ||
       !/^[a-z]\w*$/i.test(name) ||

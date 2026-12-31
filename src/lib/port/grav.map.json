@@ -1,0 +1,458 @@
+{
+  "platform": "grav",
+  "declares": {
+    "restRoute": {
+      "do": "map",
+      "to": ["part:operations"],
+      "note": "One operation for each route."
+    },
+    "setting": {
+      "do": "map",
+      "to": ["part:settings"],
+      "note": "A field of the settings form."
+    },
+    "adminScreen": {
+      "do": "map",
+      "to": ["part:screen"],
+      "note": "A settings screen is made from the settings form. Anything else is the plugin's own screen."
+    },
+    "cliCommand": {
+      "do": "map",
+      "to": ["part:cli"]
+    },
+    "schedule": {
+      "do": "map",
+      "to": ["part:schedules"]
+    },
+    "permission": {
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet. Sort them into what visitors may do and what editors may do: an operation says which."
+    },
+    "theme": {
+      "do": "map",
+      "to": ["core:themes"],
+      "note": "A HAX theme. The hax-theme-builder skill makes one from a picture of the old."
+    },
+    "contentEntity": {
+      "do": "map",
+      "to": ["part:entities", "part:stores"],
+      "note": "A Flex type: each of its objects is a record."
+    },
+    "field": {
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "A value kept in a page's header."
+    },
+    "pageKind": {
+      "do": "map",
+      "to": ["core:templates", "part:elements"],
+      "note": "A page template. One that only lays a page out is a HAX template; one that lists or works something out is an element."
+    },
+    "shortcode": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "An element with the role block. Look for a HAX element that does it first."
+    },
+    "block": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "An element with the role block. Look for a HAX element that does it first."
+    },
+    "fieldWidget": {
+      "do": "drop",
+      "to": [],
+      "note": "Part of an edit form. HAX makes the form from the field."
+    },
+    "templateTag": {
+      "do": "review",
+      "to": ["part:elements", "part:records"],
+      "note": "Something a Twig template asks for. HAX has no Twig: an element shows it, from the plugin's records or an operation."
+    }
+  },
+  "hooks": [
+    {
+      "group": "startup",
+      "do": "drop",
+      "to": [],
+      "note": "Where a Grav plugin sets itself up. A HAX plugin says these things in its files.",
+      "hooks": [
+        "event:BeforeSessionStartEvent",
+        "event:PluginsLoadedEvent",
+        "event:SessionStartEvent",
+        "onFatalException",
+        "onPluginsInitialized",
+        "onRequestHandlerInit",
+        "onShutdown",
+        "onThemeInitialized"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "review",
+      "to": ["hook:render.before", "part:operations"],
+      "note": "Where a Grav plugin does nearly anything: answers an address of its own, sends a visitor on, or changes the page it is on. The code says which.",
+      "hooks": ["onPageFallBackUrl", "onPageInitialized", "onPagesInitialized"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["part:elements"],
+      "note": "Twig templates and what they can use. An element draws itself.",
+      "hooks": [
+        "onBuildTwigSandboxPolicy",
+        "onTwigAdminTemplatePaths",
+        "onTwigExtensions",
+        "onTwigInitialized",
+        "onTwigLoader",
+        "onTwigStringVariables",
+        "onTwigTemplatePaths",
+        "onTwigTemplateVariables",
+        "onTwigVariables"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.head"],
+      "note": "A script or style that belongs to a block comes with its element instead.",
+      "hooks": [
+        "onAssetsInitialized",
+        "onTwigPageVariables",
+        "onTwigSiteVariables"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "note": "What is drawn for a code in the text is an element instead.",
+      "hooks": [
+        "onMarkdownInitialized",
+        "onMarkdownOutputFrontmatter",
+        "onPageContent",
+        "onPageContentProcessed",
+        "onPageContentRaw"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.after"],
+      "hooks": ["onOutputGenerated", "onOutputRendered"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": [],
+      "note": "The web server's to say.",
+      "hooks": ["onPageHeaders"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["core:redirects"],
+      "hooks": ["onPageNotFound"]
+    },
+    {
+      "group": "render",
+      "do": "review",
+      "to": ["plugin:views"],
+      "note": "Changes to a list of pages. A list comes from views.",
+      "hooks": ["onCollectionProcessed"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "Each shortcode is an element.",
+      "hooks": ["onShortcodeHandler", "onShortcodeHandlers"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.save"],
+      "note": "A value worked out from a page is set when the page is saved. onAdminSave is also asked about settings: config.before.save.",
+      "hooks": [
+        "onAdminCreatePageFrontmatter",
+        "onAdminSave",
+        "onPageProcessed"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.save"],
+      "note": "Also asked about settings: config.after.save.",
+      "hooks": ["onAdminAfterSave", "onAdminAfterSaveAs"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.delete"],
+      "hooks": ["onAdminAfterDelete"]
+    },
+    {
+      "group": "pages",
+      "do": "drop",
+      "to": [],
+      "note": "How Grav finds its pages.",
+      "hooks": ["onBuildPagesInitialized", "onFolderProcessed"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "Fields added to a page's settings.",
+      "hooks": ["onBlueprintCreated"]
+    },
+    {
+      "group": "pages",
+      "do": "drop",
+      "to": ["core:templates"],
+      "note": "Which kinds of page there are to start from.",
+      "hooks": [
+        "onAdminModularPageTypes",
+        "onAdminPageTypes",
+        "onGetPageBlueprints",
+        "onGetPageTemplates"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["part:entities"],
+      "hooks": ["event:FlexRegisterEvent"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.create", "hook:entity.before.update"],
+      "hooks": ["onFlexObjectBeforeSave"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.create", "hook:entity.after.update"],
+      "hooks": ["onFlexObjectAfterSave"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.delete"],
+      "hooks": ["onFlexObjectBeforeDelete"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.delete"],
+      "hooks": ["onFlexObjectAfterDelete"]
+    },
+    {
+      "group": "records",
+      "do": "drop",
+      "to": [],
+      "note": "How Grav draws and keeps its Flex objects.",
+      "hooks": [
+        "onFlexCollection",
+        "onFlexDeletePlan",
+        "onFlexDirectoryConfigBeforeSave",
+        "onFlexObject",
+        "onFlexObjectBeforeReorder",
+        "onFlexObjectMedia",
+        "onFlexObjectRender"
+      ]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.save"],
+      "hooks": ["onAdminAfterAddMedia"]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.delete"],
+      "hooks": ["onAdminAfterDelMedia"]
+    },
+    {
+      "group": "files",
+      "do": "drop",
+      "to": ["core:files", "core:image-variants"],
+      "note": "Core keeps the files and makes the sizes.",
+      "hooks": ["onBeforeDownload", "onImageMedium*", "onMediaLocate"]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["part:operations"],
+      "hooks": [
+        "onAction",
+        "onAction*",
+        "onAdminTaskExecute",
+        "onApiRegisterRoutes",
+        "onPageAction",
+        "onPageTask",
+        "onTask",
+        "onTask*"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "drop",
+      "to": ["part:screen"],
+      "note": "Parts of Grav's own admin.",
+      "hooks": ["onApi*"]
+    },
+    {
+      "group": "jobs",
+      "do": "map",
+      "to": ["part:schedules"],
+      "hooks": ["onSchedulerInitialized"]
+    },
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": ["core:page-cache"],
+      "hooks": ["onAfterCacheClear", "onBeforeCacheClear"]
+    },
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": ["core:site-copy"],
+      "note": "Core copies a site.",
+      "hooks": ["onBackupFinished", "onBackupsInitialized"]
+    },
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": [],
+      "note": "Grav's own upkeep.",
+      "hooks": ["event:PageEvent", "event:TypesEvent", "onHttpPostFilter"]
+    },
+    {
+      "group": "admin",
+      "do": "map",
+      "to": ["part:screen"],
+      "hooks": ["onAdminMenu", "onAdminTools"]
+    },
+    {
+      "group": "admin",
+      "do": "map",
+      "to": ["part:dashboard"],
+      "hooks": ["onAdminDashboard"]
+    },
+    {
+      "group": "admin",
+      "do": "drop",
+      "to": ["part:screen"],
+      "note": "Parts of Grav's own admin.",
+      "hooks": [
+        "onAdminCompilePresetSCSS",
+        "onAdminControllerInit",
+        "onAdminData",
+        "onAdminGenerateReports",
+        "onAdminListContentEditors",
+        "onAdminLogFiles",
+        "onAdminPage",
+        "onAdminPageInitialized",
+        "onAdminThemeInitialized",
+        "onAdminTwigTemplatePaths",
+        "onAdminUntrustedHostNotice",
+        "onPageInterface"
+      ]
+    },
+    {
+      "group": "admin",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "Who may see or do what. A private site and an operation's own rule cover the simple cases.",
+      "hooks": [
+        "event:PageAuthorizeEvent",
+        "event:PermissionsRegisterEvent",
+        "onAdminRegisterPermissions",
+        "onPageAuthorizeEvent"
+      ]
+    },
+    {
+      "group": "editor",
+      "do": "drop",
+      "to": ["core:editor"],
+      "note": "Grav's editors. A HAX element describes its own form.",
+      "hooks": ["onEditorPro*", "onNextGenEditor*"]
+    },
+    {
+      "group": "forms",
+      "do": "map",
+      "to": ["plugin:forms"],
+      "note": "What happens to a form once it is sent.",
+      "hooks": ["onFormProcessed"]
+    },
+    {
+      "group": "forms",
+      "do": "drop",
+      "to": ["plugin:forms"],
+      "note": "Steps of Grav's own forms.",
+      "hooks": ["onDataIncluded", "onDataType*", "onForm*"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.login"],
+      "hooks": ["onUserLogin"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.login"],
+      "hooks": ["onUserAuthenticate", "onUserLoginAuthenticate"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.logout"],
+      "hooks": ["onUserLogout"]
+    },
+    {
+      "group": "people",
+      "do": "drop",
+      "to": ["core:sign-in"],
+      "note": "Core signs people in and limits attempts.",
+      "hooks": ["onUserLoginAuthorized", "onUserLoginFailure", "onUserPasskey*"]
+    },
+    {
+      "group": "people",
+      "do": "review",
+      "to": ["gap:membership"],
+      "note": "HAX sites keep no list of visitors yet.",
+      "hooks": [
+        "onUserActivated",
+        "onUserAuthorizeLogin",
+        "onUserEmailChanged",
+        "onUserLog",
+        "onUserLoginAuthorize",
+        "onUserLoginGuest",
+        "onUserLoginRegister*",
+        "onUserLoginRegistered"
+      ]
+    },
+    {
+      "group": "mail",
+      "do": "drop",
+      "to": ["core:mail"],
+      "note": "Core sends the mail.",
+      "hooks": ["onEmail*"]
+    },
+    {
+      "group": "search",
+      "do": "drop",
+      "to": ["core:search"],
+      "note": "Core makes the index.",
+      "hooks": ["onTNTSearch*"]
+    }
+  ],
+  "others": {
+    "onSnipcart": "snipcart",
+    "onShoppingCart": "shoppingcart"
+  }
+}

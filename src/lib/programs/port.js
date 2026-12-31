@@ -36,6 +36,13 @@ const VERDICT_WORDS = {
 const DONE = new Set(["core", "plugin", "none"]);
 const KIND_WORDS = {
   postType: "portKindPostType",
+  theme: "portKindTheme",
+  pageKind: "portKindPageKind",
+  editor: "portKindEditor",
+  spamCheck: "portKindSpamCheck",
+  signIn: "portKindSignIn",
+  fileStore: "portKindFileStore",
+  templateTag: "portKindTemplateTag",
   table: "portKindTable",
   taxonomy: "portKindTaxonomy",
   field: "portKindField",
@@ -201,6 +208,10 @@ export function namesIn(text) {
  */
 function foldersIn(at, asked) {
   const names = asked ? [asked] : Object.keys(PLATFORMS);
+  for (const name of names) {
+    const folders = PLATFORMS[name].inside ? PLATFORMS[name].inside(at) : [];
+    if (folders.length) return { name, folders };
+  }
   for (const name of names)
     if (PLATFORMS[name].find(at)) return { name, folders: [at] };
   const inside = fs

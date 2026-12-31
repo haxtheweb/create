@@ -6,9 +6,15 @@
 // - hax.json: the names the other two may use for what HAX has, and for what it does not have yet.
 import { pluginIn, sameHook, scanPlugin } from "./scan.js";
 import { moduleIn, scanModule } from "./scan-drupal.js";
+import { gravIn, scanGrav } from "./scan-grav.js";
+import { extensionIn, extensionsOf, scanJoomla } from "./scan-joomla.js";
 import hax from "./hax.json" with { type: "json" };
 import drupalMap from "./drupal.map.json" with { type: "json" };
 import drupalTriage from "./drupal.triage.json" with { type: "json" };
+import gravMap from "./grav.map.json" with { type: "json" };
+import gravTriage from "./grav.triage.json" with { type: "json" };
+import joomlaMap from "./joomla.map.json" with { type: "json" };
+import joomlaTriage from "./joomla.triage.json" with { type: "json" };
 import wordpressMap from "./wordpress.map.json" with { type: "json" };
 import wordpressTriage from "./wordpress.triage.json" with { type: "json" };
 
@@ -27,6 +33,22 @@ export const PLATFORMS = {
     triage: drupalTriage,
     scan: scanModule,
     find: moduleIn,
+  },
+  grav: {
+    label: "Grav",
+    map: gravMap,
+    triage: gravTriage,
+    scan: scanGrav,
+    find: gravIn,
+  },
+  joomla: {
+    label: "Joomla",
+    map: joomlaMap,
+    triage: joomlaTriage,
+    scan: scanJoomla,
+    find: extensionIn,
+    // a whole site: what was added to it
+    inside: extensionsOf,
   },
 };
 export const VERDICTS = ["core", "plugin", "partial", "gap", "none"];
@@ -56,7 +78,11 @@ function hookIndex(map) {
 
 /** The plugin a name stands for in the triage table: its folder's name, a short name, or its title. */
 export function triageOf(name, { triage } = PLATFORMS.wordpress) {
-  const slug = String(name).trim().toLowerCase();
+  // Joomla lists its extensions as com_k2 and plg_system_x
+  const slug = String(name)
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:com|mod|pkg|tpl|plg_[a-z-]+)_/, "");
   const id = Object.hasOwn(triage.aliases, slug) ? triage.aliases[slug] : slug;
   return (
     triage.plugins.find((p) => p.id === id) ||

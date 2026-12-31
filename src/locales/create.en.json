@@ -1567,5 +1567,12 @@
   "portRecordsPublic": "Visitors will be able to read these fields. If one is not meant for them, take it out of the plugin first:",
   "portRecordsNone": "No records found, so nothing was written.",
   "portRecordsNext": "To bring them in: turn the plugin on for a site, open its screen, and press Bring in records.",
-  "portRecordsSecret": "These hold records the old site did not show to visitors. Delete the files when you are done."
+  "portRecordsSecret": "These hold records the old site did not show to visitors. Delete the files when you are done.",
+  "portKindTheme": "themes",
+  "portKindPageKind": "kinds of page",
+  "portKindEditor": "editors",
+  "portKindSpamCheck": "spam checks",
+  "portKindSignIn": "ways to sign in",
+  "portKindFileStore": "places to keep files",
+  "portKindTemplateTag": "template functions"
 }

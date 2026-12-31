@@ -1,0 +1,266 @@
+{
+  "platform": "grav",
+  "from": "The plugins Grav's own team keeps at https://github.com/getgrav, and seven well known ones by others. Grav publishes no install counts. Read on 31 December 2026.",
+  "aliases": {},
+  "plugins": [
+    {
+      "id": "admin",
+      "name": "Admin Panel",
+      "does": "The admin",
+      "verdict": "core",
+      "uses": ["core:editor", "core:outline", "core:workbench"],
+      "missing": []
+    },
+    {
+      "id": "form",
+      "name": "Form",
+      "does": "Forms",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic"],
+      "note": "Contact and survey forms are covered. Fields that depend on others are not."
+    },
+    {
+      "id": "login",
+      "name": "Login",
+      "does": "Sign-in, and accounts for visitors",
+      "verdict": "partial",
+      "uses": ["core:sign-in"],
+      "missing": ["membership"]
+    },
+    {
+      "id": "email",
+      "name": "Email",
+      "does": "Sending mail through a mail server",
+      "verdict": "core",
+      "uses": ["core:mail"],
+      "missing": []
+    },
+    {
+      "id": "shortcode-core",
+      "name": "Shortcode Core",
+      "does": "Short codes for columns, notes and other parts of a page",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "sitemap",
+      "name": "Sitemap",
+      "does": "sitemap.xml and llms.txt",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "feed",
+      "name": "Feed",
+      "does": "RSS, Atom and JSON feeds",
+      "verdict": "plugin",
+      "uses": ["plugin:feeds"],
+      "missing": []
+    },
+    {
+      "id": "simplesearch",
+      "name": "SimpleSearch",
+      "does": "Search",
+      "verdict": "core",
+      "uses": ["core:search"],
+      "missing": []
+    },
+    {
+      "id": "pagination",
+      "name": "Pagination",
+      "does": "A long list over several pages",
+      "verdict": "plugin",
+      "uses": ["plugin:views"],
+      "missing": []
+    },
+    {
+      "id": "comments",
+      "name": "Comments",
+      "does": "Comments",
+      "verdict": "plugin",
+      "uses": ["plugin:comments", "plugin:spam-guard"],
+      "missing": []
+    },
+    {
+      "id": "taxonomylist",
+      "name": "Taxonomy List",
+      "does": "A list of the tags in use",
+      "verdict": "core",
+      "uses": ["core:tags"],
+      "missing": []
+    },
+    {
+      "id": "breadcrumbs",
+      "name": "Breadcrumbs",
+      "does": "Breadcrumbs",
+      "verdict": "core",
+      "uses": ["core:outline", "element:site-breadcrumb"],
+      "missing": []
+    },
+    {
+      "id": "youtube",
+      "name": "YouTube",
+      "does": "YouTube videos in the text",
+      "verdict": "core",
+      "uses": ["core:editor", "element:video-player"],
+      "missing": []
+    },
+    {
+      "id": "archives",
+      "name": "Archives",
+      "does": "Pages by month",
+      "verdict": "partial",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "A list by date is a view. There is no list of months to choose from."
+    },
+    {
+      "id": "relatedpages",
+      "name": "Related Pages",
+      "does": "Pages like this one",
+      "verdict": "partial",
+      "uses": ["core:tags", "plugin:views"],
+      "missing": [],
+      "note": "A list of pages with the same tag. Nothing weighs which are nearest."
+    },
+    {
+      "id": "random",
+      "name": "Random",
+      "does": "Goes to a page picked at random",
+      "verdict": "partial",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "A list of pages, none picked at random."
+    },
+    {
+      "id": "data-manager",
+      "name": "Data Manager",
+      "does": "Shows what forms collected",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": []
+    },
+    {
+      "id": "problems",
+      "name": "Problems",
+      "does": "Checks the web host",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "It looks after Grav itself."
+    },
+    {
+      "id": "error",
+      "name": "Error",
+      "does": "The page for an address that is not there",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "HAX has one."
+    },
+    {
+      "id": "highlight",
+      "name": "Highlight",
+      "does": "Colors for code",
+      "verdict": "core",
+      "uses": ["core:editor", "element:code-sample"],
+      "missing": []
+    },
+    {
+      "id": "langswitcher",
+      "name": "LangSwitcher",
+      "does": "Links to the same page in other languages",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["multilingual"]
+    },
+    {
+      "id": "page-inject",
+      "name": "Page Inject",
+      "does": "A page's text in another page",
+      "verdict": "partial",
+      "uses": ["core:templates"],
+      "missing": [],
+      "note": "A template can be put on many pages, but each keeps its own copy."
+    },
+    {
+      "id": "assets",
+      "name": "Assets",
+      "does": "Scripts and styles on one page",
+      "verdict": "plugin",
+      "uses": ["plugin:custom-code"],
+      "missing": []
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "does": "Facts about GitHub repositories",
+      "verdict": "partial",
+      "uses": ["element:github-preview"],
+      "missing": [],
+      "note": "One repository can be shown. Lists of issues and commits can not."
+    },
+    {
+      "id": "smartypants",
+      "name": "SmartyPants",
+      "does": "Curly quotes and long dashes",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "The editor keeps what is typed."
+    },
+    {
+      "id": "git-sync",
+      "name": "Git Sync",
+      "does": "Keeps the site and a git host the same",
+      "verdict": "partial",
+      "uses": ["core:revisions"],
+      "missing": [],
+      "note": "Page history is core. Changes made at the git host do not come back by themselves."
+    },
+    {
+      "id": "events",
+      "name": "Events",
+      "does": "Events and calendar",
+      "verdict": "plugin",
+      "uses": ["plugin:events"],
+      "missing": []
+    },
+    {
+      "id": "seo",
+      "name": "SEO",
+      "does": "Titles, descriptions, sharing tags and structured data",
+      "verdict": "core",
+      "uses": ["core:seo"],
+      "missing": []
+    },
+    {
+      "id": "private",
+      "name": "Private",
+      "does": "A password for some pages",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["membership"]
+    },
+    {
+      "id": "themer",
+      "name": "Themer",
+      "does": "A theme for some pages",
+      "verdict": "partial",
+      "uses": ["core:themes"],
+      "missing": [],
+      "note": "A site has one theme."
+    },
+    {
+      "id": "presentation",
+      "name": "Presentation",
+      "does": "Slides from pages",
+      "verdict": "core",
+      "uses": ["element:slide-deck"],
+      "missing": []
+    }
+  ]
+}
