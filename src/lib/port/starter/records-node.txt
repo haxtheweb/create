@@ -83,7 +83,7 @@ async function screen(ctx, req) {
 // stops first and says what is left. The same file can be brought in again to carry on.
 const LONG_ENOUGH = 15000;
 async function bringIn(ctx, req) {
-  const began = Date.now();
+  const began = ctx.now();
   let sent;
   try {
     sent = JSON.parse(String(req.body?.file?.text ?? ""));
@@ -103,7 +103,7 @@ async function bringIn(ctx, req) {
         there++;
         continue;
       }
-      if (Date.now() - began > LONG_ENOUGH) {
+      if (ctx.now() - began > LONG_ENOUGH) {
         left++;
         continue;
       }

@@ -93,9 +93,9 @@
   }
   // Every save rewrites the store, and many PHP hosts stop a request at 30 seconds, so this
   // stops first and says what is left. The same file can be brought in again to carry on.
-  private const LONG_ENOUGH = 15;
+  private const LONG_ENOUGH = 15000;
   private static function bringIn($ctx, $req) {
-    $began = microtime(true);
+    $began = $ctx->now();
     $text = $req['body']['file']['text'] ?? null;
     $sent = is_string($text) ? json_decode($text, true) : null;
     if (!is_array($sent) || ($sent['plugin'] ?? null) !== $ctx->plugin['id'] || !is_array($sent['records'] ?? null)) { return self::answer(422, "That is not a file of this plugin's records"); }
@@ -110,7 +110,7 @@
         $one = is_array($one) ? $one : [];
         $uuid = strtolower(self::uuidOf($one['uuid'] ?? null));
         if (isset($known[$uuid])) { $there++; continue; }
-        if (microtime(true) - $began > self::LONG_ENOUGH) { $left++; continue; }
+        if ($ctx->now() - $began > self::LONG_ENOUGH) { $left++; continue; }
         $made = preg_match(self::UUID, $uuid) ? self::filled($kind, ['uuid' => $uuid], $one) : ['error' => 'uuid is not valid'];
         $error = $made['error'] ?? ($ctx->entities->save($kind, $made['record'])['veto']['message'] ?? null);
         if ($error !== null) {
