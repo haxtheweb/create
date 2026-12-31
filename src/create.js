@@ -917,6 +917,10 @@ async function main() {
     .option("--site <char>", t("cliOptBlueprintSite"))
     .option("--theme <char>", t("cliOptBlueprintTheme"))
     .option("--no-files", t("cliOptBlueprintNoFiles"))
+    .option("--into <char>", t("cliOptBlueprintInto"))
+    .option("--jobs <char>", t("cliOptBlueprintJobs"))
+    .option("--redo", t("cliOptBlueprintRedo"))
+    .option("--no-shots", t("cliOptBlueprintNoShots"))
     .option("--format <char>", t("cliOptBlueprintFormat"))
     .option("--out <char>", t("cliOptBlueprintOut"))
     .action((action, target, opts) => {

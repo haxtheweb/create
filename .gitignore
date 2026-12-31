@@ -139,3 +139,4 @@ parity-results
 # hax blueprint: what a scan run from this folder writes
 /blueprint-cache/
 /blueprint-*.json
+/blueprint-batch/
