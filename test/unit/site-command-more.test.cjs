@@ -1915,6 +1915,65 @@ test(
   },
 );
 
+// Security (safe-local-paths)
+test(
+  "site:items-import reads a page file only from inside the folder of its site.json, links included",
+  opts,
+  async () => {
+    resetMocks();
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "hax-items-import-links-"),
+    );
+    const site = path.join(root, "site");
+    fs.mkdirSync(path.join(site, "pages"), { recursive: true });
+    fs.writeFileSync(path.join(root, "private.txt"), "not part of the site");
+    fs.writeFileSync(path.join(site, "pages", "own.html"), "<p>own page</p>");
+    fs.symlinkSync(
+      path.join(root, "private.txt"),
+      path.join(site, "pages", "link-out.html"),
+    );
+    fs.symlinkSync(
+      path.join(site, "pages", "own.html"),
+      path.join(site, "pages", "link-in.html"),
+    );
+    fs.writeFileSync(
+      path.join(site, "site.json"),
+      JSON.stringify({
+        items: ["own", "link-out", "link-in", "missing"].map((id, order) => ({
+          id,
+          title: id,
+          slug: id,
+          order,
+          parent: null,
+          location: "pages/" + id + ".html",
+        })),
+      }),
+    );
+    try {
+      await runSite({
+        command: "site",
+        arguments: { action: "site:items-import" },
+        options: {
+          quiet: true,
+          y: true,
+          i: true,
+          itemsImport: path.join(site, "site.json"),
+        },
+      });
+      const content = Object.fromEntries(
+        addPageCalls.map((call) => [call.title, String(call.content || "")]),
+      );
+      assert.match(content.own, /own page/);
+      assert.match(content["link-in"], /own page/);
+      assert.doesNotMatch(content["link-out"], /not part of the site/);
+      assert.equal(content.missing.includes("own page"), false);
+      assert.equal(addPageCalls.length, 4);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
 test(
   "site:items-import numbers siblings 0..n-1 and --keep-ids keeps free ids",
   opts,

@@ -2,12 +2,15 @@ import * as p from "@clack/prompts";
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
-  readdirSync,
+  mkdtempSync,
   readFileSync,
+  readdirSync,
+  rmSync,
   statSync,
   writeSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
 import path from "node:path";
 import color from "picocolors";
 import { auditI18nCommand } from "./audit-i18n.js";
@@ -299,7 +302,22 @@ export function resolveLocalValidator(pkg, bin, searchFrom = []) {
 }
 
 /**
+ * @description Run npx in an empty folder of its own. npx takes a package from the folder it runs in when one there
+ * says it is the pinned one, and reads that folder's .npmrc.
+ */
+function inOwnFolder(run) {
+  const folder = mkdtempSync(path.join(os.tmpdir(), "hax-validate-"));
+  try {
+    return run(folder);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+/**
  * @description Run one validator over a list of files and return its JSON report.
+ * @param ownFolder run npx away from the current folder, for files that may come from someone else; they must then be
+ * full paths
  * @returns {{ok: boolean, reports?: object[], error?: string, via?: string}}
  */
 export async function runValidator(
@@ -311,6 +329,7 @@ export async function runValidator(
     assumeYes = false,
     isTTY = process.stdin.isTTY,
     npxMemo = new Map(),
+    ownFolder = false,
   } = {},
 ) {
   const v = SCHEMA_VALIDATORS[kind];
@@ -340,16 +359,17 @@ export async function runValidator(
       };
     }
   }
-  const result = local
-    ? spawn(process.execPath, [local, ...args], {
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      })
-    : spawn(
-        process.platform === "win32" ? "npx.cmd" : "npx",
-        ["--yes", "-p", spec, v.bin, ...args],
-        { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-      );
+  const options = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
+  const npx = (cwd) =>
+    spawn(
+      process.platform === "win32" ? "npx.cmd" : "npx",
+      ["--yes", "-p", spec, v.bin, ...args],
+      cwd ? { ...options, cwd } : options,
+    );
+  let result;
+  if (local) result = spawn(process.execPath, [local, ...args], options);
+  // Security (checked-files-untrusted): the folder being checked is usually the current one
+  else result = ownFolder ? inOwnFolder(npx) : npx();
   if (result.error) {
     return { ok: false, via, error: result.error.message };
   }

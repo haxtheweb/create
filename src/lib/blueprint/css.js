@@ -586,29 +586,54 @@ const fitsOne = (n, p) =>
   (!p.id || n.attrs.get("id") === p.id) &&
   (!p.classes.length || p.classes.every((c) => classesOf(n).includes(c))) &&
   p.tests.every((test) => test(n));
-/** Whether an element is what a read selector names. */
-export function matches(node, selector, at = 0) {
-  const { parts } = selector;
-  if (!fitsOne(node, parts[at])) return false;
-  if (at === parts.length - 1) return true;
-  // each compound carries how it is tied to the one before it, which is the one to its left
-  const link = parts[at].link;
-  if (link === ">" || link === " ") {
-    for (let up = node.parent; up && up.attrs; up = up.parent) {
-      if (matches(up, selector, at + 1)) return true;
-      if (link === ">") return false;
+/**
+ * Whether an element is what a read selector names. Each element is asked about each compound once: without that, a
+ * selector such as "div div div p" on nested divs takes exponential time to fail.
+ */
+export function matches(node, { parts }) {
+  if (!fitsOne(node, parts[0])) return false;
+  if (parts.length === 1) return true;
+  const seen = parts.map(() => new Map());
+  // the first child of an element that matches from a compound on: "~" holds for every child after it
+  const firsts = parts.map(() => new Map());
+  const firstChild = (parent, at) => {
+    if (!firsts[at].has(parent))
+      firsts[at].set(
+        parent,
+        parent.children.findIndex((x) => typeof x !== "string" && fits(x, at)),
+      );
+    return firsts[at].get(parent);
+  };
+  const tied = (n, at) => {
+    // each compound carries how it is tied to the one before it, which is the one to its left
+    const { link } = parts[at];
+    if (link === ">")
+      return !!(n.parent && n.parent.attrs && fits(n.parent, at + 1));
+    if (link === " ") {
+      for (let up = n.parent; up && up.attrs; up = up.parent)
+        if (fits(up, at + 1)) return true;
+      return false;
     }
-    return false;
-  }
-  const all = node.parent
-    ? node.parent.children.filter((x) => typeof x !== "string")
-    : [];
-  let i = all.indexOf(node) - 1;
-  for (; i >= 0; i--) {
-    if (matches(all[i], selector, at + 1)) return true;
-    if (link === "+") return false;
-  }
-  return false;
+    if (!n.parent) return false;
+    const all = n.parent.children;
+    if (link === "+") {
+      let i = all.indexOf(n) - 1;
+      while (i >= 0 && typeof all[i] === "string") i--;
+      return i >= 0 && fits(all[i], at + 1);
+    }
+    const first = firstChild(n.parent, at + 1);
+    return first >= 0 && first < all.indexOf(n);
+  };
+  const fits = (n, at) => {
+    let answer = seen[at].get(n);
+    if (answer === undefined) {
+      answer =
+        fitsOne(n, parts[at]) && (at === parts.length - 1 || tied(n, at));
+      seen[at].set(n, answer);
+    }
+    return answer;
+  };
+  return fits(node, 0);
 }
 
 // ---- the cascade ----

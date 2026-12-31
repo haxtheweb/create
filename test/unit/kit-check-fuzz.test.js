@@ -184,3 +184,31 @@ test("the skeleton schema check never throws on any JSON value and only returns 
     RUNS,
   );
 });
+
+// The time these take grows with the length of the text, not with its square. Each took from seconds to minutes when
+// it did, so the limit is generous for a slow machine and still far below that.
+test("a long hostile text does not stall the Kit checks", () => {
+  const n = 80000;
+  const texts = {
+    "an address that never comes": "a.".repeat(n),
+    "a name with no domain": "a.".repeat(n) + "@",
+    "a domain that never ends": "a@" + "b.".repeat(n),
+    "tags that never close": "<a ".repeat(n),
+    "comments that never close": "<!--".repeat(n),
+    "nested comments": "<!-".repeat(n) + "<!---->" + "-->".repeat(n),
+  };
+  for (const [name, text] of Object.entries(texts)) {
+    const start = performance.now();
+    kit.findSecrets(text);
+    kit.codeInContent(text);
+    kit.tagBalance(text);
+    assert.ok(performance.now() - start < 3000, name);
+  }
+});
+
+test("email addresses are counted once each, reserved ones not at all", () => {
+  const emails = (text) => kit.findSecrets(text).emails;
+  assert.equal(emails("Write to a.b+c@school.edu, or a.b+c@school.edu."), 1);
+  assert.equal(emails("<a href='mailto:x@one.org'>y@two.co.uk</a>"), 2);
+  assert.equal(emails("a@example.com b@localhost @handle a@b"), 0);
+});
