@@ -16,8 +16,9 @@ import {
 } from "./html.js";
 import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
-import { colorOf, splitTop } from "./css.js";
+import { colorOf, spanOf, splitTop } from "./css.js";
 import {
+  contentOf,
   contrast,
   fillOf,
   footOf,
@@ -97,6 +98,12 @@ const NETWORKS = {
 };
 /** What a link that is only a drawing is called: by its label, by where it leads, or by the drawing's own title. */
 const drawnName = (n) => {
+  // an editor leaves links with nothing in them behind; no one sees those, so there is no drawing to name
+  if (
+    !n.children.some((c) => typeof c !== "string") &&
+    !["aria-label", "class", "id", "style"].some((k) => attr(n, k))
+  )
+    return "";
   const label = attr(n, "aria-label") || attr(n, "title");
   if (label) return label;
   let host = "";
@@ -223,6 +230,12 @@ export function slugOf(url) {
 
 const headingIn = (n) =>
   find(n, (x) => /^(h[1-6]|summary|legend)$/.test(x.tag))[0];
+/** Whether a link is the whole of a heading and leads to the panel it opens, as in a Bootstrap accordion. */
+const headsPanel = (n, panel) =>
+  n.tag === "a" &&
+  attr(n, "href") === `#${attr(panel, "id")}` &&
+  /^h[1-6]$/.test((n.parent || {}).tag) &&
+  textOf(n.parent) === textOf(n);
 /** Pairs of a control and what it shows, told by what a page has to say for a screen reader to follow it. */
 function disclosures(node, kept) {
   const all = find(node, () => true).filter(kept);
@@ -1522,10 +1535,10 @@ export function convertBody(body, without, context) {
       let at = 0;
       shares = kids.map((c) => {
         const place = styled(c, "grid-column");
-        const span = /span\s+(\d+)/.exec(place);
+        const span = spanOf(place);
         const lines = /^(-?\d+)\s*\/\s*(-?\d+)$/.exec(place);
         let size = span
-          ? +span[1]
+          ? span
           : lines
             ? (+lines[2] < 0 ? tracks.length + 2 + +lines[2] : +lines[2]) -
               +lines[1]
@@ -2238,10 +2251,11 @@ export function convertBody(body, without, context) {
   const html = folded(
     { children: [body] },
     disclosures(body, live).filter(
-      ({ label }) =>
+      ({ label, panel }) =>
         label.tag !== "label" &&
-        // a link that says what it shows is open or shut is a button
+        // a link that says what it shows is open or shut is a button, and so is one that is all of a heading
         (label.tag !== "a" ||
+          headsPanel(label, panel) ||
           (label.attrs.has("aria-expanded") &&
             !/menu|nav/i.test(attr(label, "class")))),
     ),
@@ -2517,13 +2531,15 @@ export function convertSite(
   // what a page is under in the site's own menu
   const under = new Map();
   const first = pages[0];
+  const front = first && selectOne(first.page.root, first.blueprint.body);
+  const inFront = first && contentOf(first, front);
   const nav =
     first &&
-    (mainMenu(
-      first.page.root,
-      selectOne(first.page.root, first.blueprint.body),
-      { styleOf: first.styleOf, inSite: linksIn(first.page, sameSite) },
-    ) ||
+    (mainMenu(first.page.root, front, {
+      styleOf: first.styleOf,
+      inSite: linksIn(first.page, sameSite),
+      inside: inFront,
+    }) ||
       (menu && namedMenu(first.page.root, menu)));
   const row = menuItems(menuAt(nav)).filter(
     (i) => !first.styleOf || first.styleOf(i).get("display") !== "none",
@@ -2846,10 +2862,7 @@ export function convertSite(
     const { root } = first.page;
     const at = first.page.at || first.page.url;
     const last = closing.get(first.page.url);
-    const feet = [
-      ...(last ? [last] : []),
-      ...footOf(root, selectOne(root, first.blueprint.body)),
-    ];
+    const feet = [...(last ? [last] : []), ...footOf(root, front, inFront)];
     footer = feet
       .map(
         (n) =>

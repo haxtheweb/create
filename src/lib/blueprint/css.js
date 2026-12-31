@@ -811,6 +811,19 @@ function calculate(text, measure) {
   };
   return sum();
 }
+/** How many tracks a `grid-column` spans, sums and min() worked out; 0 when it does not say. */
+export function spanOf(place) {
+  const count = (text) => {
+    const list = /^(min|max)\(([^]*)\)$/.exec(text.trim());
+    return list
+      ? Math[list[1]](...splitTop(list[2], ",").map(count))
+      : calculate(text.replace(/\bcalc\(/g, "("), () => NaN);
+  };
+  const n = count(
+    (/\bspan\s+([^/]+)/.exec(String(place || "")) || [])[1] || "",
+  );
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : 0;
+}
 const sizeOf = (value, above, root) => {
   const base = parseFloat(above) || EM;
   if (/^(clamp|min|max)\(/.test(value))
