@@ -150,6 +150,17 @@ const OPEN = new Set(["(", "[", "{"]);
 const CLOSE = new Set([")", "]", "}"]);
 const is = (token, v) => Boolean(token) && token.t === "p" && token.v === v;
 
+/** The token that closes the bracket at `from`, or the end. */
+export function closeOf(tokens, from) {
+  let depth = 0;
+  for (let i = from; i < tokens.length; i++) {
+    if (tokens[i].t !== "p") continue;
+    if (OPEN.has(tokens[i].v)) depth++;
+    else if (CLOSE.has(tokens[i].v) && --depth <= 0) return i;
+  }
+  return tokens.length;
+}
+
 /** What is given to a call whose "(" is at `from`: a list of tokens for each of the first `most` places. */
 export function argumentsAt(tokens, from, most = 4) {
   const args = [[]];
@@ -173,8 +184,8 @@ export function argumentsAt(tokens, from, most = 4) {
 }
 
 /**
- * Every call of a function, as { name, args }. Methods are left out, except those of $wpdb, which come as "$wpdb->query".
- * `constants` gives the value of a constant by its name.
+ * Every call, as { name, args, at }, where `at` is the token it is at. A method comes with what it is called on when that
+ * is a class ("Node::create") or $wpdb ("$wpdb->query"), and as "->name" when it is anything else.
  */
 export function* callsIn(tokens) {
   for (let i = 0; i < tokens.length - 1; i++) {
@@ -183,8 +194,12 @@ export function* callsIn(tokens) {
     const before = tokens[i - 1];
     if (is(before, "->")) {
       const of = tokens[i - 2];
-      if (of && of.t === "v" && of.v === "wpdb")
-        yield { name: `$wpdb->${token.v}`, args: argumentsAt(tokens, i + 1) };
+      const on = of && of.t === "v" && of.v === "wpdb" ? "$wpdb" : "";
+      yield {
+        name: `${on}->${token.v}`,
+        args: argumentsAt(tokens, i + 1),
+        at: i,
+      };
       continue;
     }
     if (is(before, "::")) {
@@ -193,6 +208,7 @@ export function* callsIn(tokens) {
         yield {
           name: `${bare(of.v)}::${token.v}`,
           args: argumentsAt(tokens, i + 1),
+          at: i,
         };
       continue;
     }
@@ -202,11 +218,40 @@ export function* callsIn(tokens) {
       /^(?:function|new|fn|class)$/i.test(before.v)
     )
       continue;
-    yield { name: bare(token.v), args: argumentsAt(tokens, i + 1) };
+    yield { name: bare(token.v), args: argumentsAt(tokens, i + 1), at: i };
   }
 }
 /** A name without its namespace. */
 const bare = (name) => name.slice(name.lastIndexOf("\\") + 1);
+
+/** The functions a file declares outside a class, as { name, old }; `old` for one marked #[LegacyHook]. */
+export function functionsIn(tokens) {
+  const out = [];
+  let old = false;
+  for (let i = 0; i < tokens.length - 1; i++) {
+    const token = tokens[i];
+    if (token.t !== "w") continue;
+    const word = token.v.toLowerCase();
+    if (bare(token.v) === "LegacyHook") old = true;
+    else if (
+      /^(?:class|trait|interface|enum)$/.test(word) &&
+      tokens[i + 1].t === "w" &&
+      !is(tokens[i - 1], "::")
+    ) {
+      // on past its body
+      while (i < tokens.length && !is(tokens[i], "{")) i++;
+      i = closeOf(tokens, i);
+      old = false;
+    } else if (word === "function") {
+      const at = is(tokens[i + 1], "&") ? i + 2 : i + 1;
+      if (tokens[at] && tokens[at].t === "w") {
+        out.push({ name: tokens[at].v, old });
+        old = false;
+      }
+    }
+  }
+  return out;
+}
 
 /** The constants a file sets to plain words: `const NAME = "x"` and `define("NAME", "x")`. */
 export function constantsIn(tokens) {

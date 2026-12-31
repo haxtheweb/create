@@ -112,7 +112,7 @@ export function hookPickerOptions(contracts = hookContracts()) {
   };
 }
 
-const plain = (s) =>
+export const plain = (s) =>
   String(s || "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/`/g, "")
@@ -123,12 +123,12 @@ const cap = (s) => {
 };
 // PHP method names (spec/13): camel case across "." and "-", so a hook a dashed plugin defines
 // (fx-definer.after.ping) still names a valid method (fxDefinerAfterPing)
-const camelHook = (n) =>
+export const camelHook = (n) =>
   n
     .split(/[.-]/)
     .map((part, i) => (i ? part[0].toUpperCase() + part.slice(1) : part))
     .join("");
-const studly = (id) =>
+export const studly = (id) =>
   id
     .split("-")
     .map((x) => x[0].toUpperCase() + x.slice(1))
@@ -137,7 +137,7 @@ const studly = (id) =>
 /**
  * @description The docblock for one hook stub, in the spec's convention ("Implements hook <name>." first, spec/02).
  */
-function docblock(c, indent, php) {
+export function docblock(c, indent, php) {
   const lines = [
     `Implements hook ${c.name}.`,
     "",
@@ -157,7 +157,7 @@ function docblock(c, indent, php) {
 /**
  * @description Body of a hook stub: before hooks and render hooks pass the subject through.
  */
-function stubBody(c, php) {
+export function stubBody(c, php) {
   const passes =
     c.phase === "before" ||
     c.name.startsWith("render.") ||

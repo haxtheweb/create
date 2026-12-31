@@ -1,0 +1,846 @@
+{
+  "plugins": [
+    {
+      "id": "commerce",
+      "set": "seed",
+      "repository": "https://github.com/drupalcommerce/commerce",
+      "commit": "643bb39620c083f6d52acd41c8170d7f34b40e1c",
+      "found": {
+        "declares": {
+          "adminScreen": 17,
+          "block": 3,
+          "bulkAction": 7,
+          "check": 11,
+          "configEntity": 11,
+          "contentEntity": 11,
+          "field": 4,
+          "fieldType": 7,
+          "fieldWidget": 18,
+          "formatter": 10,
+          "otherConfig": 1,
+          "permission": 15,
+          "pluginType": 63,
+          "queue": 1,
+          "restRoute": 15,
+          "table": 2,
+          "view": 10,
+          "viewsPart": 16
+        },
+        "hooks": {
+          "uses": 138,
+          "map": 27,
+          "drop": 75,
+          "review": 34,
+          "others": 0,
+          "unknown": 2,
+          "answered": 73,
+          "own": 33
+        },
+        "left": 20
+      }
+    },
+    {
+      "id": "entity_browser",
+      "set": "seed",
+      "repository": "https://github.com/drupal-media/entity_browser",
+      "commit": "d3c594089cf8e2f2debafecb75287b198e0c2d0e",
+      "found": {
+        "declares": {
+          "adminScreen": 4,
+          "configEntity": 1,
+          "field": 6,
+          "fieldWidget": 2,
+          "permission": 2,
+          "pluginType": 18,
+          "postType": 1,
+          "restRoute": 1,
+          "view": 2,
+          "viewsPart": 2
+        },
+        "hooks": {
+          "uses": 10,
+          "map": 0,
+          "drop": 8,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 80,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "farmOS",
+      "set": "seed",
+      "repository": "https://github.com/farmOS/farmOS",
+      "commit": "5a2e86a1001777a07c41205109639910f2d6241b",
+      "found": {
+        "declares": {
+          "adminScreen": 24,
+          "block": 5,
+          "bulkAction": 55,
+          "check": 18,
+          "cliCommand": 1,
+          "configEntity": 16,
+          "contentEntity": 6,
+          "field": 8,
+          "fieldType": 2,
+          "fieldWidget": 4,
+          "formatter": 6,
+          "imageSize": 1,
+          "migration": 6,
+          "otherConfig": 15,
+          "permission": 32,
+          "pluginType": 45,
+          "restRoute": 21,
+          "role": 5,
+          "setting": 7,
+          "table": 1,
+          "taxonomy": 12,
+          "view": 18,
+          "viewsPart": 10
+        },
+        "hooks": {
+          "uses": 266,
+          "map": 91,
+          "drop": 121,
+          "review": 49,
+          "others": 4,
+          "unknown": 1,
+          "answered": 81,
+          "own": 40
+        },
+        "left": 24
+      }
+    },
+    {
+      "id": "graphql",
+      "set": "seed",
+      "repository": "https://github.com/drupal-graphql/graphql",
+      "commit": "00774c09b703e09e780c89cdce5d953ee6dc2882",
+      "found": {
+        "declares": {
+          "adminScreen": 8,
+          "configEntity": 1,
+          "permission": 3,
+          "pluginType": 76,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 17,
+          "map": 2,
+          "drop": 11,
+          "review": 4,
+          "others": 0,
+          "unknown": 0,
+          "answered": 76,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "islandora",
+      "set": "seed",
+      "repository": "https://github.com/Islandora/islandora",
+      "commit": "c1847a96557b24e28d1dc3194ecf7eb7010d44b7",
+      "found": {
+        "declares": {
+          "adminScreen": 8,
+          "bulkAction": 33,
+          "check": 2,
+          "condition": 17,
+          "field": 7,
+          "fieldType": 1,
+          "fieldWidget": 2,
+          "formatter": 4,
+          "mediaType": 1,
+          "migration": 1,
+          "otherConfig": 3,
+          "permission": 3,
+          "pluginType": 8,
+          "restRoute": 12,
+          "setting": 18,
+          "taxonomy": 2,
+          "view": 7,
+          "viewsPart": 4
+        },
+        "hooks": {
+          "uses": 48,
+          "map": 21,
+          "drop": 19,
+          "review": 4,
+          "others": 4,
+          "unknown": 0,
+          "answered": 91,
+          "own": 0
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "localgov_alert_banner",
+      "set": "seed",
+      "repository": "https://github.com/localgovdrupal/localgov_alert_banner",
+      "commit": "767bbd8a429ea0ae07a0f41f80f3a82f6d8dce8f",
+      "found": {
+        "declares": {
+          "block": 1,
+          "configEntity": 1,
+          "contentEntity": 1,
+          "field": 9,
+          "otherConfig": 1,
+          "permission": 7,
+          "pluginType": 1,
+          "postStatus": 1,
+          "role": 1,
+          "view": 2,
+          "viewsPart": 1
+        },
+        "hooks": {
+          "uses": 17,
+          "map": 3,
+          "drop": 9,
+          "review": 3,
+          "others": 1,
+          "unknown": 1,
+          "answered": 76,
+          "own": 0
+        },
+        "left": 4
+      }
+    },
+    {
+      "id": "localgov_directories",
+      "set": "seed",
+      "repository": "https://github.com/localgovdrupal/localgov_directories",
+      "commit": "af3551c56095e0bfdb80a602a2733ad13e028d46",
+      "found": {
+        "declares": {
+          "address": 4,
+          "block": 1,
+          "configEntity": 1,
+          "contentEntity": 1,
+          "field": 52,
+          "fieldWidget": 6,
+          "otherConfig": 5,
+          "permission": 6,
+          "pluginType": 5,
+          "postType": 5,
+          "searchIndex": 2,
+          "view": 1
+        },
+        "hooks": {
+          "uses": 34,
+          "map": 24,
+          "drop": 8,
+          "review": 1,
+          "others": 1,
+          "unknown": 0,
+          "answered": 97,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "localgov_events",
+      "set": "seed",
+      "repository": "https://github.com/localgovdrupal/localgov_events",
+      "commit": "69fe021ca0fc3f38d4ab8614ac42f027a5629a8a",
+      "found": {
+        "declares": {
+          "address": 1,
+          "adminScreen": 1,
+          "field": 10,
+          "permission": 1,
+          "postType": 1,
+          "searchIndex": 5,
+          "taxonomy": 3,
+          "view": 2
+        },
+        "hooks": {
+          "uses": 10,
+          "map": 4,
+          "drop": 1,
+          "review": 4,
+          "others": 1,
+          "unknown": 0,
+          "answered": 60,
+          "own": 0
+        },
+        "left": 4
+      }
+    },
+    {
+      "id": "localgov_news",
+      "set": "seed",
+      "repository": "https://github.com/localgovdrupal/localgov_news",
+      "commit": "f14067892d0071caa36c78f6d2108ddd13b90728",
+      "found": {
+        "declares": {
+          "address": 2,
+          "field": 7,
+          "otherConfig": 2,
+          "postType": 2,
+          "role": 1,
+          "searchIndex": 4,
+          "view": 2
+        },
+        "hooks": {
+          "uses": 8,
+          "map": 2,
+          "drop": 3,
+          "review": 2,
+          "others": 0,
+          "unknown": 1,
+          "answered": 62,
+          "own": 0
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "redirect",
+      "set": "seed",
+      "repository": "https://github.com/md-systems/redirect",
+      "commit": "b6dce61a6bef1ab13d5adf4b1336bde171c4b356",
+      "found": {
+        "declares": {
+          "adminScreen": 7,
+          "check": 1,
+          "contentEntity": 1,
+          "fieldType": 1,
+          "fieldWidget": 1,
+          "formatter": 1,
+          "migration": 2,
+          "permission": 1,
+          "view": 1
+        },
+        "hooks": {
+          "uses": 16,
+          "map": 7,
+          "drop": 3,
+          "review": 6,
+          "others": 0,
+          "unknown": 0,
+          "answered": 62,
+          "own": 1
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "tide_core",
+      "set": "seed",
+      "repository": "https://github.com/dpc-sdp/tide_core",
+      "commit": "4130331f5e07cf8090dd408f60283bce17e7cc3d",
+      "found": {
+        "declares": {
+          "address": 4,
+          "adminScreen": 11,
+          "block": 54,
+          "bulkAction": 26,
+          "check": 4,
+          "cliCommand": 8,
+          "contentEntity": 1,
+          "editorButton": 2,
+          "field": 474,
+          "fieldType": 3,
+          "fieldWidget": 7,
+          "form": 3,
+          "formatter": 3,
+          "mediaType": 7,
+          "migration": 1,
+          "otherConfig": 112,
+          "permission": 151,
+          "pluginType": 41,
+          "postStatus": 1,
+          "postType": 11,
+          "queue": 2,
+          "restRoute": 8,
+          "role": 14,
+          "searchIndex": 2,
+          "setting": 29,
+          "table": 1,
+          "taxonomy": 21,
+          "textFilter": 2,
+          "view": 17,
+          "viewsPart": 11
+        },
+        "hooks": {
+          "uses": 317,
+          "map": 128,
+          "drop": 91,
+          "review": 85,
+          "others": 11,
+          "unknown": 2,
+          "answered": 72,
+          "own": 14
+        },
+        "left": 43
+      }
+    },
+    {
+      "id": "webform",
+      "set": "seed",
+      "repository": "https://github.com/backdrop-contrib/webform",
+      "commit": "8023a4089b59c347ba78748ebbd606a50569b638",
+      "found": {
+        "declares": {
+          "table": 10
+        },
+        "hooks": {
+          "uses": 46,
+          "map": 18,
+          "drop": 18,
+          "review": 8,
+          "others": 2,
+          "unknown": 0,
+          "answered": 82,
+          "own": 8
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "apigee-edge-drupal",
+      "set": "fresh",
+      "repository": "https://github.com/apigee/apigee-edge-drupal",
+      "commit": "92ea4729028dcd7f21f307431a6b1ea79711e4ef",
+      "found": {
+        "declares": {
+          "adminScreen": 34,
+          "block": 1,
+          "check": 4,
+          "cliCommand": 3,
+          "configEntity": 1,
+          "contentEntity": 2,
+          "fieldType": 2,
+          "fieldWidget": 2,
+          "formatter": 1,
+          "otherConfig": 4,
+          "permission": 2,
+          "pluginType": 11,
+          "queue": 1,
+          "restRoute": 3,
+          "setting": 70,
+          "table": 1,
+          "view": 1,
+          "viewsPart": 2
+        },
+        "hooks": {
+          "uses": 86,
+          "map": 23,
+          "drop": 35,
+          "review": 22,
+          "others": 0,
+          "unknown": 6,
+          "answered": 67,
+          "own": 0
+        },
+        "left": 22
+      }
+    },
+    {
+      "id": "cohesion",
+      "set": "fresh",
+      "repository": "https://github.com/acquia/cohesion",
+      "commit": "fd4a79a39abc6adc9674f64f4823a0b9caa6e421",
+      "found": {
+        "declares": {
+          "adminScreen": 49,
+          "block": 1,
+          "cliCommand": 22,
+          "condition": 1,
+          "configEntity": 22,
+          "contentEntity": 2,
+          "editorButton": 3,
+          "fieldType": 4,
+          "fieldWidget": 3,
+          "formatter": 1,
+          "imageSize": 1,
+          "permission": 58,
+          "pluginType": 101,
+          "queue": 2,
+          "restRoute": 64,
+          "textFilter": 1,
+          "viewsPart": 1
+        },
+        "hooks": {
+          "uses": 195,
+          "map": 34,
+          "drop": 76,
+          "review": 18,
+          "others": 0,
+          "unknown": 67,
+          "answered": 56,
+          "own": 4
+        },
+        "left": 29
+      }
+    },
+    {
+      "id": "commerce_api",
+      "set": "fresh",
+      "repository": "https://github.com/mglaman/commerce_api",
+      "commit": "534e64fd98a5a1838447ea7a44952230a3ba75b3",
+      "found": {
+        "declares": {
+          "fieldType": 8,
+          "pluginType": 10,
+          "restRoute": 2
+        },
+        "hooks": {
+          "uses": 15,
+          "map": 6,
+          "drop": 1,
+          "review": 3,
+          "others": 0,
+          "unknown": 5,
+          "answered": 46,
+          "own": 0
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "entity_embed",
+      "set": "fresh",
+      "repository": "https://github.com/drupal-media/entity_embed",
+      "commit": "bdb4e9d83718c552ec52b2e82f62e19bd2250edc",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "editorButton": 1,
+          "pluginType": 5,
+          "setting": 1,
+          "textFilter": 1
+        },
+        "hooks": {
+          "uses": 2,
+          "map": 1,
+          "drop": 1,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 1
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "localgov_forms",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_forms",
+      "commit": "77f03bec80e1be084eb2e36dd25253b8377cd64c",
+      "found": {
+        "declares": {
+          "adminScreen": 4,
+          "cliCommand": 1,
+          "form": 3,
+          "otherConfig": 1,
+          "pluginType": 6,
+          "setting": 20
+        },
+        "hooks": {
+          "uses": 18,
+          "map": 6,
+          "drop": 8,
+          "review": 1,
+          "others": 2,
+          "unknown": 1,
+          "answered": 88,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "localgov_geo",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_geo",
+      "commit": "447ee14a784d6526c3bb51aac34bc0a2cfe1d658",
+      "found": {
+        "declares": {
+          "configEntity": 1,
+          "contentEntity": 1,
+          "pluginType": 1
+        },
+        "hooks": {
+          "uses": 8,
+          "map": 1,
+          "drop": 6,
+          "review": 0,
+          "others": 1,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "localgov_guides",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_guides",
+      "commit": "ac5065bfb81bef2d120cc3bd1e199cc484745c7f",
+      "found": {
+        "declares": {
+          "address": 2,
+          "block": 3,
+          "field": 9,
+          "otherConfig": 1,
+          "pluginType": 1,
+          "postType": 2
+        },
+        "hooks": {
+          "uses": 10,
+          "map": 5,
+          "drop": 3,
+          "review": 0,
+          "others": 0,
+          "unknown": 2,
+          "answered": 80,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "localgov_microsites_group",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_microsites_group",
+      "commit": "f7deac215430fd18fa79fd529e68935bc78fb02a",
+      "found": {
+        "declares": {
+          "address": 1,
+          "adminScreen": 3,
+          "block": 1,
+          "bulkAction": 4,
+          "field": 101,
+          "fieldWidget": 1,
+          "form": 1,
+          "imageSize": 1,
+          "otherConfig": 44,
+          "permission": 8,
+          "pluginType": 7,
+          "postType": 1,
+          "restRoute": 5,
+          "role": 2,
+          "setting": 1,
+          "view": 10
+        },
+        "hooks": {
+          "uses": 51,
+          "map": 23,
+          "drop": 16,
+          "review": 10,
+          "others": 0,
+          "unknown": 2,
+          "answered": 76,
+          "own": 9
+        },
+        "left": 9
+      }
+    },
+    {
+      "id": "localgov_paragraphs",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_paragraphs",
+      "commit": "c5e790ea60d2b7a777de41b1623f58269c40041d",
+      "found": {
+        "declares": {
+          "block": 36,
+          "field": 132
+        },
+        "hooks": {
+          "uses": 13,
+          "map": 1,
+          "drop": 5,
+          "review": 1,
+          "others": 0,
+          "unknown": 6,
+          "answered": 46,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "localgov_publications",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_publications",
+      "commit": "20783ddc96f59165f2757067469eded8a92ba368",
+      "found": {
+        "declares": {
+          "address": 2,
+          "adminScreen": 1,
+          "block": 4,
+          "field": 14,
+          "permission": 1,
+          "pluginType": 1,
+          "postType": 2,
+          "textFilter": 1,
+          "view": 4
+        },
+        "hooks": {
+          "uses": 17,
+          "map": 5,
+          "drop": 7,
+          "review": 4,
+          "others": 0,
+          "unknown": 1,
+          "answered": 70,
+          "own": 0
+        },
+        "left": 5
+      }
+    },
+    {
+      "id": "localgov_search",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_search",
+      "commit": "8d4971a0a51b0ed0b7a770d1dbd95f962631e766",
+      "found": {
+        "declares": {
+          "block": 1,
+          "searchIndex": 2,
+          "view": 1
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 4,
+          "drop": 2,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 85,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "localgov_step_by_step",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_step_by_step",
+      "commit": "0b03d85d885894b0ab7e149191baaf211ba45684",
+      "found": {
+        "declares": {
+          "address": 2,
+          "block": 1,
+          "field": 8,
+          "otherConfig": 1,
+          "pluginType": 1,
+          "postType": 2,
+          "view": 1
+        },
+        "hooks": {
+          "uses": 6,
+          "map": 4,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "localgov_subsites",
+      "set": "fresh",
+      "repository": "https://github.com/localgovdrupal/localgov_subsites",
+      "commit": "5ed954f7f1895ea71a73918ca11ebe5a80b069f3",
+      "found": {
+        "declares": {
+          "address": 2,
+          "block": 3,
+          "field": 11,
+          "otherConfig": 1,
+          "pluginType": 1,
+          "postType": 2
+        },
+        "hooks": {
+          "uses": 4,
+          "map": 1,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 1,
+          "answered": 75,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "media_entity_instagram",
+      "set": "fresh",
+      "repository": "https://github.com/drupal-media/media_entity_instagram",
+      "commit": "6cbad859c8fc752912d8c066f1033352a1e9b7e3",
+      "found": {
+        "declares": {
+          "check": 2,
+          "formatter": 1,
+          "pluginType": 1,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 3,
+          "map": 1,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "stanford_profile_helper",
+      "set": "fresh",
+      "repository": "https://github.com/SU-SWS/stanford_profile_helper",
+      "commit": "79dba70f3c393563973bb04375d8bdc632f6d365",
+      "found": {
+        "declares": {
+          "adminScreen": 12,
+          "block": 27,
+          "check": 6,
+          "cliCommand": 6,
+          "configEntity": 1,
+          "contentEntity": 4,
+          "fieldType": 1,
+          "fieldWidget": 6,
+          "formatter": 1,
+          "migration": 9,
+          "otherConfig": 1,
+          "permission": 10,
+          "pluginType": 30,
+          "queue": 1,
+          "restRoute": 2,
+          "setting": 1,
+          "table": 1,
+          "textFilter": 2
+        },
+        "hooks": {
+          "uses": 222,
+          "map": 70,
+          "drop": 76,
+          "review": 55,
+          "others": 2,
+          "unknown": 19,
+          "answered": 66,
+          "own": 0
+        },
+        "left": 58
+      }
+    }
+  ]
+}

@@ -233,6 +233,18 @@
     },
     "translate-widget": {
       "title": "Machine translation of a page for a visitor"
+    },
+    "automation": {
+      "title": "Rules a site owner sets up: when this happens, do that"
+    },
+    "scheduled-import": {
+      "title": "Bringing content in from a file or feed again and again"
+    },
+    "single-sign-on": {
+      "title": "Signing in with an organization's own accounts"
+    },
+    "auto-sign-out": {
+      "title": "Signing people out after a while without activity"
     }
   }
 }

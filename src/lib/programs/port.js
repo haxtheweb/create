@@ -10,10 +10,11 @@ import {
   titleOf,
   triageOf,
 } from "../port/answer.js";
-import { pluginIn } from "../port/scan.js";
+import { idFor, MOST_KINDS, scaffoldPort } from "../port/scaffold.js";
+import { writeScaffold } from "./plugin.js";
 
 export class PortError extends Error {}
-export const PORT_ACTIONS = ["scan", "lookup", "gaps"];
+export const PORT_ACTIONS = ["scan", "lookup", "gaps", "scaffold"];
 
 const VERDICT_WORDS = {
   core: "portVerdictCore",
@@ -48,6 +49,27 @@ const KIND_WORDS = {
   address: "portKindAddress",
   postStatus: "portKindPostStatus",
   role: "portKindRole",
+  permission: "portKindPermission",
+  contentEntity: "portKindContentEntity",
+  configEntity: "portKindConfigEntity",
+  formatter: "portKindFormatter",
+  fieldType: "portKindFieldType",
+  textFilter: "portKindTextFilter",
+  fieldWidget: "portKindFieldWidget",
+  queue: "portKindQueue",
+  bulkAction: "portKindBulkAction",
+  condition: "portKindCondition",
+  check: "portKindCheck",
+  editorButton: "portKindEditorButton",
+  mail: "portKindMail",
+  viewsPart: "portKindViewsPart",
+  migration: "portKindMigration",
+  mediaType: "portKindMediaType",
+  view: "portKindView",
+  searchIndex: "portKindSearchIndex",
+  form: "portKindForm",
+  pluginType: "portKindPluginType",
+  otherConfig: "portKindOtherConfig",
 };
 
 // Security (scanned-plugins-untrusted): names come from a scanned plugin, so nothing in them may move the cursor or colour the terminal
@@ -74,7 +96,7 @@ export function triageLines(row) {
 }
 
 /** One plugin's report in words; `brief` leaves out how to port one that needs no porting. */
-export function pluginLines(r, { brief = false } = {}) {
+export function pluginLines(r, platform, { brief = false } = {}) {
   const lines = [
     `${plain(r.name)}${r.version ? ` ${plain(r.version)}` : ""} (${plain(r.slug)})`,
     ...(r.triage ? triageLines(r.triage) : [`  ${t("portNotListed")}`]),
@@ -91,7 +113,7 @@ export function pluginLines(r, { brief = false } = {}) {
     }
   }
   const { hooks } = r;
-  lines.push("", `  ${t("portHooks", hooks)}`);
+  lines.push("", `  ${t("portHooks", { ...hooks, platform: platform.label })}`);
   if (r.otherPlugins.length)
     lines.push(
       `    ${t("portOtherPlugins", { plugins: r.otherPlugins.map((p) => `${p.id} (${p.uses})`).join(", ") })}`,
@@ -164,86 +186,182 @@ export function namesIn(text) {
     .filter((n) => typeof n === "string" && n);
 }
 
+/**
+ * What there is to read in a folder: one plugin, or a folder of them such as wp-content/plugins or modules/contrib. The
+ * platform is the one whose plugins are found there, unless one is asked for.
+ */
+function foldersIn(at, asked) {
+  const names = asked ? [asked] : Object.keys(PLATFORMS);
+  for (const name of names)
+    if (PLATFORMS[name].find(at)) return { name, folders: [at] };
+  const inside = fs
+    .readdirSync(at, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+    .map((e) => path.join(at, e.name))
+    .sort((a, b) => (a < b ? -1 : 1));
+  for (const name of names) {
+    const folders = inside.filter((dir) => PLATFORMS[name].find(dir));
+    if (folders.length) return { name, folders };
+  }
+  return { name: names[0], folders: [] };
+}
+
+/** Write a plugin to start from, unless there is nothing to port. */
+function scaffold(report, name, options, cwd) {
+  const platform = PLATFORMS[name];
+  if (report.triage && DONE.has(report.triage.verdict) && !options.anyway)
+    return {
+      ok: false,
+      data: { platform: name, triage: report.triage, made: false },
+      lines: [
+        plain(report.name),
+        ...triageLines(report.triage),
+        "",
+        t("portNotNeeded"),
+      ],
+    };
+  const id = options.id || idFor(report);
+  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))
+    throw new PortError(t("pluginBadId", { id }));
+  const content = options.content
+    ? options.content
+        .split(",")
+        .map((c) => c.trim())
+        .filter(Boolean)
+    : null;
+  const unknown = (content || []).filter(
+    (c) => !report.content.some((x) => x.name === c),
+  );
+  if (unknown.length)
+    throw new PortError(
+      t("portBadContent", {
+        names: unknown.join(", "),
+        content: report.content.map((c) => plain(c.name)).join(", "),
+      }),
+    );
+  const folder = path.resolve(cwd, options.into || id);
+  const made = scaffoldPort(report, platform, { id, content });
+  try {
+    writeScaffold(folder, made.files);
+  } catch (e) {
+    throw new PortError(e.message);
+  }
+  const lines = [
+    t("portScaffolded", { folder }),
+    `  ${t("portScaffoldedKinds", { count: made.kinds.length })}`,
+    ...made.kinds.map(
+      (k) =>
+        `    ${plain(k.from)} -> ${k.entity} (${k.fields.length})${k.public ? "" : `  ${t("portPrivate")}`}`,
+    ),
+    `  ${t("portScaffoldedRest", { settings: made.settings.use.length, jobs: made.jobs.length, hooks: made.hooks.length })}`,
+  ];
+  if (!content && report.content.length > MOST_KINDS)
+    lines.push(
+      `  ${t("portScaffoldedSome", { count: report.content.length - MOST_KINDS })}`,
+    );
+  lines.push("", t("portScaffoldedNext"));
+  return {
+    ok: true,
+    data: {
+      platform: name,
+      made: true,
+      id,
+      folder,
+      files: Object.keys(made.files).sort(),
+      kinds: made.kinds.map((k) => ({
+        from: k.from,
+        entity: k.entity,
+        public: k.public,
+        fields: k.fields.map((f) => f.name),
+      })),
+    },
+    lines,
+  };
+}
+
 export async function runPort(commandRun, cwd) {
   const { action, target } = commandRun.arguments;
   if (!PORT_ACTIONS.includes(action))
     throw new PortError(
       t("portBadAction", { action, actions: PORT_ACTIONS.join(", ") }),
     );
-  const name = commandRun.options.platform || "wordpress";
-  if (!Object.hasOwn(PLATFORMS, name))
+  const { options } = commandRun;
+  if (options.platform && !Object.hasOwn(PLATFORMS, options.platform))
     throw new PortError(
       t("portBadPlatform", {
-        platform: name,
+        platform: options.platform,
         platforms: Object.keys(PLATFORMS).join(", "),
       }),
     );
-  const platform = PLATFORMS[name];
 
-  if (action === "gaps") {
-    const gaps = gapsOf(platform);
-    return {
-      ok: true,
-      data: { platform: name, gaps },
-      lines: [
-        t("portGaps", { count: platform.triage.plugins.length }),
-        ...gapLines(gaps),
-      ],
-    };
-  }
-  if (!target)
-    throw new PortError(
-      t(action === "scan" ? "portNeedsFolder" : "portNeedsName"),
-    );
-  const at = path.resolve(cwd, target);
-
-  if (action === "lookup") {
-    // a file with a list, or else a name
-    const list = listAt(at);
-    let names = [target];
-    if (list !== null)
-      try {
-        names = namesIn(list);
-      } catch {
-        throw new PortError(t("portBadList", { file: at }));
-      }
-    const rows = names.map((n) => {
-      const triage = triageOf(n, platform);
-      return { name: triage ? triage.name : n, triage };
+  if (action === "scan" || action === "scaffold") {
+    if (!target) throw new PortError(t("portNeedsFolder"));
+    const at = path.resolve(cwd, target);
+    if (!fs.existsSync(at) || !fs.statSync(at).isDirectory())
+      throw new PortError(t("portNoFolder", { folder: at }));
+    const { name, folders } = foldersIn(at, options.platform);
+    if (!folders.length) throw new PortError(t("portNoPlugin", { folder: at }));
+    const platform = PLATFORMS[name];
+    if (action === "scaffold") {
+      if (folders.length > 1 || folders[0] !== at)
+        throw new PortError(t("portOneOnly", { folder: at }));
+      return scaffold(portPlugin(at, platform), name, options, cwd);
+    }
+    const plugins = folders.map((dir) => portPlugin(dir, platform));
+    const lines = [];
+    if (plugins.length > 1) lines.push(...summaryLines(plugins, platform), "");
+    plugins.forEach((r, i) => {
+      if (i) lines.push("");
+      lines.push(...pluginLines(r, platform, { brief: plugins.length > 1 }));
     });
-    return {
-      ok: true,
-      data: { platform: name, plugins: rows },
-      lines:
-        rows.length === 1
-          ? [
-              plain(rows[0].name),
-              ...(rows[0].triage
-                ? triageLines(rows[0].triage)
-                : [`  ${t("portNotListed")}`, `  ${t("portScanInstead")}`]),
-            ]
-          : summaryLines(rows, platform),
-    };
+    return { ok: true, data: { platform: name, plugins }, lines };
   }
 
-  if (!fs.existsSync(at) || !fs.statSync(at).isDirectory())
-    throw new PortError(t("portNoFolder", { folder: at }));
-  // one plugin, or a folder of them such as wp-content/plugins
-  const folders = pluginIn(at)
-    ? [at]
-    : fs
-        .readdirSync(at, { withFileTypes: true })
-        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
-        .map((e) => path.join(at, e.name))
-        .sort((a, b) => (a < b ? -1 : 1))
-        .filter((dir) => pluginIn(dir));
-  if (!folders.length) throw new PortError(t("portNoPlugin", { folder: at }));
-  const plugins = folders.map((dir) => portPlugin(dir, platform));
-  const lines = [];
-  if (plugins.length > 1) lines.push(...summaryLines(plugins, platform), "");
-  plugins.forEach((r, i) => {
-    if (i) lines.push("");
-    lines.push(...pluginLines(r, { brief: plugins.length > 1 }));
+  const all = Object.keys(PLATFORMS);
+  if (action === "gaps") {
+    const plugins = (options.platform ? [options.platform] : all).flatMap(
+      (name) => PLATFORMS[name].triage.plugins,
+    );
+    const gaps = gapsOf(null, plugins);
+    return {
+      ok: true,
+      data: { platform: options.platform || "all", gaps },
+      lines: [t("portGaps", { count: plugins.length }), ...gapLines(gaps)],
+    };
+  }
+  if (!target) throw new PortError(t("portNeedsName"));
+  const at = path.resolve(cwd, target);
+  // a file with a list, or else a name
+  const list = listAt(at);
+  let names = [target];
+  if (list !== null)
+    try {
+      names = namesIn(list);
+    } catch {
+      throw new PortError(t("portBadList", { file: at }));
+    }
+  // a list is from one site: the platform that knows most of the names
+  const knows = (name) =>
+    names.filter((n) => triageOf(n, PLATFORMS[name])).length;
+  const name =
+    options.platform ||
+    all.reduce((best, x) => (knows(x) > knows(best) ? x : best));
+  const platform = PLATFORMS[name];
+  const rows = names.map((n) => {
+    const triage = triageOf(n, platform);
+    return { name: triage ? triage.name : n, triage };
   });
-  return { ok: true, data: { platform: name, plugins }, lines };
+  return {
+    ok: true,
+    data: { platform: name, plugins: rows },
+    lines:
+      rows.length === 1
+        ? [
+            plain(rows[0].name),
+            ...(rows[0].triage
+              ? triageLines(rows[0].triage)
+              : [`  ${t("portNotListed")}`, `  ${t("portScanInstead")}`]),
+          ]
+        : summaryLines(rows, platform),
+  };
 }

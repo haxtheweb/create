@@ -91,7 +91,7 @@ export function pluginIn(dir) {
   return null;
 }
 /** A file's text, or null when it is larger than any plugin writes by hand. */
-function read(file) {
+export function read(file) {
   // one open file for the size and the words, so it cannot become another one in between
   const handle = fs.openSync(file, "r");
   try {
@@ -176,23 +176,70 @@ const COMMON = new Set(
 );
 
 const TABLE = /create\s+table\s+(?:if\s+not\s+exists\s+)?([^\s(]+)/gi;
-/** The tables made by the SQL in a string, without the prefix that is only known when it runs. */
-function tablesIn(text) {
+const COLUMN_TYPES = [
+  [/^(?:tinyint\(1\)|bool)/i, "boolean"],
+  [/int|^serial/i, "integer"],
+  [/^(?:decimal|float|double|numeric|real)/i, "number"],
+];
+/** The tables made by the SQL in a string, without the prefix that is only known when it runs, with their columns. */
+export function tablesIn(text) {
   const out = [];
   for (const m of text.matchAll(TABLE)) {
     const name = m[1]
       .replace(/\{?\$[A-Za-z_>-]*\}?/g, "")
       .replace(/[`"'{}]/g, "");
-    out.push(/^\w+$/.test(name) ? name : null);
+    const from = text.indexOf("(", m.index + m[0].length);
+    out.push({
+      name: /^\w+$/.test(name) ? name : null,
+      fields: from < 0 ? [] : columnsIn(text, from + 1),
+    });
   }
   return out;
 }
+/** The columns named from `from` to the bracket that closes the list. */
+function columnsIn(text, from) {
+  const parts = [""];
+  let depth = 1;
+  for (let i = from; i < text.length && depth; i++) {
+    if (text[i] === "(") depth++;
+    if (text[i] === ")") depth--;
+    if (text[i] === "," && depth === 1) parts.push("");
+    else if (depth) parts[parts.length - 1] += text[i];
+  }
+  const fields = [];
+  for (const part of parts) {
+    const [name, type] = part.trim().replace(/`/g, "").split(/\s+/);
+    if (
+      !type ||
+      !/^[a-z]\w*$/i.test(name) ||
+      /^(?:primary|unique|key|index|constraint|fulltext|foreign|spatial|check)$/i.test(
+        name,
+      )
+    )
+      continue;
+    const known = COLUMN_TYPES.find(([test]) => test.test(type));
+    fields.push({ name, type: known ? known[1] : "string" });
+  }
+  return fields;
+}
 
-const listOf = (counted) =>
+/** Whether what is given to register_post_type says that visitors may see it. WordPress takes no answer for a no. */
+function isPublic(arg) {
+  return (arg || []).some(
+    (token, i) =>
+      token.t === "s" &&
+      token.v === "public" &&
+      arg[i + 2] &&
+      arg[i + 2].t === "w" &&
+      arg[i + 2].v.toLowerCase() === "true",
+  );
+}
+
+export const listOf = (counted) =>
   [...counted.entries()]
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .map(([name, uses]) => ({ name, uses }));
-const bump = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n);
+export const bump = (map, key, n = 1) => map.set(key, (map.get(key) || 0) + n);
 
 /** Whether a name with "*" in it can be the other one. */
 export function sameHook(pattern, name) {
@@ -259,9 +306,12 @@ export function scanPlugin(dir, { isPlatforms = () => false } = {}) {
     return value ?? undefined;
   };
 
+  // the records a plugin keeps, with the fields it says they have
+  const content = new Map();
   const heard = new Map();
   const fired = new Set();
   const needs = new Set();
+  const fields = [];
   let unknownHooks = 0;
   let sql = 0;
   for (const tokens of files) {
@@ -284,11 +334,41 @@ export function scanPlugin(dir, { isPlatforms = () => false } = {}) {
         if (kind === "block" && !/^[\w*-]+\/[\w*-]+$/.test(said[0] || ""))
           continue;
         add(kind, said.map((n) => n.replace(/^\/|\/$/g, "")).join("/"));
+        if (kind === "postType" && said.length && !said[0].includes("*"))
+          content.set(said[0], {
+            name: said[0],
+            source: "postType",
+            public: isPublic(args[1]),
+            fields: [],
+          });
+        const of =
+          kind === "field" && /^register_(?:post_)?meta$/.test(name)
+            ? wordsOf(args[0], constantOf)
+            : null;
+        if (of && said.length) fields.push([of, said[0]]);
       } else if (Object.hasOwn(NEEDS, name)) needs.add(NEEDS[name]);
     }
     for (const token of tokens)
       if (token.t === "s" && token.v.length > 12)
-        for (const table of tablesIn(token.v)) add("table", table);
+        for (const table of tablesIn(token.v)) {
+          add("table", table.name);
+          if (table.name)
+            content.set(table.name, {
+              ...table,
+              source: "table",
+              public: false,
+            });
+        }
+  }
+
+  for (const [of, name] of fields) {
+    const record = content.get(of);
+    if (
+      record &&
+      !name.includes("*") &&
+      !record.fields.some((f) => f.name === name)
+    )
+      record.fields.push({ name, type: "string" });
   }
 
   // "*_saved" would claim half the hooks there are, so a pattern has to start with a name
@@ -340,6 +420,7 @@ export function scanPlugin(dir, { isPlatforms = () => false } = {}) {
           },
         ]),
     ),
+    content: [...content.values()].sort((a, b) => (a.name < b.name ? -1 : 1)),
     needs: [...needs].sort(),
     database: sql,
     hooks: { outside: listOf(outside), own, unknown: unknownHooks },

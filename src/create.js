@@ -938,6 +938,10 @@ async function main() {
     .argument("[action]", t("cliArgPortAction"))
     .argument("[target]", t("cliArgPortTarget"))
     .option("--platform <char>", t("cliOptPortPlatform"))
+    .option("--into <char>", t("cliOptPortInto"))
+    .option("--id <char>", t("cliOptPortId"))
+    .option("--content <char>", t("cliOptPortContent"))
+    .option("--anyway", t("cliOptPortAnyway"))
     .option("--format <char>", t("cliOptPortFormat"))
     .option("--out <char>", t("cliOptPortOut"))
     .action((action, target, opts) => {
