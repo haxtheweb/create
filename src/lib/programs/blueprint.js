@@ -33,7 +33,7 @@ import {
 } from "../blueprint/fingerprint.js";
 import { convertSite } from "../blueprint/convert.js";
 import { cascade } from "../blueprint/css.js";
-import { readDesign } from "../blueprint/design.js";
+import { closingOf, readDesign } from "../blueprint/design.js";
 import { checkDesign, themeFor } from "../blueprint/theme.js";
 import { bringFiles, filesIn, withFiles } from "../blueprint/files.js";
 import { textOf } from "../blueprint/html.js";
@@ -199,6 +199,7 @@ export async function scanSite(address, options = {}) {
         ...(sheets ? { styleOf: cascade(sheets(page)) } : {}),
       })),
     );
+  const closing = closingOf(answered, site.pages[0].url);
   let design = null;
   if (sheets) {
     // the front page, then one page of each template: what a site looks like does not take all of it to tell
@@ -208,7 +209,7 @@ export async function scanSite(address, options = {}) {
     );
     design = readDesign(
       [...new Set([front, ...one])].filter(Boolean).slice(0, 12),
-      { menu: result.menu },
+      { menu: result.menu, closing },
     );
   }
   const parts = partsOf(answered, result.platform.id, options.answers);
@@ -267,6 +268,8 @@ export async function scanSite(address, options = {}) {
           sameSite: site.sameSite,
           bands,
           background: design && design.colors.background,
+          brand: design && design.colors.brand,
+          closing,
         },
       );
     },

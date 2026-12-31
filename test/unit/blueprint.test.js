@@ -19,6 +19,7 @@ import {
   readStylesheet,
 } from "../../dist/lib/blueprint/css.js";
 import {
+  closingOf,
   contrast,
   mainMenu,
   readDesign,
@@ -1437,7 +1438,7 @@ test("convert: a page's address and a video's own address", () => {
       ).children[0],
       "https://a.example/",
     ),
-    "https://static.wixstatic.com/media/a~mv2.jpg",
+    "https://static.wixstatic.com/media/a~mv2.jpg/v1/fit/w_2000,h_2000,q_85/a~mv2.jpg",
   );
 });
 
@@ -2128,6 +2129,93 @@ test("crawl: pages for a visitor's account are not pages of the site", () => {
   for (const p of ["m/create-account", "m/orders", "forgot-password"])
     assert.equal(pageAddress(`https://a.example/${p}`), "", p);
   assert.ok(pageAddress("https://a.example/orders-of-magnitude"));
+});
+
+test("layout: things one grid places by a distance are side by side, and a foot copied into pages is the foot", () => {
+  const css =
+    ".m{display:grid}.a{position:relative;grid-area:1 / 1 / 2 / 2;left:500px;width:400px}.b{position:relative;grid-area:1 / 1 / 2 / 2;left:0px;width:400px}.c{position:relative;grid-area:2 / 1 / 3 / 2;left:0px;width:900px}";
+  const { html } = converted(
+    `<div class="m"><div class="a"><p>${PROSE} right</p></div><div class="b"><p>${PROSE} left</p></div><div class="c"><p>${PROSE} below</p></div></div>`,
+    { css },
+  );
+  assert.match(html, /^<grid-plate layout="1-1">/);
+  assert.ok(html.indexOf(" left") < html.indexOf(" right"));
+  assert.ok(html.indexOf(" right") < html.indexOf("</grid-plate>"));
+  assert.ok(html.indexOf("</grid-plate>") < html.indexOf(" below"));
+
+  const page = (url, hours) => ({
+    page: readPage(
+      url,
+      `<main><h2>${url.slice(-3)}</h2><p>${PROSE} ${PROSE}</p><div><p>12 Lake Road, open every day ${hours}, call 555 0100</p></div></main>`,
+    ),
+    blueprint: { body: "main", title: "h2" },
+    title: url.slice(-3),
+  });
+  const pages = [
+    page("https://a.example", "9 to 5"),
+    page("https://a.example/one", "9 to 5"),
+    page("https://a.example/two", "9 to 6"),
+  ];
+  const closing = closingOf([...pages].reverse(), "https://a.example");
+  assert.equal(closing.size, 3);
+  const c = convertSite(pages, {
+    platform: "unknown",
+    home: "https://a.example",
+    menu: null,
+    sameSite: (href, base) => pageAddress(href, base),
+    closing,
+  });
+  assert.ok(c.footer.includes("12 Lake Road"));
+  assert.ok(c.items.every((i) => !i.content.includes("Lake Road")));
+  assert.equal(closingOf(pages.slice(0, 2), "https://a.example").size, 0);
+  // a page with hardly anything else keeps what it has
+  const few = readPage(
+    "https://a.example/few",
+    "<main><section><h2>Menu</h2><div><p>12 Lake Road, open every day 9 to 5, call 555 0100</p></div></section></main>",
+  );
+  const last = closingOf(
+    [
+      ...pages,
+      { page: few, blueprint: { body: "main", title: "h2" }, title: "Menu" },
+    ],
+    "https://a.example",
+  ).get("https://a.example/few");
+  assert.ok(last && !textOf(last).includes("Menu"));
+});
+
+test("pictures: a small one stays small, drawings between badges are left out, and a file name is not alt text", () => {
+  const img = (n, alt, width = 120) =>
+    `<div><img src="/${n}.png" alt="${alt}" width="${width}" height="100"></div>`;
+  const root = readPage(
+    "https://a.example",
+    `<main><h2>Front</h2><p>${PROSE}</p>${img("solo", "A tomato on a table")}<p>${PROSE}</p><section>${img("b1", "Best_Of_2019.jpg")}${img("doodle", "")}${img("b2", "Winner of 2020")}${img("b3", "unnamed.png")}</section>${img("wide", "", 900)}</main>`,
+  );
+  const c = convertSite(
+    [
+      {
+        page: root,
+        blueprint: { body: "main", title: "h2" },
+        title: "Front",
+        styleOf: cascade([]),
+      },
+    ],
+    {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite: (href, base) => pageAddress(href, base),
+    },
+  );
+  const html = c.items[0].content;
+  assert.match(html, /solo\.png"[^>]*size="small"/);
+  assert.match(
+    html,
+    /<image-gallery[^>]*>(<media-image[^>]*><\/media-image>){3}/,
+  );
+  assert.ok(html.includes('alt="Best Of 2019"'));
+  assert.ok(!html.includes("doodle") && !html.includes("unnamed"));
+  assert.ok(html.includes("wide.png"));
+  assert.ok(c.notes.some((n) => n.kind === "decoration"));
 });
 
 test("command: --site makes a site, with a matched theme or the one asked for, and --design carries a look over", async () => {
