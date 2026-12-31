@@ -6,6 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
 import {
+  find,
   parseHtml,
   selectAll,
   htmlOf,
@@ -15,6 +16,7 @@ import {
 import {
   cascade,
   colorOf,
+  matches,
   mediaHolds,
   readSelector,
   readStylesheet,
@@ -2848,4 +2850,55 @@ test("scan: a page whose pictures' addresses stop working is read again, once", 
   await cache(at.href);
   assert.equal(asked, 1);
   fs.rmSync(dir, { recursive: true });
+});
+
+test("a page that nests without end is read, not a stack overflow", () => {
+  const root = parseHtml("<i>".repeat(50000) + "deep");
+  assert.equal(textOf(root), "deep");
+  assert.equal(find(root, () => true).length, 50000);
+});
+
+test("hostile pages and selectors do not stall the readers", () => {
+  const timed = (name, run) => {
+    const start = performance.now();
+    run();
+    assert.ok(performance.now() - start < 3000, name);
+  };
+  timed("close tags that close nothing", () =>
+    parseHtml("<b>".repeat(40000) + "</z>".repeat(40000)),
+  );
+  const nested = parseHtml("<div>".repeat(200) + "<p>x</p>");
+  timed("a long descendant selector", () =>
+    assert.equal(
+      matches(
+        find(nested, (n) => n.tag === "p")[0],
+        readSelector(".none " + "div ".repeat(60) + "p"),
+      ),
+      false,
+    ),
+  );
+  const row = parseHtml("<div>" + "<i></i>".repeat(5000) + "<p>x</p></div>");
+  timed("a sibling selector over many siblings", () =>
+    assert.equal(
+      matches(
+        find(row, (n) => n.tag === "p")[0],
+        readSelector("b ~ i ~ i ~ p"),
+      ),
+      false,
+    ),
+  );
+});
+
+test("selectors tie elements the way CSS does", () => {
+  const root = parseHtml(
+    "<main><h2>a</h2>text<p class='x'><b>1</b></p><p class='y'><b>2</b></p></main>",
+  );
+  const picks = (selector) =>
+    find(root, (n) => matches(n, readSelector(selector))).map((n) => textOf(n));
+  assert.deepEqual(picks("main b"), ["1", "2"]);
+  assert.deepEqual(picks("main > b"), []);
+  assert.deepEqual(picks("h2 + p b"), ["1"]);
+  assert.deepEqual(picks("h2 ~ p > b"), ["1", "2"]);
+  assert.deepEqual(picks("p.x ~ p"), ["2"]);
+  assert.deepEqual(picks("p ~ h2"), []);
 });

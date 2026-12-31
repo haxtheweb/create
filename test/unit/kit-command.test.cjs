@@ -503,13 +503,21 @@ test("hax plugin validate and hax kit validate never run a validator planted in 
     ]) {
       const { spec, ran } = plantValidator(dir);
       const spawned = [];
+      const folders = [];
       // the real runValidator, with the process it starts recorded instead of run
       const deps = {
         runValidator: (kind, files, opts) =>
           runValidator(kind, files, {
             ...opts,
-            spawn: (cmd, args) => {
+            spawn: (cmd, args, options) => {
               spawned.push([cmd, ...args].join(" "));
+              // npx also looks in the folder it runs in, so that is an empty one of the CLI's own
+              if (/^npx/.test(cmd)) {
+                assert.deepEqual(fs.readdirSync(options.cwd), []);
+                assert.ok(!options.cwd.startsWith(dir));
+                folders.push(options.cwd);
+              }
+              assert.ok(files.every((file) => path.isAbsolute(file)));
               return {
                 stdout: JSON.stringify(
                   files.map((f) => cleanReport(f.replace(/plugin\.yaml$/, ""))),
@@ -523,6 +531,7 @@ test("hax plugin validate and hax kit validate never run a validator planted in 
         deps,
       );
       assert.equal(spawned.length, 1);
+      assert.ok(folders.every((folder) => !fs.existsSync(folder)));
       // Security (checked-files-untrusted): the validator is the CLI's own or the pinned npx one, never the planted copy
       assert.ok(!spawned[0].includes(spec), spawned[0]);
       assert.ok(!spawned[0].includes(path.join(dir, "node_modules")));

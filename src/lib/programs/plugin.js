@@ -436,6 +436,7 @@ export async function validatePlugins(commandRun, deps = {}) {
   // fallback), never from the folder being checked, so a plugin can't bring the code that checks it
   const result = await run("plugin", targets, {
     root: CLI_ROOT,
+    ownFolder: true,
     assumeYes: !!o.y,
   });
   if (!result.ok) throw new Error(result.error);

@@ -3248,20 +3248,27 @@ export async function siteCommandDetected(commandRun) {
               !josImport.items[i].content
             ) {
               // Security (safe-local-paths): a page file is read only from
-              // inside the folder of the site.json that lists it
-              const pageFile = path.resolve(
-                localBase,
-                String(josImport.items[i].location),
-              );
-              const rel = path.relative(localBase, pageFile);
-              josImport.items[i].content =
-                rel !== "" &&
-                !rel.startsWith("..") &&
-                !path.isAbsolute(rel) &&
-                fs.existsSync(pageFile) &&
-                fs.statSync(pageFile).isFile()
-                  ? fs.readFileSync(pageFile, "utf8")
-                  : "";
+              // inside the folder of the site.json that lists it, wherever a
+              // link in that folder points
+              let content = "";
+              try {
+                const base = fs.realpathSync(localBase);
+                const pageFile = fs.realpathSync(
+                  path.resolve(base, String(josImport.items[i].location)),
+                );
+                const rel = path.relative(base, pageFile);
+                if (
+                  rel !== "" &&
+                  !rel.startsWith("..") &&
+                  !path.isAbsolute(rel) &&
+                  fs.statSync(pageFile).isFile()
+                ) {
+                  content = fs.readFileSync(pageFile, "utf8");
+                }
+              } catch {
+                // no such page file: the page comes in empty
+              }
+              josImport.items[i].content = content;
               continue;
             }
             if (josImport.items[i].location && !josImport.items[i].content) {

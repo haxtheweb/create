@@ -125,11 +125,21 @@ function readTag(s, at) {
   return null;
 }
 
+// How deep elements nest, the depth browsers stop at. Past it an element goes beside the last one instead of inside
+// it, so a page can't overflow the readers here (they recurse) or make each close tag walk a long way up.
+const MAX_DEPTH = 512;
+
 export function parseHtml(source) {
   const s = String(source ?? "");
   const lower = s.replace(/[A-Z]/g, (c) => c.toLowerCase());
   const root = { tag: "#root", attrs: new Map(), children: [], parent: null };
   let cur = root;
+  const depths = new WeakMap([[root, 0]]);
+  const enter = (el) => {
+    const depth = depths.get(el.parent) + 1;
+    depths.set(el, depth);
+    if (depth < MAX_DEPTH) cur = el;
+  };
   const text = (t) => {
     if (t !== "") cur.children.push(t);
   };
@@ -207,14 +217,14 @@ export function parseHtml(source) {
       if (end > i) el.children.push(s.slice(i, end));
       const gt = close < 0 ? -1 : s.indexOf(">", close);
       i = gt < 0 ? s.length : gt + 1;
-    } else if (!VOID.has(t.tag) && !t.self) cur = el;
+    } else if (!VOID.has(t.tag) && !t.self) enter(el);
     else if (
       t.self &&
       !VOID.has(t.tag) &&
       !["svg", "path"].includes(t.tag) &&
       !inSvg(el)
     )
-      cur = el; // <div/> opens a div in HTML
+      enter(el); // <div/> opens a div in HTML
   }
   return root;
 }

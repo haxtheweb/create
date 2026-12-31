@@ -232,7 +232,26 @@ export const SECRET_PATTERNS = [
     /\b(api[_-]?key|secret|access[_-]?token|auth[_-]?token|password|passwd)["']?\s*[:=]\s*["'][^"'\s<>{}]{12,}["']/i,
   ],
 ];
-const EMAIL = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b/g;
+const EMAIL_NAME_CHARACTER = /[A-Za-z0-9._%+-]/;
+const EMAIL_DOMAIN = /^([A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?!\w)/;
+/** Every email address in a text, read outward from each "@", so a long text without one takes no longer. */
+function emailsIn(s) {
+  const found = [];
+  let from = 0;
+  for (let at = s.indexOf("@"); at !== -1; at = s.indexOf("@", at + 1)) {
+    let start = at;
+    while (start > from && EMAIL_NAME_CHARACTER.test(s[start - 1])) start--;
+    while (start < at && !/\w/.test(s[start])) start++;
+    if (start === at) continue;
+    let end = at + 1;
+    while (end < s.length && /[\w.-]/.test(s[end])) end++;
+    const domain = EMAIL_DOMAIN.exec(s.slice(at + 1, end));
+    if (!domain) continue;
+    from = at + 1 + domain[0].length;
+    found.push(s.slice(start, from));
+  }
+  return found;
+}
 // RFC 2606 and 6761 names, which are never anyone's address
 const RESERVED_EMAIL_DOMAIN =
   /(^|\.)(example\.(com|org|net)|example|test|invalid|localhost|local)$/i;
@@ -247,9 +266,7 @@ const PHONE =
 export function findSecrets(text) {
   const s = String(text);
   const emails = new Set(
-    [...s.matchAll(EMAIL)]
-      .map((m) => m[0])
-      .filter((e) => !RESERVED_EMAIL_DOMAIN.test(e.split("@")[1])),
+    emailsIn(s).filter((e) => !RESERVED_EMAIL_DOMAIN.test(e.split("@")[1])),
   );
   return {
     secrets: SECRET_PATTERNS.filter(([, re]) => re.test(s)).map(([k]) => k),
@@ -257,6 +274,10 @@ export function findSecrets(text) {
     phones: [...s.matchAll(PHONE)].length,
   };
 }
+
+// A text up to its last ">". A tag ends in one, so nothing is lost, and "<a <a <a" can't send a tag pattern to the end
+// of the text from every "<".
+const untilLastTag = (text) => text.slice(0, text.lastIndexOf(">") + 1);
 
 // Page content a Kit may not carry: code, or a way to run code
 export const CODE_IN_CONTENT = [
@@ -266,7 +287,7 @@ export const CODE_IN_CONTENT = [
     "kitWhatHandler",
     {
       test: (text) =>
-        [...text.matchAll(/<[a-z][^>]*>/gi)].some((m) =>
+        [...untilLastTag(text).matchAll(/<[a-z][^>]*>/gi)].some((m) =>
           /\son[a-z]+\s*=/i.test(m[0]),
         ),
     },
@@ -332,6 +353,19 @@ export const customTags = (html) => [
   ),
 ];
 
+/** A text without its closed comments. */
+function withoutComments(text) {
+  let out = "";
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("<!--", from);
+    const close = open === -1 ? -1 : text.indexOf("-->", open + 4);
+    if (close === -1) return out + text.slice(from);
+    out += text.slice(from, open);
+    from = close + 3;
+  }
+}
+
 /**
  * @description Unbalanced tags: custom elements must close; plain HTML mismatches are reported apart.
  * @returns {{custom: string[], plain: string[]}} messages
@@ -341,15 +375,18 @@ export function tagBalance(html) {
   const plain = [];
   const stack = [];
   // Strip comments until none are left, so a nested "<!-<!---->-" can't hide
-  // tags from the check; a comment that never closes is reported.
+  // tags from the check; a comment that never closes, or comments nested
+  // deeper than anyone writes them, are reported.
   let text = String(html);
-  for (let before = null; before !== text; ) {
-    before = text;
-    text = text.replace(/<!--[\s\S]*?-->/g, "");
+  let nested = true;
+  for (let pass = 0; nested && pass < 20; pass++) {
+    const stripped = withoutComments(text);
+    nested = stripped !== text;
+    text = stripped;
   }
   const put = (name, msg) => (name.includes("-") ? custom : plain).push(msg);
-  if (text.includes("<!--")) plain.push(t("kitCommentNotClosed"));
-  for (const m of text.matchAll(
+  if (nested || text.includes("<!--")) plain.push(t("kitCommentNotClosed"));
+  for (const m of untilLastTag(text).matchAll(
     /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*?(\/?)>/g,
   )) {
     const [, closing, rawName, selfClosing] = m;
@@ -951,6 +988,7 @@ export async function validateKits(commandRun, deps = {}) {
   // fallback), never from the folder being checked, so a Kit can't bring the code that checks it
   const result = await run("plugin", dirs, {
     root: CLI_ROOT,
+    ownFolder: true,
     assumeYes: !!o.y,
   });
   if (!result.ok) throw new Error(result.error);
