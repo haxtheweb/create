@@ -102,13 +102,16 @@ export function settle(body, without, drop) {
   // one row of a list there is no list for yet. Rows a server or a browser has filled in are only rows
   for (const n of find(body, (x) => has(x, REPEAT)))
     if (n !== body && live(n) && open(textOf(n, gone))) leave(n);
-  // "Apply online", or an address to write to, is there to be followed and not a message
+  // "Apply online", or an address to write to, is there to be followed and not a message; two links are what a
+  // dialog asks
   const leads = (n) => {
     const links = find(n, (x) => x.tag === "a").filter((a) =>
       /^(?!#|javascript:)./i.test((a.attrs.get("href") || "").trim()),
     );
-    const led = links.reduce((sum, a) => sum + count(textOf(a, gone)), 0);
-    return led > 0 && led * 2 >= count(textOf(n, gone));
+    return (
+      links.length === 1 &&
+      count(textOf(links[0], gone)) * 2 >= Math.max(1, count(textOf(n, gone)))
+    );
   };
   // the innermost first: a box with several messages in it is not one long one
   const maybe = find(body, (x) => has(x, SHOWN_IF)).reverse();
