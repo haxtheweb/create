@@ -1312,6 +1312,8 @@ test("convert: what a script was to fill in is left out, and what is written sta
 <div ng-if="!open"><div ng-show="error"><h4>Temporarily unavailable</h4></div><div ng-show="full"><h4>Sold out</h4></div></div>
 <div ng-if="open"><p>${long}</p></div>
 <p>Tel <a href="tel:{{ (staff.phone || '250-555-0100') | phoneLink }}">{{ staff.phone || '250-555-0100' }}</a> or {{ "desk@a.example" }}</p>
+<div ng-if="open"><a href="/known">Apply online</a></div><p><span ng-if="!mail">Email <a href="mailto:{{ 'in@a.example' }}">{{ 'in@a.example' }}</a></span></p>
+<div ng-if="late"><p>Under way. Please <a href="/known">contact us</a> for more details.</p><a href="#">Add to list</a></div>
 <p>{{ staff.title }}</p><p><strong>{{ a ? 'Yes' : 'No' }}</strong></p>
 <p><a href="/{{ id }}">Read on</a></p>
 <div ng-if="true"><p>Always here.</p></div>
@@ -1324,11 +1326,17 @@ test("convert: what a script was to fill in is left out, and what is written sta
       '<p>Tel <a href="tel:250-555-0100">250-555-0100</a> or desk@a.example</p>',
     ),
   );
+  assert.ok(c.html.includes('<a href="known">Apply online</a>'));
+  assert.ok(
+    c.html.includes('Email <a href="mailto:in@a.example">in@a.example</a>'),
+  );
   assert.ok(c.html.includes("<p>Read on</p>"));
   assert.ok(c.html.includes("{{ kept }}"));
   assert.equal(c.html.split("{{").length, 2);
   for (const not of [
     "registered",
+    "Under way",
+    "Add to list",
     "Cart",
     "Seats",
     "unavailable",
