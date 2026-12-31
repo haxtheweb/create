@@ -172,7 +172,8 @@ export function themeFor(
 import { html, css } from "@haxtheweb/haxcms-elements/lib/core/HAXCMSLitElementTheme.js";
 import { ${Base} } from "@haxtheweb/papermod-theme/lib/${Base}.js";
 import { haxFontURL, loadFontFamily } from "@haxtheweb/d-d-d/lib/fonts.js";
-import { readPreference } from "@haxtheweb/utils/lib/user-preferences.js";${
+import { readingStyle } from "@haxtheweb/haxcms-elements/lib/core/utils/HAXCMSReadingSettingsMixin.js";
+import { readPreference, writePreference } from "@haxtheweb/utils/lib/user-preferences.js";${
     frontTitle
       ? ""
       : `
@@ -199,10 +200,34 @@ class ${className} extends ${Base} {
   // mode or a page colour gets what they picked
   _applyReading() {
     super._applyReading();
-    const own =
-      readPreference("hax.darkMode", null) === null &&
-      !this.hasAttribute("reading-page");
-    this.style.colorScheme = own ? "only light" : "";
+    const picked = readPreference("reading.page", null);
+    const site = readPreference("hax.darkMode", null);
+    // on a computer set to dark HAX takes the page to be dark, while this one is light until someone picks
+    if (picked === null && site === null && this._reading.page === "dark") {
+      this._reading = { ...this._reading, page: "light" };
+      const { vars, attrs } = readingStyle(this._reading, "light");
+      for (const [name, value] of Object.entries(vars))
+        this.style.setProperty(name, value);
+      if (attrs["reading-page"])
+        this.setAttribute("reading-page", attrs["reading-page"]);
+      else this.removeAttribute("reading-page");
+    }
+    this.style.colorScheme =
+      picked === "dark" ? "only dark" : site === null ? "only light" : "";
+  }
+
+  // for the same reason picking Dark there is a choice to keep, though HAX sees no change in it
+  setReadingSetting(key, value) {
+    super.setReadingSetting(key, value);
+    if (
+      key === "page" &&
+      value === "dark" &&
+      readPreference("reading.page", null) === null &&
+      readPreference("hax.darkMode", null) === null
+    ) {
+      writePreference("reading.page", "dark");
+      this._applyReading();
+    }
   }
 
 ${
@@ -293,6 +318,10 @@ ${
         ${name} page-section {
           --ddd-font-size-xl: var(--ddd-font-size-m);
           --ddd-font-size-s: var(--ddd-theme-body-font-size, 20px);
+        }
+        /* a card has a colour of its own, so the words on it are not the band's */
+        ${name} page-section ddd-card {
+          --ddd-theme-default-link: light-dark(${link || text}, var(--ddd-theme-default-linkLight));
         }`
             : ""
         }${bands
@@ -303,7 +332,7 @@ ${
           color: ${ink};
           --ddd-theme-default-link: ${readableOn(b, link, ink)};
         }
-        ${name} page-section[bg="${b}"] :is(h1, h2, h3, h4, h5, h6, p, li, a) {
+        ${name} page-section[bg="${b}"] :is(h1, h2, h3, h4, h5, h6, p, li, a):not(ddd-card *, ddd-hero *) {
           color: ${ink};
         }`;
           })
