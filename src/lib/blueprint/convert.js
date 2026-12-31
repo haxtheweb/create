@@ -16,7 +16,7 @@ import {
 } from "./html.js";
 import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
-import { colorOf, hexOf, splitTop } from "./css.js";
+import { colorOf, splitTop } from "./css.js";
 import {
   contrast,
   fillOf,
@@ -54,6 +54,9 @@ const isWriting = (n) => {
 /** A line's text without the breaks and spaces around it, and with no more than one blank line in a row inside. */
 // the widest a picture can be, in pixels, and still be a mark, a badge or an icon
 const SMALL = 200;
+const MADE_SMALL = / size="small"( data-width="\d+" data-margin="center")?/;
+// how wide the content of a page is in the themes these pages are made for
+const PAGE = 1080;
 /** Whether words are one phrase said six times or more and nothing else. */
 function isPattern(text) {
   const all = words(text);
@@ -253,7 +256,7 @@ function disclosures(node, kept) {
             attr(n, "href")
           ).replace(/^#/, "")
         : "");
-    const panel = target && byId.get(target);
+    const panel = (target && byId.get(target)) || nextTo(n);
     if (!panel || taken.has(panel) || !textOf(n)) continue;
     // a button that hides the thing it stands in is not a heading for it
     let up = n.parent;
@@ -262,7 +265,62 @@ function disclosures(node, kept) {
     taken.add(panel);
     pairs.push({ label: n, panel });
   }
+  // made by hand: a list of boxes that call themselves an accordion, each a title and what opens under it
+  const used = new Set(pairs.flatMap((p) => [p.label, p.panel]));
+  for (const list of [node, ...all]) {
+    const items = list.children
+      .filter((c) => c.attrs && kept(c))
+      .map((item) => foldOf(item, list))
+      .filter(Boolean);
+    if (items.length < 2) continue;
+    for (const pair of items)
+      if (
+        ![pair.panel, pair.label].some(
+          (x) => used.has(x) || find(x, (y) => used.has(y)).length,
+        )
+      ) {
+        used.add(pair.panel);
+        pairs.push(pair);
+      }
+  }
   return pairs;
+}
+/** What a button that says it opens something, and not what, stands right above. */
+function nextTo(n) {
+  if (!n.attrs.has("aria-expanded") || attr(n, "aria-haspopup")) return null;
+  const head = /^h[1-6]$/.test((n.parent || {}).tag) ? n.parent : n;
+  if (n.tag !== "button" && head === n) return null;
+  const row = ((head.parent && head.parent.children) || []).filter(
+    (c) => c.attrs,
+  );
+  const next = row[row.indexOf(head) + 1];
+  return next && /^(div|section|ul|dd)$/.test(next.tag) && textOf(next)
+    ? next
+    : null;
+}
+const FOLDS = /accordion|collapsib|collapse|\bfaqs?\b|toggle/i;
+function foldOf(item, list) {
+  const kids = item.children.filter((c) => c.attrs);
+  if (kids.length < 2 || kids.length > 3) return null;
+  if (![list, item, ...kids].some((x) => FOLDS.test(attr(x, "class"))))
+    return null;
+  const [label, ...rest] = kids;
+  const panel = rest.pop();
+  const plain = (n) =>
+    !find(n, (x) => /^(p|ul|ol|table|iframe)$/.test(x.tag)).length &&
+    (n.tag === "button" || !find(n, (x) => x.tag === "img").length);
+  // between the two is at most the button that does it
+  if (
+    !/^(h[1-6]|p|div|span|button|dt)$/.test(label.tag) ||
+    !/^(div|section|dd)$/.test(panel.tag) ||
+    !plain(label) ||
+    textOf(label).length > 200 ||
+    textOf(panel).length < textOf(label).length ||
+    !textOf(label) ||
+    rest.some((x) => x.tag !== "button" && !attr(x, "href").startsWith("#"))
+  )
+    return null;
+  return { label, panel, extra: rest };
 }
 
 // the layouts grid-plate has, by how many columns
@@ -302,6 +360,7 @@ const CONTENT = 1200;
 /** A width as a share of the row it is in; null when it does not say. */
 const shareOf = (value) => {
   const v = String(value || "");
+  if (v.startsWith("calc(")) return sumOf(v);
   const percent = /([\d.]+)%/.exec(v);
   if (percent) return Math.min(1, parseFloat(percent[1]) / 100);
   const px = /^([\d.]+)(px|r?em)$/.exec(v);
@@ -309,8 +368,44 @@ const shareOf = (value) => {
     ? Math.min(1, (parseFloat(px[1]) * (px[2] === "px" ? 1 : 16)) / CONTENT)
     : null;
 };
+/** What a calc() comes to as a share of the row; null when it holds something else than lengths and numbers. */
+export function sumOf(value) {
+  const parts = value
+    .replaceAll("calc(", "(")
+    .match(/\d*\.?\d+(?:%|px|r?em)?|[-+*/()]|[^\s]/g);
+  let at = 0;
+  const one = () => {
+    const x = parts[at++];
+    if (x === "(") {
+      const inner = sum();
+      return parts[at++] === ")" ? inner : NaN;
+    }
+    if (x === "-") return -one();
+    const m = /^(\d*\.?\d+)(%|px|r?em)?$/.exec(x || "");
+    if (!m) return NaN;
+    const n = parseFloat(m[1]);
+    if (!m[2]) return n;
+    return m[2] === "%" ? n / 100 : (n * (m[2] === "px" ? 1 : 16)) / CONTENT;
+  };
+  const product = () => {
+    let n = one();
+    while (parts[at] === "*" || parts[at] === "/")
+      n = parts[at++] === "*" ? n * one() : n / one();
+    return n;
+  };
+  const sum = () => {
+    let n = product();
+    while (parts[at] === "+" || parts[at] === "-")
+      n = parts[at++] === "+" ? n + product() : n - product();
+    return n;
+  };
+  const n = sum();
+  return at === parts.length && Number.isFinite(n) && n > 0
+    ? Math.min(1, n)
+    : null;
+}
 /** The tracks of a grid as shares of its width, for `count` things to put in it; [] when it cannot be told. */
-export function tracksOf(value, count) {
+export function tracksOf(value, count, room = CONTENT) {
   const sizes = [];
   for (const x of splitTop(String(value || ""), " ")) {
     const repeat = /^repeat\(\s*([\w-]+)\s*,\s*([^]+)\)$/.exec(x);
@@ -324,7 +419,7 @@ export function tracksOf(value, count) {
       const least = /([\d.]+)(px|r?em)/.exec(inner[0] || "");
       if (!least) return [];
       times = Math.floor(
-        CONTENT / (parseFloat(least[1]) * (least[2] === "px" ? 1 : 16)),
+        room / (parseFloat(least[1]) * (least[2] === "px" ? 1 : 16)),
       );
       if (repeat[1] === "auto-fit") times = Math.min(times, count);
     }
@@ -376,7 +471,7 @@ export function convertBody(body, without, context) {
   };
 
   // a badge or a mark the page draws small is not blown up to the width of the page
-  const small = new Set();
+  const small = new Map();
   // how wide a page draws a picture, as far as it says: 0 when it does not
   const widthOf = (img, source) => {
     if (!styleOf) return 0;
@@ -428,12 +523,50 @@ export function convertBody(body, without, context) {
       fileOf(near[0]) === fileOf(img);
     return again || (off(img) && near.some((n) => n !== img && !off(n)));
   };
+  // a column stretches what is in it, so there a picture's width is said as a part of the column
+  const roomFor = (width, share) => {
+    const part = share < 1 ? width / (share * PAGE) : 1;
+    return part < 0.8
+      ? {
+          "data-width": part < 0.35 ? 25 : part < 0.6 ? 50 : 75,
+          "data-margin": "center",
+        }
+      : {};
+  };
   const shown = (attrs, img) => {
     const width = widthOf(img, attrs.source);
     if (!width || width > SMALL) return tag("media-image", attrs);
-    const html = tag("media-image", { ...attrs, size: "small" });
-    small.add(html);
+    const html = tag("media-image", {
+      ...attrs,
+      size: "small",
+      ...roomFor(width, across),
+    });
+    small.set(html, width);
     return html;
+  };
+  // badges and marks in lines of up to six, none left alone on the last
+  const inLines = (all) => {
+    const lines = Math.ceil(all.length / 6);
+    const long = Math.ceil(all.length / lines);
+    return Array.from({ length: lines }, (_, i) =>
+      all.slice(i * long, (i + 1) * long),
+    )
+      .filter((line) => line.length)
+      .map((line) =>
+        tag(
+          "grid-plate",
+          { layout: layoutFor(Array(long).fill(1 / long)) },
+          line
+            .map((h, i) => {
+              const part = roomFor(small.get(h), 1 / long)["data-width"];
+              const now = part
+                ? ` size="small" data-width="${part}" data-margin="center"`
+                : "";
+              return inSlot(h.replace(MADE_SMALL, now), i);
+            })
+            .join(""),
+        ),
+      );
   };
   // several of them after each other are a row
   const inRows = (all) => {
@@ -448,13 +581,15 @@ export function convertBody(body, without, context) {
       const all = [...new Set(run)];
       made.push(
         ...(all.length > 2
-          ? [
-              tag(
-                "image-gallery",
-                { mode: "masonry" },
-                all.map((h) => h.replace(' size="small"', "")).join(""),
-              ),
-            ]
+          ? across < 1
+            ? [
+                tag(
+                  "image-gallery",
+                  { mode: "masonry" },
+                  all.map((h) => h.replace(MADE_SMALL, "")).join(""),
+                ),
+              ]
+            : inLines(all)
           : run),
       );
       run = [];
@@ -472,8 +607,13 @@ export function convertBody(body, without, context) {
     // the foot's pictures are marks drawn for the old band; the theme has the logo
     if (context.menus) return "";
     const src = pictureOf(img, url);
-    if (!src) return "";
+    if (!src || /\/(blank|spacer|pixel|clear)\.gif([?#]|$)/i.test(src))
+      return "";
     if (isSpare(img) || PLAY.test(src)) return "";
+    if (/^(pattern|texture)\b/i.test(attr(img, "alt"))) {
+      note("left out", { kind: "decoration", src });
+      return "";
+    }
     if (context.isMark && !more.link && context.isMark(img, src)) {
       note("left out", { kind: "decoration", src });
       return "";
@@ -518,6 +658,12 @@ export function convertBody(body, without, context) {
     const title = attr(n, "title");
     if (video)
       return tag("video-player", { source: video, "media-title": title });
+    // a counter or a "like" button, not something to read
+    const px = (k) => parseInt(attr(n, k), 10) || Infinity;
+    if (px("width") <= 200 && px("height") <= 60) {
+      note("left out", { kind: "decoration", src });
+      return "";
+    }
     note("embed", { src });
     return tag("iframe-loader", {
       source: src,
@@ -1202,19 +1348,23 @@ export function convertBody(body, without, context) {
   const folded = (n, pairs) => {
     const made = [];
     // from the last to the first, so that one inside another is done before the one around it
-    for (const { label, panel, less: head } of [...pairs].reverse()) {
-      const heading = said(label);
+    for (const { label, panel, extra, less: head } of [...pairs].reverse()) {
+      // the sign that turns with it, drawn as a letter
+      const heading = said(label)
+        .replace(/\s*([+\u2212\u2013\u25be\u25bc\u203a-]|open close)$/i, "")
+        .trim();
       const build = () => blocks(panel.children).join("");
       const html = head ? less(panel, head, build) : build();
       // with nothing to open, its label is only words on the page
       if (!html || !heading) continue;
       replaced.set(panel, collapse(heading, html));
       made.push(panel);
-      if (!head) gone.add(label);
+      if (!head) for (const x of [label, ...(extra || [])]) gone.add(x);
     }
     const out = blocks(n.children);
     for (const panel of made) replaced.delete(panel);
-    for (const { label } of pairs) gone.delete(label);
+    for (const { label, extra } of pairs)
+      for (const x of [label, ...(extra || [])]) gone.delete(x);
     const only = out.every((h) => h.startsWith("<a11y-collapse"));
     return out.length > 1 && only
       ? [tag("a11y-collapse-group", {}, out.join(""))]
@@ -1339,7 +1489,8 @@ export function convertBody(body, without, context) {
         !GONE.has(c.tag) &&
         !/absolute|fixed/.test(styled(c, "position")) &&
         (said(c) ||
-          inside(c, (x) => /^(img|video|iframe)$/.test(x.tag)).length),
+          inside(c, (x) => /^(img|video|iframe)$/.test(x.tag)).length ||
+          [c, ...inside(c, () => true)].some(paintOf)),
     );
     if (kids.length < 2) return null;
     const mesh = placed(n, kids);
@@ -1348,13 +1499,25 @@ export function convertBody(body, without, context) {
     const says = (c) =>
       (context.menus && inside(c, (x) => x.tag === "a").length > 1) ||
       words(said(c)).length >= 8 ||
-      inside(c, (x) => /^(img|video|iframe|h[1-6])$/.test(x.tag)).length > 0;
-    if (!kids.every(says)) return null;
+      // a part of the row that was measured out for it
+      ["flex-basis", "width", "max-width"].some(
+        (k) => /%/.test(styled(c, k)) && shareOf(styled(c, k)) < 0.9,
+      ) ||
+      [c, ...inside(c, () => true)].some((x) =>
+        /^(img|video|iframe|h[1-6])$/.test(x.tag),
+      );
     const display = styled(n, "display");
+    // a grid was drawn on purpose, and a link to more of the same can stand in it
+    const talk = kids.filter(says).length;
+    if (talk < kids.length * (/grid/.test(display) ? 0.6 : 1)) return null;
     let shares;
     let wraps = true;
     if (/grid/.test(display)) {
-      const tracks = tracksOf(styled(n, "grid-template-columns"), kids.length);
+      const tracks = tracksOf(
+        styled(n, "grid-template-columns"),
+        kids.length,
+        across * PAGE,
+      );
       if (tracks.length < 2) return null;
       let at = 0;
       shares = kids.map((c) => {
@@ -1377,11 +1540,15 @@ export function convertBody(body, without, context) {
       if (/^column/.test(styled(n, "flex-direction"))) return null;
       wraps = /^wrap/.test(styled(n, "flex-wrap"));
       const asked = kids.map((c) => {
+        const basis = styled(c, "flex-basis");
+        // one that starts from nothing grows to what is left, whatever width it has on a phone
+        const grows =
+          /^0(%|px)?$/.test(basis) && styled(c, "flex-grow") !== "0";
         const all = [
-          shareOf(styled(c, "flex-basis")) || null,
+          shareOf(basis),
           shareOf(styled(c, "width")),
           shareOf(styled(c, "max-width")),
-        ].filter((x) => x);
+        ].filter((x) => x && !grows);
         return all.length ? Math.min(...all) : null;
       });
       const left = 1 - asked.reduce((a, b) => a + (b || 0), 0);
@@ -1463,15 +1630,25 @@ export function convertBody(body, without, context) {
     const width = widthOf(n, "");
     return width > 0 && width <= SMALL * 2;
   };
+  const isSpoken = (n) =>
+    /(^|\s)(visually-?hidden|sr-only|screen-reader-text)(\s|$)/.test(
+      attr(n, "class"),
+    );
   // what an element with no words of its own shows behind its neighbours: { source, alt, out }
   const backdrop = (c) => {
-    if (said(c)) return null;
+    // words only a screen reader finds there say what the film or the picture shows
+    const told = inside(c, isSpoken);
+    for (const x of told) gone.add(x);
+    const shows = said(c);
+    for (const x of told) gone.delete(x);
+    if (shows) return null;
+    const about = told.map(said).sort((a, b) => b.length - a.length)[0];
     const all = [c, ...inside(c, () => true)];
-    const out = all.some(isOut);
+    const out = all.some((x) => isOut(x) && !told.includes(x));
     const films = all.filter(isLoop);
     if (films.length) {
       const source = loopOf(films[0]) || all.map(paintOf).find(Boolean);
-      return source ? { source, alt: "", out } : null;
+      return source ? { source, alt: (about || "").slice(0, 400), out } : null;
     }
     const imgs = all.filter(
       (x) =>
@@ -1494,6 +1671,21 @@ export function convertBody(body, without, context) {
       .find(Boolean);
     return painted ? { source: painted, alt: "", out } : null;
   };
+  // whether a sheet of blue glass lies between the picture and the words; other banners keep the picture's own colours
+  const isTinted = (n) =>
+    [n, ...inside(n, () => true)].some((x) => {
+      const glass = `${styled(x, "background-color")} ${styled(x, "background-image")}`;
+      // one that fades to nothing leaves most of the picture as it is
+      if (/#0000\b|transparent|,\s*0\)/.test(styled(x, "background-image")))
+        return false;
+      return (glass.match(/(rgba?|hsla?)\([^()]*\)|#[0-9a-f]{3,8}\b/gi) || [])
+        .map(colorOf)
+        .some((c) => {
+          if (!c || c[2] <= c[0] * 1.3 || c[2] <= c[1] * 1.2) return false;
+          const clear = c[3] * (parseFloat(styled(x, "opacity")) || 1);
+          return clear >= 0.3 && clear < 0.95 && !said(x);
+        });
+    });
   const overlay = (n) => {
     if (!styleOf || across < 0.6) return null;
     const text = said(n);
@@ -1519,15 +1711,20 @@ export function convertBody(body, without, context) {
       const top = picture(over[0][0]);
       const { source, alt } = on[0].back;
       if (!top) return null;
+      // letters are drawn on something that can be seen through. A photograph on a photograph is the second one's
+      // place, and a drawing on a drawing is all of it
+      if (/\.jpe?g/i.test(over[0][0] && pictureOf(over[0][0], url)))
+        return null;
+      if (/\.png/i.test(source)) return [top.replace(MADE_SMALL, "")];
       return [
         tag(
           "ddd-hero",
           { source, alt: alt || context.altFor(source) || "", fade: "none" },
-          top.replace(' size="small"', ""),
+          top.replace(MADE_SMALL, ""),
         ),
       ];
     }
-    const others = kids.filter((c) => said(c));
+    const others = kids.filter((c) => said(c) && !backdrop(c));
     const lifted = (c) =>
       isOut(c) || c.children.some((x) => x.attrs && said(x) && isOut(x));
     const cell = (c) => styled(c, "grid-area") || styled(c, "grid-row");
@@ -1574,7 +1771,11 @@ export function convertBody(body, without, context) {
     const skip = [...under, ...(head ? [head] : [])];
     for (const x of skip) gone.add(x);
     replaced.set(n, "");
+    // what is on a picture stands on the picture
+    const around = banded;
+    banded = true;
     const html = blocks(n.children).join("");
+    banded = around;
     replaced.delete(n);
     for (const x of skip) gone.delete(x);
     const title = head ? said(head) : "";
@@ -1586,8 +1787,7 @@ export function convertBody(body, without, context) {
           source: back.source,
           alt: back.alt || (back.img && context.altFor(back.source)) || "",
           heading: title && title !== context.title ? title : undefined,
-          // the blue one is for a blue site; the plain one is only behind the words
-          fade: context.tint === false ? "none" : "blue",
+          fade: isTinted(n) ? "blue" : "bottom",
         },
         html,
       ),
@@ -1596,10 +1796,27 @@ export function convertBody(body, without, context) {
   // a stretch of the page on a colour of its own. Only for a theme that knows the colour, since the words on it
   // have to be readable
   let banded = false;
+  // a colour that most of what is said in a part stands on
+  const isBand = (n) => {
+    const most = said(n).length / 2;
+    return (
+      most > 0 &&
+      [n, ...inside(n, () => true)].some(
+        (x) => solid(x) && said(x).length > most,
+      )
+    );
+  };
   const band = (n) => {
     if (!context.bands || banded || across < 1) return "";
-    const fill = solid(n);
-    if (!fill || contrast(fill, behind(n.parent)) < 1.05) return "";
+    // between bands of colour, a stretch with none of its own shows what the page itself is painted with
+    const bare =
+      !solid(n) &&
+      context.background &&
+      contrast(behind(n), context.background) >= 3 &&
+      n.parent.children.some((c) => c.attrs && c !== n && isBand(c)) &&
+      !isBand(n);
+    const fill = solid(n) || (bare ? behind(n) : "");
+    if (!fill || (!bare && contrast(fill, behind(n.parent)) < 1.05)) return "";
     const size = words(said(n)).length;
     // most of a page on a colour is what the page looks like, unless it is nothing like the rest of the site; a word or
     // two is a label
@@ -1616,7 +1833,16 @@ export function convertBody(body, without, context) {
       cells.length > 2 && !rows.placed
         ? cells.map((c) => KINDS.card(c.node))
         : [];
+    // an icon over a few words is not the picture on a card, which goes from edge to edge
+    const icons = cells.every((c) => {
+      const all = inside(c.node, (x) => x.tag === "img");
+      return all.every((x) => {
+        const w = widthOf(x, pictureOf(x, url));
+        return w && w <= SMALL / 2;
+      });
+    });
     const asCards =
+      !icons &&
       cards.length > 0 &&
       cards.every(Boolean) &&
       cards.filter((c) => c[0].includes(' src="')).length >= cards.length / 2;
@@ -1641,7 +1867,11 @@ export function convertBody(body, without, context) {
         across = outer * c.share;
         const html = block(c.node, linked);
         across = outer;
-        return html.filter(Boolean);
+        // one picture painted three times is one for each size of screen
+        return html.filter(
+          (h, k) =>
+            h && (html.indexOf(h) === k || !/^<(media-image|p><a) /.test(h)),
+        );
       });
       if (!layout || made.filter((m) => m.length).length < 2)
         out.push(...made.flat());
@@ -1684,7 +1914,11 @@ export function convertBody(body, without, context) {
     ) {
       // a picture that is one big link is a tile; it stays a picture and a link
       // what tells a visitor there is more below a full screen
-      if (/^scroll( down)?$/i.test(said(n).trim())) return [];
+      if (/^scroll( down| to explore)?$/i.test(said(n).trim())) return [];
+      // the button of a window that is not there any more, and the list of actions SharePoint keeps under each list
+      if (/^(close|open menu)$/i.test(said(n).trim())) return [];
+      if (/^ECBItems_/.test(attr(n, "id")))
+        return omit(n, "left out", { kind: "controls" });
       const over = linked ? null : overlay(n);
       if (over) return over;
       const fill = band(n);
@@ -1695,6 +1929,8 @@ export function convertBody(body, without, context) {
         );
         banded = false;
         if (!html) return [];
+        // a banner is its own band
+        if (html.startsWith("<ddd-hero") && !solid(n)) return [html];
         context.bands.add(fill);
         return [tag("page-section", { bg: fill }, html)];
       }
@@ -1705,6 +1941,15 @@ export function convertBody(body, without, context) {
       }
       const side = columns(n, linked);
       if (side) return side;
+      // half a row can be painted with a picture, with a button on it or nothing
+      if (across < 1 && !replaced.has(n)) {
+        const source = paintOf(n);
+        if (source && !inside(n, (x) => x.tag === "img").length)
+          return [
+            tag("media-image", { source, alt: context.altFor(source) || "" }),
+            ...blocks(n.children, linked),
+          ];
+      }
     }
     switch (n.tag) {
       case "h1":
@@ -1993,7 +2238,12 @@ export function convertBody(body, without, context) {
   const html = folded(
     { children: [body] },
     disclosures(body, live).filter(
-      ({ label }) => !/^(a|label)$/.test(label.tag),
+      ({ label }) =>
+        label.tag !== "label" &&
+        // a link that says what it shows is open or shut is a button
+        (label.tag !== "a" ||
+          (label.attrs.has("aria-expanded") &&
+            !/menu|nav/i.test(attr(label, "class")))),
     ),
   ).join("\n");
   return { html, notes, omitted, titled };
@@ -2207,7 +2457,6 @@ export function convertSite(
     sameSite,
     bands,
     background,
-    brand,
     closing = new Map(),
   },
 ) {
@@ -2264,10 +2513,6 @@ export function convertSite(
     (amongBadges(img) ||
       marks.get(samePicture(src)) > 2 ||
       (/^\d+$/.test(attr(img, "height")) && +attr(img, "height") <= 16));
-  const rgb = brand
-    ? [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16))
-    : null;
-  const tint = !rgb || (rgb[2] > rgb[0] * 1.3 && rgb[2] > rgb[1] * 1.2);
   const position = new Map();
   // what a page is under in the site's own menu
   const under = new Map();
@@ -2501,7 +2746,6 @@ export function convertSite(
       styleOf,
       bands,
       background,
-      tint,
       isMark,
       url: page.at || page.url,
       title,

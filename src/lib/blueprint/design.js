@@ -111,6 +111,7 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
   const seen = {
     text: new Map(),
     background: new Map(),
+    canvas: new Map(),
     heading: new Map(),
     link: new Map(),
     body: new Map(),
@@ -151,6 +152,7 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
   for (const { page, blueprint, styleOf } of pages) {
     const body = selectOne(page.root, blueprint.body);
     if (!body) continue;
+    count(seen.canvas, behind(body, styleOf), 1);
     for (const n of find(body, () => true)) {
       const size = own(n);
       if (!size || hidden(n, styleOf)) continue;
@@ -185,7 +187,22 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
     }
   }
 
-  const [text = "#000000", background = "#ffffff"] = (most(seen.text)[0] || "")
+  // the page is the colour most words stand on, unless that is a band across it: those words are the band's
+  const total = [...seen.background.values()].reduce((a, b) => a + b, 0);
+  const [canvas] = most(seen.canvas);
+  const [top] = most(seen.background);
+  const isBand =
+    canvas === "#ffffff" &&
+    top &&
+    top !== canvas &&
+    seen.background.get(top) < total * 0.8;
+  const pairs = most(seen.text);
+  const [text = "#000000", background = "#ffffff"] = (
+    (isBand &&
+      (pairs.find((p) => p.endsWith(canvas)) || `#000000 ${canvas}`)) ||
+    pairs[0] ||
+    ""
+  )
     .split(" ")
     .filter(Boolean);
   const colors = { background, text: readableOn(background, text) };
@@ -563,11 +580,15 @@ function menuIn(root, { allowed, strict, styleOf, inSite }) {
     // what is inside a box that is a menu is what opens in it
     for (const i of items) taken.add(i);
     if (inSite) {
-      const own = items.filter((i) =>
-        [...(i.tag === "a" ? [i] : []), ...find(i, (x) => x.tag === "a")].some(
-          // one that only opens something goes nowhere, here or elsewhere
-          (a) => /^#/.test(attr(a, "href")) || inSite(a),
-        ),
+      const leads = (i) =>
+        find({ children: [i] }, (x) => x.tag === "a").filter(
+          (a) => !/^(#|$|javascript:)/i.test(attr(a, "href")),
+        );
+      // the headings of this page, not its site's menu
+      if (!items.some((i) => leads(i).length)) continue;
+      // one that only opens something goes nowhere itself; what it opens says where it leads
+      const own = items.filter(
+        (i) => !leads(i).length || leads(i).some(inSite),
       );
       // the menu of the organization above this site, or of its other sites
       if (own.length < items.length / 2) continue;

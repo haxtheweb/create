@@ -13,6 +13,10 @@ const COLORS =
 const HEX = /^#[0-9a-f]{6}$/;
 const FACE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,60}$/u;
 
+/** The mode in which words of a colour are the usual ones. */
+const modeOf = (ink) =>
+  contrast(ink, "#000000") > contrast(ink, "#ffffff") ? "dark" : "light";
+
 /** A design with only what a theme can use, or an Error saying what in it cannot be used. */
 export function checkDesign(given) {
   const bad = (what, value) => {
@@ -254,6 +258,14 @@ ${
         ${name} ddd-card {
           --ddd-card-height: auto;
         }
+        /* a width that is a part of its column only counts on a wide screen; on a phone an icon would fill it */
+        @media (max-width: 599px) {
+          ${name} grid-plate > media-image[size="small"][data-width] {
+            width: 40%;
+            max-width: 120px;
+            margin-inline: auto;
+          }
+        }
         ${name} grid-plate > ddd-card {
           box-sizing: border-box;
           width: auto;
@@ -264,7 +276,7 @@ ${
           color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
         }
         /* words on a picture are light, as the hero's own are */
-        ${name} ddd-hero :is(h1, h2, h3, h4, h5, h6) {
+        ${name} ddd-hero :is(h1, h2, h3, h4, h5, h6, p a, li a) {
           color: var(--ddd-theme-default-white);
         }${
           button
@@ -303,11 +315,21 @@ ${
           color: ${ink};
           --ddd-theme-default-link: ${readableOn(b, link, ink)};
         }
+        ${name} page-section[bg="${b}"] a11y-collapse {
+          color-scheme: ${modeOf(ink)};
+        }
         ${name} page-section[bg="${b}"] :is(h1, h2, h3, h4, h5, h6, p, li, a) {
           color: ${ink};
         }`;
           })
-          .join("")}
+          .join("")}${
+          bands.length
+            ? `
+        ${name} page-section[bg] ddd-hero :is(h1, h2, h3, h4, h5, h6, p, li, a) {
+          color: var(--ddd-theme-default-white);
+        }`
+            : ""
+        }
       \`,
     ];
   }
@@ -380,7 +402,9 @@ ${
           margin-top: var(--ddd-spacing-12);
           padding: var(--ddd-spacing-10) 0;
           color: var(--matched-footer-text);
-          background-color: var(--matched-footer-bg);${
+          background-color: var(--matched-footer-bg);
+          /* the band is one colour in both modes, so what stands on it is too */
+          color-scheme: ${modeOf(onFooter)};${
             button
               ? `
           --ddd-palette-accent: ${button};

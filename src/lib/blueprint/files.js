@@ -96,6 +96,23 @@ export function filesIn(htmls, origin) {
 export const withFiles = (html, origin, places) =>
   eachFile(html, origin, (url) => places.get(url) || null);
 
+/**
+ * Markup without the banners whose picture is gone from the old site too: white words on nothing cannot be read, so
+ * they go back to being words on the page.
+ */
+export const withoutLost = (html, lost) =>
+  html.replace(
+    /<ddd-hero((?:\s+[\w-]+(?:="[^"]*")?)*)>([^]*?)<\/ddd-hero>/g,
+    (all, attributes, inner) => {
+      const of = (name) =>
+        (new RegExp(`\\s${name}="([^"]*)"`).exec(attributes) || [])[1] || "";
+      if (!lost.has(unescape(of("source")))) return all;
+      const slot = /\sslot="[^"]*"/.exec(attributes);
+      const words = `${of("heading") ? `<h2>${of("heading")}</h2>` : ""}${inner}`;
+      return slot ? `<div${slot[0]}>${words}</div>` : words;
+    },
+  );
+
 /** A file's name in the new site: its old one, tidied, with the ending of what it really is. */
 export function nameFor(url, type) {
   const ending = KINDS[type.split(";")[0].trim().toLowerCase()];

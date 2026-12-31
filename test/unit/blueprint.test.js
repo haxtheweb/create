@@ -31,12 +31,14 @@ import {
   filesIn,
   nameFor,
   withFiles,
+  withoutLost,
 } from "../../dist/lib/blueprint/files.js";
 import {
   convertBody,
   convertSite,
   layoutFor,
   slugOf,
+  sumOf,
   tracksOf,
   videoOf,
 } from "../../dist/lib/blueprint/convert.js";
@@ -2015,7 +2017,7 @@ test("slides: words over a picture become a hero, a slideshow of them a play-lis
   );
   assert.match(
     html,
-    /^<play-list navigation pagination><ddd-hero source="https:\/\/a.example\/1.jpg" alt="Pic 1" heading="Slide 1" fade="blue"><p>The lake/,
+    /^<play-list navigation pagination><ddd-hero source="https:\/\/a.example\/1.jpg" alt="Pic 1" heading="Slide 1" fade="bottom"><p>The lake/,
   );
   assert.equal((html.match(/<ddd-hero /g) || []).length, 2);
   assert.ok(
@@ -2357,7 +2359,7 @@ test("pictures: a small one stays small, drawings between badges are left out, a
   assert.match(html, /solo\.png"[^>]*size="small"/);
   assert.match(
     html,
-    /<image-gallery[^>]*>(<media-image[^>]*><\/media-image>){3}/,
+    /<grid-plate layout="1-1-1">(<media-image slot="col-\d"[^>]* data-width="25"[^>]*><\/media-image>){3}/,
   );
   assert.ok(html.includes('alt="Best Of 2019"'));
   assert.ok(!html.includes("doodle") && !html.includes("unnamed"));
@@ -2585,5 +2587,174 @@ test("scan: a page sent compressed without saying so is unpacked, and a copy kep
   assert.equal(now.has(at.href), false);
   assert.equal((await now(at.href)).text, text);
   assert.equal(now.has(at.href), true);
+  fs.rmSync(dir, { recursive: true });
+});
+
+test("menu: the headings of a page and another site's drop-downs are not the menu", () => {
+  const li = (href, text, more = "") =>
+    `<li><a href="${href}">${text}</a>${more}</li>`;
+  const inSite = (a) => /^\//.test(a.attrs.get("href") || "");
+  const labels = (html) => {
+    const nav = mainMenu(parseHtml(`<body>${html}</body>`), null, { inSite });
+    return nav && selectAll(nav, "li").map((x) => textOf(x));
+  };
+  const names = ["One", "Two", "Three", "Four"];
+  const own = `<nav class="tabs"><ul>${names.map((x) => li(`/${x}`, x)).join("")}</ul></nav>`;
+  const above = (one) =>
+    `<nav class="main-nav"><ul>${["A", "B", "C"].map(one).join("")}</ul></nav>`;
+  assert.deepEqual(labels(above((x) => li(`#${x}`, x)) + own), names);
+  const away = `<ul>${li("https://b.example/x", "x")}${li("https://b.example/y", "y")}</ul>`;
+  assert.deepEqual(labels(above((x) => li("#", x, away)) + own), names);
+});
+
+test("columns: widths a browser works out, columns that grow, and a grid with a heading and a link in it", () => {
+  assert.equal(sumOf("calc(4 / 12 * 100%)").toFixed(3), "0.333");
+  assert.equal(sumOf("calc(100% - 300px)"), 0.75);
+  assert.equal(sumOf("calc((100% - 120px) / 2)").toFixed(2), "0.45");
+  assert.equal(sumOf("calc(var(--x) * 2)"), null);
+  assert.equal(sumOf("calc(1px"), null);
+  const layout = (html, css) =>
+    (/<grid-plate layout="([^"]+)"/.exec(converted(html, { css }).html) ||
+      [])[1];
+  const three = `<div class="row">${`<div class="col"><p>${PROSE}</p></div>`.repeat(3)}</div>`;
+  const row = ".row{display:flex;flex-wrap:wrap}";
+  assert.equal(
+    layout(three, `${row}.col{flex:0 0 calc(4 / 12 * 100%)}`),
+    "1-1-1",
+  );
+  assert.equal(layout(three, `${row}.col{flex:1 0 0%;width:100%}`), "1-1-1");
+  // few words, in a place measured out for them
+  assert.equal(
+    layout(
+      `<div class="row">${'<div class="col"><p>16K</p><p>Students</p></div>'.repeat(4)}</div>`,
+      `${row}.col{width:25%}`,
+    ),
+    "1-1-1-1",
+  );
+  assert.equal(
+    layout(
+      `<div class="g"><h2 class="all">New</h2>${`<div><p>${PROSE}</p></div>`.repeat(4)}<a href="/known">More</a></div>`,
+      ".g{display:grid;grid-template-columns:repeat(4,1fr)}.all{grid-column:1/-1}",
+    ),
+    "1-1-1-1",
+  );
+  // half of a row that is only painted
+  const { html } = converted(
+    `<div class="row"><div class="a"><h2>Studio</h2><p>${PROSE}</p></div><div class="b"></div></div>`,
+    {
+      css: ".row{display:flex}.a{width:33.3%}.b{width:66.6%;background-image:url(/s.jpg);background-size:cover}",
+    },
+  );
+  assert.match(html, /^<grid-plate layout="1-2">/);
+  assert.match(html, /<media-image slot="col-2" source="[^"]*s\.jpg"/);
+});
+
+test("columns: an icon keeps its size in one, and icons over words are not cards", () => {
+  const { html } = converted(
+    `<div class="row">${["a", "b", "c"].map((x) => `<div class="col"><img class="i" src="/${x}.png" alt="${x}"><h3>${x}</h3><p>${PROSE}</p></div>`).join("")}</div>`,
+    { css: ".row{display:flex}.col{width:33.3%}.i{width:64px}" },
+  );
+  assert.ok(!html.includes("ddd-card"));
+  assert.equal(html.match(/size="small" data-width="25"/g).length, 3);
+});
+
+test("banners: glass over a picture is kept, a fade to nothing is not glass, and a photograph is not laid on another", () => {
+  const css = (glass) =>
+    `.h{position:relative}.p,.g{position:absolute}.t{position:relative}.g{${glass}}`;
+  const fade = (glass) =>
+    (/fade="(\w+)"/.exec(
+      converted(
+        `<div class="h"><div class="p"><img src="/a.jpg" alt=""></div><div class="g"></div><div class="t"><h2>Over</h2><p>${PROSE}</p></div></div>`,
+        { css: css(glass) },
+      ).html,
+    ) || [])[1];
+  assert.equal(fade("background-color:rgba(0,30,68,.7)"), "blue");
+  assert.equal(fade("background-color:rgba(0,0,0,.5)"), "bottom");
+  assert.equal(
+    fade("background-image:linear-gradient(90deg,#0000 30%,#0019318c)"),
+    "bottom",
+  );
+  const two = (top) =>
+    converted(
+      `<div class="h"><div class="p"><img src="/a.jpg" alt=""></div><div class="t"><img src="/${top}" alt=""></div></div>`,
+      { css: css("") },
+    ).html;
+  assert.match(two("letters.png"), /<ddd-hero[^>]*><media-image/);
+  assert.ok(!two("b.jpg").includes("ddd-hero"));
+});
+
+test("accordions: ones made by hand, ones that name no panel, and links that open something", () => {
+  const heads = (one) =>
+    [
+      ...converted(["Algeria", "Bahrain"].map(one).join("")).html.matchAll(
+        /<a11y-collapse[^>]* heading="([^"]*)"/g,
+      ),
+    ].map((m) => m[1]);
+  const both = ["Algeria", "Bahrain"];
+  const text = `<p>${PROSE}</p>`;
+  assert.deepEqual(
+    heads(
+      (x) =>
+        `<div class="collapsible-item"><h3>${x}</h3><div>${text}</div></div>`,
+    ),
+    both,
+  );
+  assert.deepEqual(
+    heads(
+      (x) =>
+        `<section><p class="accordion-title">${x}</p><a href="#${x}">Toggle More Info</a><div id="${x}">${text}</div></section>`,
+    ),
+    both,
+  );
+  assert.deepEqual(
+    heads(
+      (x) =>
+        `<div><h3><button aria-expanded="false">${x} +</button></h3><div>${text}</div></div>`,
+    ),
+    both,
+  );
+  assert.deepEqual(
+    heads(
+      (x) =>
+        `<div><div><a href="#${x}" aria-expanded="false" aria-controls="${x}">${x}</a></div><div id="${x}">${text}</div></div>`,
+    ),
+    both,
+  );
+  // a title and its words are not an accordion because there are two of them
+  assert.deepEqual(
+    heads((x) => `<div><h3>${x}</h3><div>${text}</div></div>`),
+    [],
+  );
+});
+
+test("files: a banner whose picture is gone is words again", () => {
+  const hero = (more) =>
+    `<ddd-hero${more} source="https://a.example/x?a=1&amp;b=2" alt="" heading="Hi"><p>There</p></ddd-hero>`;
+  const lost = new Set(["https://a.example/x?a=1&b=2"]);
+  assert.equal(withoutLost(hero(""), lost), "<h2>Hi</h2><p>There</p>");
+  assert.equal(
+    withoutLost(hero(' slot="col-1"'), lost),
+    '<div slot="col-1"><h2>Hi</h2><p>There</p></div>',
+  );
+  assert.equal(withoutLost(hero(""), new Set()), hero(""));
+});
+
+test("scan: a page whose pictures' addresses stop working is read again, once", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-old-"));
+  const at = new URL("https://a.example/");
+  const text =
+    '<img src="https://lh7-us.googleusercontent.com/sitesv-images-rt/abc=w1280">';
+  fs.writeFileSync(
+    path.join(dir, "a.example.json.gz"),
+    zlib.gzipSync(JSON.stringify({ [at.href]: { ok: true, text } })),
+  );
+  let asked = 0;
+  const cache = pageCache(dir, at, async () => {
+    asked++;
+    return { ok: true, text };
+  });
+  await cache(at.href);
+  await cache(at.href);
+  assert.equal(asked, 1);
   fs.rmSync(dir, { recursive: true });
 });
