@@ -45,7 +45,7 @@ import shipped from "../blueprint/library.json" with { type: "json" };
 const safeFetch = safeFetchLib.safeFetch || safeFetchLib.default?.safeFetch;
 
 export class BlueprintError extends Error {}
-export const BLUEPRINT_ACTIONS = ["scan", "convert", "seed"];
+export const BLUEPRINT_ACTIONS = ["scan", "convert", "seed", "batch"];
 
 // a rough count, the same rule for both sides of the comparison: four characters to a token
 const tokens = (chars) => Math.ceil(chars / 4);
@@ -686,8 +686,28 @@ export async function runBlueprint(commandRun, cwd, seams = {}) {
     );
   if (!target)
     throw new BlueprintError(
-      action === "seed" ? t("blueprintNeedsList") : t("blueprintNeedsAddress"),
+      action === "seed" || action === "batch"
+        ? t("blueprintNeedsList", { action })
+        : t("blueprintNeedsAddress"),
     );
+  if (action === "batch") {
+    const { into, jobs, redo, shots } = commandRun.options;
+    // loaded here because it uses this file
+    const { runBatch } = await import("./blueprint-batch.js");
+    return runBatch(
+      target,
+      cwd,
+      {
+        into,
+        jobs: wholeNumber(jobs, "--jobs"),
+        max: wholeNumber(max, "--max"),
+        redo: Boolean(redo),
+        shots,
+        files,
+      },
+      seams,
+    );
+  }
   const file = save ? path.resolve(cwd, save) : null;
   // a seed run builds its library from its list alone, so that a blueprint a site matches came from another site:
   // neither the library an earlier run saved nor the one shipped here (made from the same list) is looked at
