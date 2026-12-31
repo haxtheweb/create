@@ -273,6 +273,15 @@ in that site from anywhere, and
 .B \-\-destination @name
 use the alias's rsync target (or its root)
 .PP
+.B port
+[scan <folder>|lookup <name>|gaps] [\-\-platform wordpress] [\-\-format json] [\-\-out <file>] \- Work out what plugins of another platform come to in HAX. No model is called and nothing of a plugin is run.
+.B scan
+reads one plugin or a folder of them: whether HAX does the same already, what each thing it adds becomes in a HAX plugin, and which hooks are left for a person or a model.
+.B lookup
+answers the first of those from a name or a list of names.
+.B gaps
+lists what HAX does not have yet, the most wanted first.
+.PP
 .B blueprint
 [scan <url>|convert <url>|seed <file>] [\-\-site <name>] [\-\-design <design.json>] [\-\-theme <theme>] [\-\-items <items.json>] [\-\-parts <parts.json>] [\-\-max <pages>] [\-\-save <library.json>] [\-\-cache <folder>] [\-\-review] [\-\-format json] \- Work out which templates a website is built from and where each keeps its title, body and menu, by comparing its pages. No model is called. A body is a container that holds nearly all of each page's own content and little of what the whole site repeats; every answer says how well it does on that, names what to leave out of the body where the site repeats something inside it, and lists the pages that came out empty. A template with no container that fits gets a short brief to give to a model.
 .B \-\-save
