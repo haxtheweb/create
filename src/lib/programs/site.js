@@ -2375,6 +2375,11 @@ export async function buildStaticSite(
   }
   const site = new haxcmsLib.HAXCMSSite();
   await site.loadSingle(out);
+  // what the site has turned on is kept by the install under the site's own
+  // folder; a copy of it in another folder has no records of its own
+  if (!inPlace) {
+    site.recordsDirectory = root;
+  }
   if (
     domain &&
     site.manifest.metadata &&
