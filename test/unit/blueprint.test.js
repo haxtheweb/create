@@ -18,6 +18,7 @@ import {
   mediaHolds,
   readSelector,
   readStylesheet,
+  spanOf,
 } from "../../dist/lib/blueprint/css.js";
 import {
   closingOf,
@@ -1501,6 +1502,17 @@ test("convert: what a page says opens what becomes a collapse, wherever it is, a
     ),
   );
   assert.ok(html.includes("A question nobody ever answered here"));
+  // Bootstrap: the whole heading is a link to the panel. A link among other words is only a link
+  const panel = (heading) =>
+    converted(
+      `<div class="panel"><div><h4>${heading}</h4></div><div id="c1" class="collapse"><p>By card.</p></div></div>`,
+    ).html;
+  const toggle = '<a data-bs-toggle="collapse" href="#c1">How to pay</a>';
+  assert.equal(
+    panel(toggle),
+    '<a11y-collapse heading="How to pay" heading-button><p>By card.</p></a11y-collapse>',
+  );
+  assert.ok(!panel(`${toggle} and when`).includes("a11y-collapse"));
   assert.ok(!html.includes("<h3></h3>"));
   assert.equal(
     converted(
@@ -1883,6 +1895,19 @@ test("columns: what a wide screen shows side by side stays side by side", () => 
     "@media (max-width:600px){.g{display:grid;grid-template-columns:1fr 1fr}}",
   ])
     assert.ok(!grid(css).includes("grid-plate"), css);
+  // Umbraco says how many of twelve columns a block takes in variables and min()
+  const blocks = (span) =>
+    converted(
+      `<div class="g" style="--all: 12">${[0, 1].map((n) => cell(n).replace("<div>", `<div style="--mine: ${span}">`)).join("")}</div>`,
+      {
+        css: ".g{display:grid;grid-template-columns:repeat(var(--all),minmax(0,1fr))}.g>div{grid-column-end:span min(calc(var(--mine) * 3),var(--all))}@media (min-width:1024px){.g>div{grid-column-end:span min(var(--mine),var(--all))}}",
+      },
+    ).html;
+  assert.ok(!blocks(12).includes("grid-plate"));
+  assert.match(blocks(6), /layout="1-1"/);
+  assert.equal(spanOf("span min(calc(2 * 3), 12)"), 6);
+  assert.equal(spanOf("1 / span 3"), 3);
+  assert.equal(spanOf("1 / 3"), 0);
   // a line of small things is not a layout
   assert.ok(
     !converted("<div class=g><span>Home</span><span>About us</span></div>", {
@@ -2112,6 +2137,13 @@ test("looks: a link on its own colour is a button, a drawn link gets a name, and
     ).html,
     /<a href="https:\/\/www.instagram.com\/x">Instagram<\/a>/,
   );
+  // a link an editor left empty shows nothing, so it says nothing
+  assert.equal(
+    converted(
+      '<p>A <a href="/known">certificate</a><a href="/known" title="Diplomas"></a> and more</p>',
+    ).html,
+    '<p>A <a href="known">certificate</a> and more</p>',
+  );
   const bands = new Set();
   const html = `<div class="band"><p>Follow us on the water</p></div><p>${PROSE.repeat(2)}</p>`;
   assert.match(
@@ -2122,6 +2154,9 @@ test("looks: a link on its own colour is a button, a drawn link gets a name, and
   assert.ok(!converted(html, { css }).html.includes("page-section"));
   const code = themeFor({ bands: ["#123456"] }, "custom-band-theme");
   assert.match(code, /page-section\[bg="#123456"\] \{\s+color: #ffffff;/);
+  // a card on a band is not the band's colour, so its words are not either
+  assert.match(code, /:is\([^)]*\):not\(ddd-card \*, ddd-hero \*\)/);
+  assert.match(code, /page-section ddd-card \{\s+--ddd-theme-default-link:/);
   assert.throws(() => checkDesign({ bands: ["red"] }));
   assert.throws(() =>
     checkDesign({ logo: { src: "https://a.example/l.png", width: "1;}" } }),
