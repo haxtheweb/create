@@ -18,6 +18,7 @@ import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
 import { colorOf, hexOf, splitTop } from "./css.js";
 import {
+  contentOf,
   contrast,
   fillOf,
   footOf,
@@ -2272,13 +2273,15 @@ export function convertSite(
   // what a page is under in the site's own menu
   const under = new Map();
   const first = pages[0];
+  const front = first && selectOne(first.page.root, first.blueprint.body);
+  const inFront = first && contentOf(first, front);
   const nav =
     first &&
-    (mainMenu(
-      first.page.root,
-      selectOne(first.page.root, first.blueprint.body),
-      { styleOf: first.styleOf, inSite: linksIn(first.page, sameSite) },
-    ) ||
+    (mainMenu(first.page.root, front, {
+      styleOf: first.styleOf,
+      inSite: linksIn(first.page, sameSite),
+      inside: inFront,
+    }) ||
       (menu && namedMenu(first.page.root, menu)));
   const row = menuItems(menuAt(nav)).filter(
     (i) => !first.styleOf || first.styleOf(i).get("display") !== "none",
@@ -2602,10 +2605,7 @@ export function convertSite(
     const { root } = first.page;
     const at = first.page.at || first.page.url;
     const last = closing.get(first.page.url);
-    const feet = [
-      ...(last ? [last] : []),
-      ...footOf(root, selectOne(root, first.blueprint.body)),
-    ];
+    const feet = [...(last ? [last] : []), ...footOf(root, front, inFront)];
     footer = feet
       .map(
         (n) =>
