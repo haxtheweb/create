@@ -232,8 +232,8 @@ test("a WordPress table's columns and a type's visibility are read", () => {
   assert.deepEqual(
     r.content.map((c) => [c.name, c.public, c.fields.map((f) => f.name)]),
     [
-      ["hidden", false, []],
-      ["seen", true, ["depth"]],
+      ["hidden", false, ["post_content", "post_date_gmt"]],
+      ["seen", true, ["post_content", "post_date_gmt", "depth"]],
     ],
   );
 });

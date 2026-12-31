@@ -6,6 +6,8 @@
 // Security (scanned-plugins-untrusted): what is written is code, and names in it come from somebody else's plugin. They
 // go in as identifiers made of letters and digits, or quoted for the language they are in, and never as they stand.
 import { randomUUID } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import {
   camelHook,
   docblock,
@@ -17,6 +19,8 @@ import {
 // more kinds of record than this is several plugins, or parts of the old one HAX has no use for
 export const MOST_KINDS = 10;
 const MOST_FIELDS = 40;
+// the most characters one value holds: a whole page's text, not a file
+const LONGEST = 200000;
 const MOST_SETTINGS = 30;
 const MOST_JOBS = 8;
 
@@ -39,6 +43,15 @@ const dashed = (name) => words(name).join("-");
 const inWords = (name) => upper(words(name).join(" "));
 
 const js = (value) => JSON.stringify(value);
+/** Words quoted for JavaScript, with nothing in them that could end the quotes, the line or a script element. */
+const quoted = (value) =>
+  JSON.stringify(String(value)).replace(
+    /[<>/\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+/** The code every scaffolded plugin has as it stands, kept in a file of its own. */
+const starter = (name) =>
+  fs.readFileSync(path.join(__dirname, "starter", name), "utf8").trimEnd();
 const php = (value) =>
   `'${String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
 /** Words for a comment: on one line, and not ending it. */
@@ -77,7 +90,9 @@ export function kindsOf(report, id, only = null) {
       ];
       const names = new Set(["title", "uuid", "id"]);
       for (const f of c.fields) {
-        const name = camel(withoutStart(withoutStart(f.name, "field"), c.name));
+        const name = camel(
+          f.as || withoutStart(withoutStart(f.name, "field"), c.name),
+        );
         if (!name || names.has(name) || fields.length > MOST_FIELDS) continue;
         names.add(name);
         fields.push({
@@ -85,6 +100,7 @@ export function kindsOf(report, id, only = null) {
           type: f.type,
           label: said(f.label || inWords(name)),
           from: f.name,
+          ...(f.refers ? { refers: f.refers } : {}),
           ...(f.required ? { required: true } : {}),
         });
       }
@@ -161,7 +177,7 @@ const OPERATIONS = ["List", "Get", "Save", "Delete"];
 const SIGNED_IN = "[{ bearerAuth: [], siteTokenHeader: [] }]";
 const ANYONE = "[{}, { bearerAuth: [] }]";
 
-function openapi(kinds, title) {
+function openapi(kinds, title, id) {
   const lines = [
     "openapi: 3.1.0",
     `info: { title: ${js(title)}, version: 0.1.0 }`,
@@ -172,7 +188,7 @@ function openapi(kinds, title) {
       "uuid: { type: string, maxLength: 64 }",
       ...k.fields.map(
         (f) =>
-          `${f.name}: { type: ${f.type}${f.type === "string" ? ", maxLength: 20000" : ""} }`,
+          `${f.name}: { type: ${f.type}${f.type === "string" ? `, maxLength: ${LONGEST}` : ""} }`,
       ),
     ].join(", ");
     const read = k.public ? ANYONE : SIGNED_IN;
@@ -204,6 +220,33 @@ function openapi(kinds, title) {
       '      responses: { "200": { description: OK }, "404": { description: No such record } }',
     );
   }
+  const own = camel(id);
+  lines.push(
+    "  /screen:",
+    "    get:",
+    `      operationId: ${own}Screen`,
+    "      summary: The plugin's screen, every record by kind and title",
+    `      security: ${SIGNED_IN}`,
+    "      parameters:",
+    "        - { name: page, in: query, schema: { type: integer, minimum: 1 } }",
+    "        - { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }",
+    "        - { name: kind, in: query, schema: { type: string, maxLength: 100 } }",
+    '      responses: { "200": { description: The screen document } }',
+    "  /screen/import:",
+    "    post:",
+    `      operationId: ${own}Import`,
+    "      summary: Take in a file of records made by hax port records; one that is there already stays as it is",
+    `      security: ${SIGNED_IN}`,
+    "      requestBody: { content: { application/json: { schema: { type: object, required: [file], properties: { file: { type: object, required: [text], properties: { name: { type: string }, text: { type: string } } } } } } } }",
+    '      responses: { "200": { description: OK }, "422": { description: Not a file of records of this plugin } }',
+    "  /screen/delete:",
+    "    post:",
+    `      operationId: ${own}Remove`,
+    "      summary: Delete the records checked on the screen",
+    `      security: ${SIGNED_IN}`,
+    "      requestBody: { content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } } } } }",
+    '      responses: { "200": { description: OK } }',
+  );
   return `${lines.join("\n")}\n`;
 }
 
@@ -275,6 +318,41 @@ function operationDoc(k, op, indent, isPhp) {
     .map((l) => indent + l)
     .join("\n");
 }
+/** The operations of the plugin's screen: what each does and gives, and the function that does it. */
+const SCREEN = {
+  Screen: [
+    "The plugin's screen: every record by kind and title, and a button that brings records in.",
+    "the screen document (spec/07 7.1a)",
+    "screen",
+  ],
+  Import: [
+    "Takes in a file of records made by hax port records. One that is there already stays as it is, so a file can be sent twice.",
+    "how many were added, were there and were refused, or a 422 response",
+    "bringIn",
+  ],
+  Remove: [
+    "Deletes the records checked on the screen.",
+    "how many went",
+    "removeMany",
+  ],
+};
+const screenDoc = (id, op, indent, isPhp) =>
+  [
+    "/**",
+    ` * Implements operation ${camel(id)}${op}.`,
+    " *",
+    ` * ${SCREEN[op][0]}`,
+    " *",
+    isPhp ? " * @param object $ctx" : " * @param {object} ctx",
+    isPhp ? " * @param array $req" : " * @param {object} req",
+    isPhp
+      ? ` * @return array  ${SCREEN[op][1]}.`
+      : ` * @returns {Promise<object>}  ${SCREEN[op][1]}.`,
+    " */",
+  ]
+    .map((l) => indent + l)
+    .join("\n");
+
 const jobDoc = (job, indent, isPhp) =>
   [
     "/**",
@@ -291,7 +369,7 @@ const jobDoc = (job, indent, isPhp) =>
     .map((l) => indent + l)
     .join("\n");
 
-function node({ title, kinds, jobs, hooks }) {
+function node({ id, title, kinds, jobs, hooks }) {
   const out = [
     `// ${said(title)} (Node). Mirrored in src/php/Plugin.php; both must return the same results.`,
   ];
@@ -300,7 +378,7 @@ function node({ title, kinds, jobs, hooks }) {
       'import { randomUUID } from "node:crypto";',
       "",
       "// the most characters one value holds",
-      "const MAX = 20000;",
+      `const MAX = ${LONGEST};`,
       "// the fields of each kind of record, and what each holds",
       "const KINDS = {",
       ...kinds.map(
@@ -308,45 +386,12 @@ function node({ title, kinds, jobs, hooks }) {
           `  ${k.entity}: { ${k.fields.map((f) => `${f.name}: "${f.type}"`).join(", ")} },`,
       ),
       "};",
-      `const isA = {
-  string: (v) => typeof v === "string" && [...v].length <= MAX,
-  integer: (v) => Number.isSafeInteger(v),
-  number: (v) => typeof v === "number" && Number.isFinite(v),
-  boolean: (v) => typeof v === "boolean",
-};
-const answer = (status, error) => ({ status, body: { error } });
-const uuidOf = (v) => (typeof v === "string" ? v : "");
-
-/** Every record of a kind, by title: plain string order, so both runtimes list the same way. */
-async function list(ctx, kind) {
-  const by = (r) => \`\${String(r.title ?? "")}\\n\${r.uuid}\`;
-  return (await ctx.entities.list(kind)).sort((a, b) => Buffer.compare(Buffer.from(by(a)), Buffer.from(by(b))));
-}
-async function get(ctx, kind, req) {
-  return (await ctx.entities.get(kind, uuidOf(req.params?.uuid))) || answer(404, "No such record");
-}
-/** Only declared fields are kept, each of the type it says. A field left out stays as it was. */
-async function save(ctx, kind, req) {
-  const body = req.body && typeof req.body === "object" ? req.body : {};
-  const uuid = uuidOf(body.uuid);
-  const was = uuid ? await ctx.entities.get(kind, uuid) : null;
-  if (uuid && !was) return answer(404, "No such record");
-  const record = { ...(was || {}), uuid: uuid || randomUUID() };
-  for (const [field, type] of Object.entries(KINDS[kind])) {
-    if (body[field] === undefined) continue;
-    if (!isA[type](body[field])) return answer(422, \`\${field} is not valid\`);
-    record[field] = type === "string" ? body[field].trim() : body[field];
-  }
-  if (!record.title) return answer(422, "title is needed");
-  const r = await ctx.entities.save(kind, record);
-  return r.veto ? answer(r.veto.status || 409, r.veto.message) : r.record;
-}
-async function remove(ctx, kind, req) {
-  const uuid = uuidOf(req.params?.uuid);
-  if (!uuid || !(await ctx.entities.get(kind, uuid))) return answer(404, "No such record");
-  const r = await ctx.entities.delete(kind, uuid);
-  return r?.veto ? answer(r.veto.status || 409, r.veto.message) : { deleted: true };
-}`,
+      `const LABELS = { ${kinds.map((k) => `${k.entity}: ${quoted(k.label)}`).join(", ")} };`,
+      `const TITLE = ${quoted(title)};`,
+      `const OPERATION = "${camel(id)}";`,
+      "const FILE_BYTES = 5 * 1024 * 1024;",
+      "const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;",
+      starter("records-node.txt"),
     );
   out.push("", "export default {");
   if (kinds.length) {
@@ -360,6 +405,13 @@ async function remove(ctx, kind, req) {
           `      return ${call[op]}(ctx, "${k.entity}"${op === "List" ? "" : ", req"});`,
           "    },",
         );
+    for (const op of Object.keys(SCREEN))
+      out.push(
+        screenDoc(id, op, "    ", false),
+        `    async ${camel(id)}${op}(ctx, req) {`,
+        `      return ${SCREEN[op][2]}(ctx, req);`,
+        "    },",
+      );
     out.push("  },");
   }
   for (const job of jobs)
@@ -390,7 +442,7 @@ function phpCode({ id, title, kinds, jobs, hooks }) {
   if (kinds.length)
     out.push(
       "  // the most characters one value holds",
-      "  private const MAX = 20000;",
+      `  private const MAX = ${LONGEST};`,
       "  // the fields of each kind of record, and what each holds",
       "  private const KINDS = [",
       ...kinds.map(
@@ -398,58 +450,12 @@ function phpCode({ id, title, kinds, jobs, hooks }) {
           `    ${php(k.entity)} => [${k.fields.map((f) => `${php(f.name)} => ${php(f.type)}`).join(", ")}],`,
       ),
       "  ];",
-      `
-  private static function isA($type, $v) {
-    switch ($type) {
-      case 'string': return is_string($v) && mb_strlen($v, 'UTF-8') <= self::MAX;
-      case 'integer': return is_int($v) || (is_float($v) && floor($v) === $v && abs($v) <= 9007199254740991);
-      case 'number': return is_int($v) || (is_float($v) && is_finite($v));
-      default: return is_bool($v);
-    }
-  }
-  private static function answer($status, $error) { return ['status' => $status, 'body' => ['error' => $error]]; }
-  private static function uuidOf($v) { return is_string($v) ? $v : ''; }
-  private static function newUuid() {
-    $b = random_bytes(16);
-    $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
-    $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
-    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
-  }
-
-  /** Every record of a kind, by title: plain string order, so both runtimes list the same way. */
-  private static function all($ctx, $kind) {
-    $all = array_values($ctx->entities->list($kind));
-    $by = function ($r) { return ($r['title'] ?? '') . "\\n" . $r['uuid']; };
-    usort($all, function ($a, $b) use ($by) { return strcmp($by($a), $by($b)); });
-    return $all;
-  }
-  private static function one($ctx, $kind, $req) {
-    return $ctx->entities->get($kind, self::uuidOf($req['params']['uuid'] ?? null)) ?: self::answer(404, 'No such record');
-  }
-  /** Only declared fields are kept, each of the type it says. A field left out stays as it was. */
-  private static function save($ctx, $kind, $req) {
-    $body = is_array($req['body'] ?? null) ? $req['body'] : [];
-    $uuid = self::uuidOf($body['uuid'] ?? null);
-    $was = $uuid !== '' ? $ctx->entities->get($kind, $uuid) : null;
-    if ($uuid !== '' && !$was) { return self::answer(404, 'No such record'); }
-    $record = array_merge($was ?: [], ['uuid' => $uuid !== '' ? $uuid : self::newUuid()]);
-    foreach (self::KINDS[$kind] as $field => $type) {
-      if (!array_key_exists($field, $body)) { continue; }
-      if (!self::isA($type, $body[$field])) { return self::answer(422, "$field is not valid"); }
-      $v = $body[$field];
-      // 2.0 is the integer 2 in both languages
-      $record[$field] = is_string($v) ? trim($v) : (is_float($v) && floor($v) === $v ? (int) $v : $v);
-    }
-    if (($record['title'] ?? '') === '') { return self::answer(422, 'title is needed'); }
-    $r = $ctx->entities->save($kind, $record);
-    return !empty($r['veto']) ? self::answer($r['veto']['status'] ?? 409, $r['veto']['message']) : $r['record'];
-  }
-  private static function remove($ctx, $kind, $req) {
-    $uuid = self::uuidOf($req['params']['uuid'] ?? null);
-    if ($uuid === '' || !$ctx->entities->get($kind, $uuid)) { return self::answer(404, 'No such record'); }
-    $r = $ctx->entities->delete($kind, $uuid);
-    return !empty($r['veto']) ? self::answer($r['veto']['status'] ?? 409, $r['veto']['message']) : ['deleted' => true];
-  }`,
+      `  private const LABELS = [${kinds.map((k) => `${php(k.entity)} => ${php(k.label)}`).join(", ")}];`,
+      `  private const TITLE = ${php(title)};`,
+      `  private const OPERATION = ${php(camel(id))};`,
+      "  private const FILE_BYTES = 5242880;",
+      "  private const UUID = '/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/D';",
+      `\n${starter("records-php.txt").trimStart().replace(/^/, "  ")}`,
     );
   const call = { List: "all", Get: "one", Save: "save", Delete: "remove" };
   for (const k of kinds)
@@ -459,6 +465,15 @@ function phpCode({ id, title, kinds, jobs, hooks }) {
         operationDoc(k, op, "  ", true),
         `  public function ${k.operation}${op}($ctx${op === "List" ? "" : ", $req"}) {`,
         `    return self::${call[op]}($ctx, ${php(k.entity)}${op === "List" ? "" : ", $req"});`,
+        "  }",
+      );
+  if (kinds.length)
+    for (const op of Object.keys(SCREEN))
+      out.push(
+        "",
+        screenDoc(id, op, "  ", true),
+        `  public function ${camel(id)}${op}($ctx, $req) {`,
+        `    return self::${SCREEN[op][2]}($ctx, $req);`,
         "  }",
       );
   for (const job of jobs)
@@ -564,12 +579,57 @@ function cases(id, kinds) {
       "        expect: { status: 401 }",
     );
   }
+  if (kinds.length) {
+    const own = camel(id);
+    const { entity } = kinds[0];
+    const uuid = (n) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+    const file = (records) =>
+      js(JSON.stringify({ plugin: id, records: { [entity]: records } }));
+    const send = (text) =>
+      `      - call: { operation: ${own}Import, body: { file: { text: ${text} } } }`;
+    lines.push(
+      `- id: ${next()}`,
+      '  title: "records are brought in once, and shown on the screen"',
+      `  operation: ${own}Import`,
+      '  given: "a file with two good records, one without a title and one without a uuid"',
+      '  when: "it is sent, then sent again changed, one record is deleted, and a file of another plugin is sent"',
+      '  then: "two are added, then none; two are refused; and the other file is a 422"',
+      "  run:",
+      "    steps:",
+      send(
+        file([
+          { uuid: uuid(1), title: "A" },
+          { uuid: uuid(2), title: "B" },
+          { uuid: uuid(3), title: " " },
+          { title: "C" },
+        ]),
+      ),
+      "        expect: { status: 200, body: { added: 2, there: 0, refused: [{ error: title is needed }, { error: uuid is not valid }] } }",
+      send(
+        file([
+          { uuid: uuid(1), title: "Z" },
+          { uuid: uuid(2), title: "B" },
+        ]),
+      ),
+      "        expect: { status: 200, body: { added: 0, there: 2, refused: [] } }",
+      `      - call: { operation: ${own}Screen }`,
+      `        expect: { status: 200, body: { blocks: [{ type: filters }, { type: table, rows: [{ id: "${entity}:${uuid(1)}", title: A }, { id: "${entity}:${uuid(2)}", title: B }] }, { type: actions }] } }`,
+      `      - call: { operation: ${own}Remove, body: { ids: ["${entity}:${uuid(1)}", "nothing:x", "${entity}:gone"] } }`,
+      "        expect: { status: 200, body: { deleted: 1 } }",
+      send(js(JSON.stringify({ plugin: "another-plugin", records: {} }))),
+      "        expect: { status: 422 }",
+      send('"not json"'),
+      "        expect: { status: 422 }",
+      `      - call: { operation: ${own}Import, credentials: none, body: { file: { text: "{}" } } }`,
+      "        expect: { status: 401 }",
+    );
+  }
   return `${lines.join("\n")}\n`;
 }
 
 const NAMES = 30;
 /** What is left to do, as a list to tick off. */
-function porting({ report, platform, kinds, settings, jobs, hooks, id }) {
+function porting({ report, platform, kinds, settings, jobs, hooks }) {
   const lines = [
     `# Porting ${said(report.name)} from ${platform.label}`,
     "",
@@ -667,12 +727,37 @@ function porting({ report, platform, kinds, settings, jobs, hooks, id }) {
     ),
   );
   part("Before it is done", null, [
-    `Bring the old records over: \`${id}\` keeps them under the names above, and each field says what it was called.`,
+    ...(kinds.length
+      ? [
+          `Bring the old records over. \`hax port records <file> --plugin <this folder>\` reads ${report.platform === "wordpress" ? "a dump of the old database, or a WordPress export," : "what the old site kept"} and writes a file. "Bring in records" on this plugin's screen takes it in, on either backend. \`port.json\` says which field came from where.`,
+          "A text field may hold HTML from the old site. Clean it before it is put in a page.",
+        ]
+      : []),
     "`hax plugin validate --strict`, and `hax-plugin-check .` for both runtimes",
     "Answers that hold for other plugins go into the maps: https://github.com/haxtheweb/create/tree/main/src/lib/port",
   ]);
   return `${lines.join("\n").trimEnd()}\n`;
 }
+
+/** What hax port records needs to know: which old kind of record is which entity, and where each field came from. */
+export const portOf = (report, id, kinds) => ({
+  note: "Read by hax port records. Change it along with config/entities.yaml.",
+  platform: report.platform,
+  plugin: id,
+  kinds: kinds.map((k) => ({
+    from: k.from,
+    source: k.source,
+    public: k.public,
+    entity: k.entity,
+    label: k.label,
+    fields: k.fields.map(({ name, type, from, refers }) => ({
+      name,
+      type,
+      ...(from ? { from } : {}),
+      ...(refers ? { refers } : {}),
+    })),
+  })),
+});
 
 /** The files of the plugin, path -> content. Nothing is written here. */
 export function scaffoldPort(report, platform, { id, content = null } = {}) {
@@ -730,6 +815,7 @@ export function scaffoldPort(report, platform, { id, content = null } = {}) {
           "entities: config/entities.yaml",
           "datastores: config/datastores.yaml",
           "openapi: config/openapi.yaml",
+          "admin: config/admin.yaml",
         ]
       : []),
     ...(settings.use.length
@@ -762,7 +848,11 @@ export function scaffoldPort(report, platform, { id, content = null } = {}) {
   if (kinds.length) {
     files["config/entities.yaml"] = entities(kinds);
     files["config/datastores.yaml"] = `stores:\n${stores.join("\n")}\n`;
-    files["config/openapi.yaml"] = openapi(kinds, title);
+    files["config/admin.yaml"] =
+      `# Configure opens this screen: every record, and the button that brings the old ones in.\npanel:\n  title: ${js(title)}\n  group: Content\nscreen:\n  operation: ${camel(id)}Screen\n`;
+    files["port.json"] =
+      `${JSON.stringify(portOf(report, id, kinds), null, 2)}\n`;
+    files["config/openapi.yaml"] = openapi(kinds, title, id);
   }
   if (settings.use.length) {
     files["config/settings.schema.json"] = `${JSON.stringify(

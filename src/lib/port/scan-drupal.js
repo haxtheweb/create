@@ -143,6 +143,16 @@ const fieldType = (type) => {
   return known ? known[1] : "string";
 };
 
+/** The kind of record a field points at, or undefined when it holds a value of its own. */
+function refers(said) {
+  if (/^(?:image|file)$/.test(said.field_type)) return "file";
+  const handler = isObject(said.settings) ? said.settings.handler : null;
+  const of = typeof handler === "string" ? handler.split(":").pop() : null;
+  if (!/^entity_reference/.test(said.field_type || "") || !of) return undefined;
+  // a list picked by a view names the view, not the kind
+  return /^(?:node|taxonomy_term|media|user|file)$/.test(of) ? of : "other";
+}
+
 const FIRES = {
   "->invokeAll": "",
   "->invokeAllWith": "",
@@ -307,6 +317,7 @@ export function scanModule(dir, { isPlatforms = () => false } = {}) {
       of.fields.push({
         name,
         type: fieldType(said.field_type),
+        ...(refers(said) ? { refers: refers(said) } : {}),
         ...(typeof said.label === "string" ? { label: said.label } : {}),
         ...(said.required === true ? { required: true } : {}),
       });

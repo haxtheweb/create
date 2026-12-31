@@ -140,6 +140,7 @@ export function portPlugin(dir, platform = PLATFORMS.wordpress) {
   });
   const answered = hooks.map + hooks.drop + hooks.others;
   return {
+    platform: map.platform,
     slug: scan.slug,
     name: scan.name,
     ...(scan.version ? { version: scan.version } : {}),

@@ -274,13 +274,17 @@ in that site from anywhere, and
 use the alias's rsync target (or its root)
 .PP
 .B port
-[scan <folder>|scaffold <folder>|lookup <name>|gaps] [\-\-platform wordpress|drupal] [\-\-id <id>] [\-\-into <folder>] [\-\-content <names>] [\-\-anyway] [\-\-format json] [\-\-out <file>] \- Work out what WordPress plugins and Drupal modules come to in HAX. No model is called and nothing of a plugin is run.
+[scan <folder>|scaffold <folder>|records <dump>|lookup <name>|gaps] [\-\-platform wordpress|drupal] [\-\-id <id>] [\-\-into <folder>] [\-\-content <names>] [\-\-anyway] [\-\-records <dump>] [\-\-plugin <folder>] [\-\-format json] [\-\-out <file>] \- Work out what WordPress plugins and Drupal modules come to in HAX. No model is called and nothing of a plugin is run.
 .B scan
 reads one plugin or a folder of them: whether HAX does the same already, what each thing it adds becomes in a HAX plugin, and which hooks are left for a person or a model.
 .B scaffold
 starts a HAX plugin from one: its records work, in Node and PHP with tests, and PORTING.md lists the rest. Nothing is written when HAX does it already, unless
 .B \-\-anyway
 is given.
+.B records
+reads a dump of the old site's database, or a WordPress export, and writes the records as files the new plugin's own screen takes in (\-\-plugin says which one). Drafts and links to people are left out. Give scaffold the same dump with
+.B \-\-records
+to find fields that only the records show.
 .B lookup
 says from a name or a list of names whether each is needed.
 .B gaps
