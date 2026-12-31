@@ -6,7 +6,14 @@
 // Three rules hold throughout. No words are lost without being counted: `kept` compares the words of the body with
 // the words that came out. Nothing is made up: a picture without alt text gets an empty one and is listed. And a
 // part this does not know how to build keeps its content as plain HTML and is listed with what it was.
-import { find, parseHtml, selectAll, selectOne, textOf } from "./html.js";
+import {
+  decode,
+  find,
+  parseHtml,
+  selectAll,
+  selectOne,
+  textOf,
+} from "./html.js";
 import { partOf, schemeFor } from "./parts.js";
 import { pictureOf, samePicture } from "./review.js";
 import { colorOf, hexOf, splitTop } from "./css.js";
@@ -18,6 +25,7 @@ import {
   headOfItem,
   mainMenu,
 } from "./design.js";
+import { settle } from "./scripted.js";
 
 const escape = (s) =>
   String(s)
@@ -119,6 +127,8 @@ const INLINE = set(
 const KEPT_INLINE = set(
   "abbr b bdi bdo cite code del dfn em i ins kbd mark q s samp small strong sub sup time u var",
 );
+// Slider Revolution's own names, the same on every site that has it
+const REVOLUTION = /(^|\s)(tp-banner|rev_slider|fullwidthbanner)(\s|$)/;
 const GONE = set(
   "script style template link meta noscript svg canvas object embed input select textarea option head title map area",
 );
@@ -696,6 +706,17 @@ export function convertBody(body, without, context) {
     return [];
   };
 
+  const unfilled = settle(body, without, (n) => {
+    gone.add(n);
+    omitted.add(n);
+  });
+  if (unfilled.length)
+    note("left out", {
+      kind: "script",
+      parts: unfilled.length,
+      words: unfilled.join(" / ").slice(0, 80),
+    });
+
   if (styleOf) {
     // a page often holds the same thing twice, once for phones; the copy a wide screen does not show is not needed.
     // What is hidden and said nowhere else (an answer, a tab) is content and stays
@@ -1042,6 +1063,43 @@ export function convertBody(body, without, context) {
         ),
       ];
     },
+  };
+  // Slider Revolution: pictures as wide as the page with words laid over them, each of them a link at times
+  const revolution = (n) => {
+    const slides = inside(
+      n,
+      (x) =>
+        x.tag === "rs-slide" ||
+        (x.tag === "li" && x.parent.tag === "ul" && x.parent.parent === n),
+    );
+    const made = slides.map((s) => {
+      const img = inside(s, (x) => x.tag === "img" && pictureOf(x, url))[0];
+      if (!img || said(s).length > 500) return null;
+      const href = attr(s, "data-link");
+      const to = href ? context.linkTo(href) || absolute(href) : "";
+      const button = to && inside(s, (x) => x.tag === "button" && said(x))[0];
+      const html = less(s, img, () => blocks(s.children));
+      const title = /^<h[1-6][^>]*>([^<]*)<\/h[1-6]>$/.exec(html[0] || "");
+      if (title) html.shift();
+      if (button)
+        html.push(tag("simple-cta", { label: said(button), link: to }));
+      const { src, alt } = altAndSource(img);
+      return tag(
+        "ddd-hero",
+        { source: src, alt, heading: title ? decode(title[1]) : undefined },
+        html.join(""),
+      );
+    });
+    if (!made.length || !made.every(Boolean)) return null;
+    return made.length > 1
+      ? [
+          tag(
+            "play-list",
+            { navigation: true, pagination: true },
+            made.join(""),
+          ),
+        ]
+      : made;
   };
   const altAndSource = (img) => {
     const made = picture(img);
@@ -1463,6 +1521,10 @@ export function convertBody(body, without, context) {
       words(said(n)).length < whole / 2
     )
       return omit(n, "left out", { kind: "breadcrumb" });
+    if (REVOLUTION.test(attr(n, "class"))) {
+      const made = revolution(n);
+      if (made) return made;
+    }
     const part = partHere(n);
     if (part) {
       const make = Object.hasOwn(KINDS, part.kind) ? KINDS[part.kind] : null;

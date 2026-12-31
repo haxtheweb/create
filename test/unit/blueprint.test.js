@@ -47,6 +47,7 @@ import {
   partsOf,
   schemeFor,
 } from "../../dist/lib/blueprint/parts.js";
+import { fallbackOf } from "../../dist/lib/blueprint/scripted.js";
 import {
   analyze,
   fitOf,
@@ -1299,6 +1300,92 @@ test("convert: plain writing keeps its words and marks, and loses the old design
       "<ul><li>one</li><li>two</li></ul>",
     ].join("\n"),
   );
+});
+
+test("convert: what a script was to fill in is left out, and what is written stays", () => {
+  const long = PROSE.repeat(5);
+  const page = (inner) => `<div ng-controller="Course">${inner}</div>`;
+  const c = converted(
+    page(`<h2>Registration</h2>
+<div data-ng-if="open"><ul><li ng-repeat="s in sections"><a href="#">{{ ::(s.start | date) }}</a> Seats</li></ul>
+<div ng-repeat="s in sections"><p>You are registered.</p><a class="btn" href="/cart">Proceed to Cart</a> {{ s.fee | currency }}</div></div>
+<div ng-if="!open"><div ng-show="error"><h4>Temporarily unavailable</h4></div><div ng-show="full"><h4>Sold out</h4></div></div>
+<div ng-if="open"><p>${long}</p></div>
+<p>Tel <a href="tel:{{ (staff.phone || '250-555-0100') | phoneLink }}">{{ staff.phone || '250-555-0100' }}</a> or {{ "desk@a.example" }}</p>
+<p>{{ staff.title }}</p><p><strong>{{ a ? 'Yes' : 'No' }}</strong></p>
+<p><a href="/{{ id }}">Read on</a></p>
+<div ng-if="true"><p>Always here.</p></div>
+<pre><code>{{ kept }}</code></pre>`),
+  );
+  assert.ok(c.html.includes("The lake was calm"));
+  assert.ok(c.html.includes("<p>Always here.</p>"));
+  assert.ok(
+    c.html.includes(
+      '<p>Tel <a href="tel:250-555-0100">250-555-0100</a> or desk@a.example</p>',
+    ),
+  );
+  assert.ok(c.html.includes("<p>Read on</p>"));
+  assert.ok(c.html.includes("{{ kept }}"));
+  assert.equal(c.html.split("{{").length, 2);
+  for (const not of [
+    "registered",
+    "Cart",
+    "Seats",
+    "unavailable",
+    "Sold",
+    "Yes",
+    "<p></p>",
+  ])
+    assert.ok(!c.html.includes(not), not);
+  assert.deepEqual(
+    c.notes.map((n) => [n.what, n.kind]),
+    [["left out", "script"]],
+  );
+
+  // a page a browser or a server has filled in keeps all of it, whatever attributes are left on it
+  const filled = converted(
+    page(
+      '<ul><li ng-repeat="s in sections">Jan 11</li></ul><p ng-if="full">Sold out</p>',
+    ),
+  );
+  assert.ok(filled.html.includes("Jan 11") && filled.html.includes("Sold out"));
+  assert.deepEqual(filled.notes, []);
+  // and braces on a page without such a script are writing about braces
+  assert.ok(
+    converted("<p>Write {{ name }} here</p>").html.includes("{{ name }}"),
+  );
+});
+
+test("scripted: the words an expression names itself", () => {
+  for (const [e, words] of [
+    ["'a|b'", "a|b"],
+    ["::name || 'Front desk'", "Front desk"],
+    ['(a.b || "x") | upper | trim', "x"],
+    ["a || b", null],
+    ["a ? 'x' : 'y'", null],
+    ["'tel:' + n", null],
+    ["n", null],
+    ["", null],
+    ["'", null],
+  ])
+    assert.equal(fallbackOf(e), words, e);
+});
+
+test("convert: a Slider Revolution slideshow is a slideshow", () => {
+  const slide = (i, more = "") =>
+    `<li data-transition="fade"${more}><img src="/${i}.jpg" alt="Picture ${i}"><div class="tp-caption"><h3>Slide &amp; ${i}</h3></div><div class="tp-caption"><span>Words ${i}</span><br><button>Learn more</button></div></li>`;
+  const show = (inner) =>
+    converted(
+      `<div class="tp-banner-container"><div class="tp-banner"><ul>${inner}</ul><div class="tp-bannertimer"></div></div></div>`,
+    ).html;
+  assert.equal(
+    show(slide(1, ' data-link="/known"') + slide(2)),
+    '<play-list navigation pagination><ddd-hero source="https://a.example/1.jpg" alt="Picture 1" heading="Slide &amp; 1"><p>Words 1</p><simple-cta label="Learn more" link="known"></simple-cta></ddd-hero><ddd-hero source="https://a.example/2.jpg" alt="Picture 2" heading="Slide &amp; 2"><p>Words 2</p></ddd-hero></play-list>',
+  );
+  assert.match(show(slide(1)), /^<ddd-hero /);
+  // a slide without a picture is not this, and nothing it says is lost
+  const odd = show(slide(1) + "<li><p>Only words</p></li>");
+  assert.ok(!odd.includes("play-list") && odd.includes("Only words"));
 });
 
 test("convert: a table scrolls on a phone, and one an editable-table would change stays as it is", () => {
