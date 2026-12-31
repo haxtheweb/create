@@ -1301,6 +1301,51 @@ test("convert: plain writing keeps its words and marks, and loses the old design
   );
 });
 
+test("convert: a table scrolls on a phone, and one an editable-table would change stays as it is", () => {
+  const th = (...x) => `<tr>${x.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+  const td = (...x) => `<tr>${x.map((c) => `<td>${c}</td>`).join("")}</tr>`;
+  // a first row of headings is the head, marked or not; words, links and lists in it stay
+  assert.equal(
+    converted(
+      `<table class="t">${th("Program", "Kind")}${td('<a href="/known">Lakes</a>', "<ul><li>one</li></ul>")}</table>`,
+    ).html,
+    '<editable-table hide-block-header><table><thead><tr><th>Program</th><th>Kind</th></tr></thead><tbody><tr><td><a href="known">Lakes</a></td><td><ul><li>one</li></ul></td></tr></tbody></table></editable-table>',
+  );
+  // a caption is said in the header; a first column of headings stays one
+  assert.equal(
+    converted(
+      "<table><caption>Hours</caption><tr><th>Mon</th><td>9 to 5</td></tr><tr><th>Tue</th><td>10 to 4</td></tr></table>",
+    ).html,
+    "<editable-table><table><caption>Hours</caption><tbody><tr><th>Mon</th><td>9 to 5</td></tr><tr><th>Tue</th><td>10 to 4</td></tr></tbody></table></editable-table>",
+  );
+  for (const [why, rows] of [
+    ["merged cells", th("A", "B") + '<tr><td colspan="2">both</td></tr>'],
+    [
+      "two rows of headings",
+      `<thead>${th("A", "B")}${th("C", "D")}</thead>${td(1, 2)}`,
+    ],
+    ["a heading in the middle", th("A", "B") + "<tr><td>1</td><th>2</th></tr>"],
+    ["headings in some rows", `<tr><th>A</th><td>1</td></tr>${td(2, 3)}`],
+    ["only headings", th("A", "B")],
+    ["a place links lead to", td('<h3 id="here">Here</h3>', "x")],
+  ]) {
+    const c = converted(`<table>${rows}</table>`);
+    assert.match(c.html, /^<table>/, why);
+    assert.deepEqual(
+      c.notes.map((n) => [n.what, n.kind]),
+      [["simplified", "table"]],
+      why,
+    );
+  }
+  // colspan="1" merges nothing
+  assert.match(
+    converted(
+      `<table>${th("A", "B")}<tr><td colspan="1">1</td><td>2</td></tr></table>`,
+    ).html,
+    /^<editable-table/,
+  );
+});
+
 test("convert: parts become the element made for them", () => {
   const wp = (html) => converted(html, { platform: "wordpress" }).html;
   assert.equal(

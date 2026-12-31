@@ -1661,17 +1661,52 @@ export function convertBody(body, without, context) {
               .map((c) => tag(c.tag, keptAttrs(c), within(c)))
               .join(""),
           );
+        const cellsOf = (r) => r.children.filter((c) => is(c, set("td th")));
         const head = rows.filter((r) => r.parent.tag === "thead");
-        const rest = rows.filter((r) => r.parent.tag !== "thead");
-        return [
-          tag(
-            "table",
-            {},
-            (caption ? tag("caption", {}, inline(caption.children)) : "") +
-              (head.length ? tag("thead", {}, head.map(row).join("")) : "") +
-              tag("tbody", {}, rest.map(row).join("")),
+        // a first row of nothing but headings is the head, whether or not it is marked as one
+        if (
+          !head.length &&
+          rows.length > 1 &&
+          cellsOf(rows[0]).length > 1 &&
+          cellsOf(rows[0]).every((c) => c.tag === "th")
+        )
+          head.push(rows[0]);
+        const rest = rows.filter((r) => !head.includes(r));
+        const table = tag(
+          "table",
+          {},
+          (caption ? tag("caption", {}, inline(caption.children)) : "") +
+            (head.length ? tag("thead", {}, head.map(row).join("")) : "") +
+            tag("tbody", {}, rest.map(row).join("")),
+        );
+        // a plain table runs off the side of a phone; an editable-table scrolls on its own. It has one row of headings,
+        // one column of them and no merged cells, so a table with more than that stays as it is, for a person to look at
+        const merged = rows.some((r) =>
+          cellsOf(r).some(
+            (c) =>
+              Number(attr(c, "colspan") || 1) !== 1 ||
+              Number(attr(c, "rowspan") || 1) !== 1,
           ),
-        ];
+        );
+        const named = rest.filter((r) => cellsOf(r)[0]?.tag === "th").length;
+        const simple =
+          !merged &&
+          head.length < 2 &&
+          rest.length > 0 &&
+          (!named || named === rest.length) &&
+          !rest.some((r) => cellsOf(r).some((c, i) => i && c.tag === "th"));
+        // what a link on the page points to has to stay in the page
+        if (simple && !/ id="/.test(table))
+          return [
+            tag(
+              "editable-table",
+              // its own header is for a caption; without one it would only say that this is a table
+              caption && said(caption) ? {} : { "hide-block-header": true },
+              table,
+            ),
+          ];
+        note("simplified", { kind: "table", words: said(n).slice(0, 80) });
+        return [table];
       }
       case "a":
         return blocks(n.children, linked || link(n));
