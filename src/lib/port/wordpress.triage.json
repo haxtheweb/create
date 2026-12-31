@@ -1,0 +1,983 @@
+{
+  "platform": "wordpress",
+  "from": "https://wordpress.org/plugins/browse/popular/ (the first 100, December 2026; installs are the lower bounds it shows)",
+  "aliases": {
+    "acf": "advanced-custom-fields",
+    "cf7": "contact-form-7",
+    "otter": "otter-blocks",
+    "edd": "easy-digital-downloads"
+  },
+  "plugins": [
+    {
+      "id": "elementor",
+      "name": "Elementor",
+      "installs": 10000000,
+      "does": "Page building",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates", "core:themes"],
+      "missing": [],
+      "note": "Its content comes over with hax blueprint or the WordPress importer, not as a plugin."
+    },
+    {
+      "id": "wordpress-seo",
+      "name": "Yoast SEO",
+      "installs": 10000000,
+      "does": "SEO titles, sitemap, structured data, writing checks",
+      "verdict": "core",
+      "uses": ["core:seo", "core:sitemap", "core:redirects", "core:reports"],
+      "missing": []
+    },
+    {
+      "id": "contact-form-7",
+      "name": "Contact Form 7",
+      "installs": 10000000,
+      "does": "Contact forms",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": [],
+      "note": "Forms needs a live site, not a static copy."
+    },
+    {
+      "id": "classic-editor",
+      "name": "Classic Editor",
+      "installs": 8000000,
+      "does": "The old WordPress editor",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "It undoes a WordPress change."
+    },
+    {
+      "id": "litespeed-cache",
+      "name": "LiteSpeed Cache",
+      "installs": 7000000,
+      "does": "Page cache and file optimizing",
+      "verdict": "core",
+      "uses": ["core:page-cache", "core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "woocommerce",
+      "name": "WooCommerce",
+      "installs": 7000000,
+      "does": "Online shop",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "google-site-kit",
+      "name": "Site Kit by Google",
+      "installs": 5000000,
+      "does": "Google Analytics, Search Console, PageSpeed and Ads",
+      "verdict": "partial",
+      "uses": ["plugin:google-analytics", "plugin:pagespeed"],
+      "missing": ["search-console"]
+    },
+    {
+      "id": "akismet",
+      "name": "Akismet",
+      "installs": 5000000,
+      "does": "Spam in comments and forms",
+      "verdict": "partial",
+      "uses": ["plugin:spam-guard", "plugin:forms"],
+      "missing": [],
+      "note": "Spam guard works by rules (links and blocked words) and Forms has its own checks; neither asks an outside service."
+    },
+    {
+      "id": "wpforms-lite",
+      "name": "WPForms",
+      "installs": 5000000,
+      "does": "Form builder",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": ["form-payments"],
+      "note": "The free version's forms are covered. Payments are not."
+    },
+    {
+      "id": "wordfence",
+      "name": "Wordfence Security",
+      "installs": 5000000,
+      "does": "Firewall, malware scan, sign-in protection",
+      "verdict": "partial",
+      "uses": ["core:sign-in", "core:platform-updates"],
+      "missing": [],
+      "note": "Sign-in protection is core. A firewall and scanning belong to the web host."
+    },
+    {
+      "id": "all-in-one-wp-migration",
+      "name": "All-in-One WP Migration",
+      "installs": 4000000,
+      "does": "Moving and backing up a site",
+      "verdict": "core",
+      "uses": ["core:site-copy"],
+      "missing": []
+    },
+    {
+      "id": "wp-mail-smtp",
+      "name": "WP Mail SMTP",
+      "installs": 4000000,
+      "does": "Sending mail through a mail server",
+      "verdict": "core",
+      "uses": ["core:mail"],
+      "missing": []
+    },
+    {
+      "id": "seo-by-rank-math",
+      "name": "Rank Math SEO",
+      "installs": 4000000,
+      "does": "SEO titles, sitemap, structured data, redirects",
+      "verdict": "core",
+      "uses": ["core:seo", "core:sitemap", "core:redirects", "core:reports"],
+      "missing": []
+    },
+    {
+      "id": "updraftplus",
+      "name": "UpdraftPlus",
+      "installs": 4000000,
+      "does": "Scheduled backups to other storage",
+      "verdict": "partial",
+      "uses": ["core:site-copy"],
+      "missing": ["scheduled-backup"]
+    },
+    {
+      "id": "duplicate-post",
+      "name": "Yoast Duplicate Post",
+      "installs": 3000000,
+      "does": "Copying a page",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates"],
+      "missing": [],
+      "note": "Copy a page in the outline, or save it as a template."
+    },
+    {
+      "id": "duplicate-page",
+      "name": "Duplicate Page",
+      "installs": 3000000,
+      "does": "Copying a page",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates"],
+      "missing": [],
+      "note": "Copy a page in the outline, or save it as a template."
+    },
+    {
+      "id": "jetpack",
+      "name": "Jetpack",
+      "installs": 3000000,
+      "does": "Backup, security, statistics, search, sharing",
+      "verdict": "partial",
+      "uses": [
+        "core:search",
+        "core:sign-in",
+        "core:site-copy",
+        "core:image-variants",
+        "plugin:google-analytics"
+      ],
+      "missing": ["scheduled-backup", "newsletter"],
+      "note": "A bundle: look at which of its modules are on."
+    },
+    {
+      "id": "insert-headers-and-footers",
+      "name": "WPCode",
+      "installs": 3000000,
+      "does": "CSS, JavaScript and PHP snippets",
+      "verdict": "partial",
+      "uses": ["plugin:custom-code"],
+      "missing": ["server-code"],
+      "note": "CSS and JavaScript snippets are covered. PHP snippets have to become a plugin."
+    },
+    {
+      "id": "really-simple-ssl",
+      "name": "Really Simple Security",
+      "installs": 3000000,
+      "does": "Forces HTTPS, hardens sign-in",
+      "verdict": "none",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "HTTPS is set at the web host."
+    },
+    {
+      "id": "hostinger",
+      "name": "Hostinger Tools",
+      "installs": 3000000,
+      "does": "Tools of one web host",
+      "verdict": "none",
+      "uses": [],
+      "missing": []
+    },
+    {
+      "id": "redirection",
+      "name": "Redirection",
+      "installs": 2000000,
+      "does": "Redirects and a log of missing pages",
+      "verdict": "core",
+      "uses": ["core:redirects"],
+      "missing": [],
+      "note": "Redirects are core. There is no log of missing pages."
+    },
+    {
+      "id": "all-in-one-seo-pack",
+      "name": "All in One SEO",
+      "installs": 2000000,
+      "does": "SEO titles, sitemap, structured data",
+      "verdict": "core",
+      "uses": ["core:seo", "core:sitemap", "core:redirects", "core:reports"],
+      "missing": []
+    },
+    {
+      "id": "wordpress-importer",
+      "name": "WordPress Importer",
+      "installs": 2000000,
+      "does": "Reads a WordPress export",
+      "verdict": "plugin",
+      "uses": ["plugin:importer-wordpress"],
+      "missing": []
+    },
+    {
+      "id": "wps-hide-login",
+      "name": "WPS Hide Login",
+      "installs": 2000000,
+      "does": "Moves the WordPress sign-in address",
+      "verdict": "none",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "HAX has no wp-login.php for robots to try."
+    },
+    {
+      "id": "classic-widgets",
+      "name": "Classic Widgets",
+      "installs": 2000000,
+      "does": "The old WordPress widget screen",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "It undoes a WordPress change."
+    },
+    {
+      "id": "google-analytics-for-wordpress",
+      "name": "MonsterInsights",
+      "installs": 2000000,
+      "does": "Google Analytics, with figures in the dashboard",
+      "verdict": "partial",
+      "uses": ["plugin:google-analytics"],
+      "missing": ["search-console"],
+      "note": "Measuring is covered. The figures are read in Google Analytics."
+    },
+    {
+      "id": "header-footer-elementor",
+      "name": "Ultimate Addons for Elementor",
+      "installs": 2000000,
+      "does": "Header, footer and more Elementor widgets",
+      "verdict": "core",
+      "uses": ["core:regions", "core:editor"],
+      "missing": []
+    },
+    {
+      "id": "advanced-custom-fields",
+      "name": "Advanced Custom Fields",
+      "installs": 2000000,
+      "does": "Custom fields and content types",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["custom-fields", "custom-types"],
+      "note": "What a site built with it is the thing to port: each content type becomes a plugin's entity."
+    },
+    {
+      "id": "code-snippets",
+      "name": "Code Snippets",
+      "installs": 2000000,
+      "does": "PHP, CSS and JavaScript snippets",
+      "verdict": "partial",
+      "uses": ["plugin:custom-code"],
+      "missing": ["server-code"],
+      "note": "CSS and JavaScript snippets are covered. PHP snippets have to become a plugin."
+    },
+    {
+      "id": "tinymce-advanced",
+      "name": "Advanced Editor Tools",
+      "installs": 1000000,
+      "does": "More buttons in the classic editor",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "essential-addons-for-elementor-lite",
+      "name": "Essential Addons for Elementor",
+      "installs": 1000000,
+      "does": "More Elementor widgets",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "elementskit-lite",
+      "name": "ElementsKit",
+      "installs": 1000000,
+      "does": "More Elementor widgets, header and footer",
+      "verdict": "core",
+      "uses": ["core:editor", "core:regions"],
+      "missing": []
+    },
+    {
+      "id": "limit-login-attempts-reloaded",
+      "name": "Limit Login Attempts Reloaded",
+      "installs": 1000000,
+      "does": "Limits on sign-in attempts",
+      "verdict": "core",
+      "uses": ["core:sign-in"],
+      "missing": []
+    },
+    {
+      "id": "astra-sites",
+      "name": "Starter Templates",
+      "installs": 1000000,
+      "does": "Ready-made sites and pages",
+      "verdict": "core",
+      "uses": ["core:templates", "core:workbench"],
+      "missing": [],
+      "note": "Kits do this."
+    },
+    {
+      "id": "wp-super-cache",
+      "name": "WP Super Cache",
+      "installs": 1000000,
+      "does": "Page cache",
+      "verdict": "core",
+      "uses": ["core:page-cache"],
+      "missing": []
+    },
+    {
+      "id": "mailchimp-for-wp",
+      "name": "MC4WP: Mailchimp for WordPress",
+      "installs": 1000000,
+      "does": "Newsletter sign-up forms",
+      "verdict": "gap",
+      "uses": ["plugin:forms"],
+      "missing": ["newsletter"],
+      "note": "Forms can collect addresses; it does not send them to a mailing service."
+    },
+    {
+      "id": "loco-translate",
+      "name": "Loco Translate",
+      "installs": 1000000,
+      "does": "Translating a plugin's or theme's words",
+      "verdict": "core",
+      "uses": ["core:languages"],
+      "missing": []
+    },
+    {
+      "id": "complianz-gdpr",
+      "name": "Complianz",
+      "installs": 1000000,
+      "does": "Cookie consent and policy pages",
+      "verdict": "partial",
+      "uses": ["core:consent"],
+      "missing": [],
+      "note": "Consent for what HAX itself loads is core. It writes no policy pages."
+    },
+    {
+      "id": "disable-comments",
+      "name": "Disable Comments",
+      "installs": 1000000,
+      "does": "Turns comments off",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "HAX has none until the comments plugin is on."
+    },
+    {
+      "id": "hostinger-reach",
+      "name": "Hostinger Reach",
+      "installs": 1000000,
+      "does": "Email marketing of one web host",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["newsletter"]
+    },
+    {
+      "id": "cookie-law-info",
+      "name": "CookieYes",
+      "installs": 1000000,
+      "does": "Cookie consent",
+      "verdict": "core",
+      "uses": ["core:consent"],
+      "missing": [],
+      "note": "Scripts added by hand with custom-code are not asked about."
+    },
+    {
+      "id": "sg-cachepress",
+      "name": "Speed Optimizer",
+      "installs": 1000000,
+      "does": "Page cache and image optimizing of one web host",
+      "verdict": "core",
+      "uses": ["core:page-cache", "core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "better-search-replace",
+      "name": "Better Search Replace",
+      "installs": 1000000,
+      "does": "Search and replace in the database",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "There is no database. Pages are files, and moved files are updated where they are used."
+    },
+    {
+      "id": "duplicator",
+      "name": "Duplicator",
+      "installs": 1000000,
+      "does": "Moving and backing up a site",
+      "verdict": "partial",
+      "uses": ["core:site-copy"],
+      "missing": ["scheduled-backup"]
+    },
+    {
+      "id": "loginizer",
+      "name": "Loginizer",
+      "installs": 1000000,
+      "does": "Limits on sign-in attempts",
+      "verdict": "core",
+      "uses": ["core:sign-in"],
+      "missing": []
+    },
+    {
+      "id": "wp-file-manager",
+      "name": "File Manager",
+      "installs": 1000000,
+      "does": "Managing the server's files",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": [],
+      "note": "The site's files only, never the server's."
+    },
+    {
+      "id": "wp-fastest-cache",
+      "name": "WP Fastest Cache",
+      "installs": 1000000,
+      "does": "Page cache",
+      "verdict": "core",
+      "uses": ["core:page-cache"],
+      "missing": []
+    },
+    {
+      "id": "svg-support",
+      "name": "SVG Support",
+      "installs": 1000000,
+      "does": "SVG upload",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "sg-ai-studio",
+      "name": "AI Agent by SiteGround",
+      "installs": 1000000,
+      "does": "AI assistant of one web host",
+      "verdict": "none",
+      "uses": ["plugin:mcp"],
+      "missing": [],
+      "note": "An assistant connects through MCP."
+    },
+    {
+      "id": "custom-post-type-ui",
+      "name": "Custom Post Type UI",
+      "installs": 1000000,
+      "does": "Content types and taxonomies without code",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["custom-types"],
+      "note": "Each content type it made becomes a plugin's entity."
+    },
+    {
+      "id": "sg-security",
+      "name": "Security Optimizer",
+      "installs": 1000000,
+      "does": "Sign-in protection of one web host",
+      "verdict": "core",
+      "uses": ["core:sign-in"],
+      "missing": []
+    },
+    {
+      "id": "wp-optimize",
+      "name": "WP-Optimize",
+      "installs": 1000000,
+      "does": "Page cache, image and database cleaning",
+      "verdict": "core",
+      "uses": ["core:page-cache", "core:image-variants"],
+      "missing": [],
+      "note": "There is no database to clean."
+    },
+    {
+      "id": "safe-svg",
+      "name": "Safe SVG",
+      "installs": 1000000,
+      "does": "SVG upload, cleaned",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": [],
+      "note": "An SVG is sent so that no script in it can run."
+    },
+    {
+      "id": "optinmonster",
+      "name": "OptinMonster",
+      "installs": 1000000,
+      "does": "Popups that collect addresses",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["popups", "newsletter"]
+    },
+    {
+      "id": "all-in-one-wp-security-and-firewall",
+      "name": "All-In-One Security",
+      "installs": 1000000,
+      "does": "Firewall and sign-in protection",
+      "verdict": "partial",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "Sign-in protection is core. A firewall belongs to the web host."
+    },
+    {
+      "id": "worker",
+      "name": "ManageWP Worker",
+      "installs": 1000000,
+      "does": "Many WordPress sites from one screen",
+      "verdict": "core",
+      "uses": ["core:workbench"],
+      "missing": []
+    },
+    {
+      "id": "ewww-image-optimizer",
+      "name": "EWWW Image Optimizer",
+      "installs": 1000000,
+      "does": "Smaller pictures",
+      "verdict": "core",
+      "uses": ["core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "image-optimization",
+      "name": "Image Optimizer",
+      "installs": 1000000,
+      "does": "Smaller pictures",
+      "verdict": "core",
+      "uses": ["core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "google-sitemap-generator",
+      "name": "XML Sitemap Generator for Google",
+      "installs": 1000000,
+      "does": "sitemap.xml",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "maintenance",
+      "name": "Maintenance",
+      "installs": 1000000,
+      "does": "Maintenance page",
+      "verdict": "plugin",
+      "uses": ["plugin:maintenance-mode"],
+      "missing": []
+    },
+    {
+      "id": "instagram-feed",
+      "name": "Smash Balloon Social Photo Feed",
+      "installs": 1000000,
+      "does": "Instagram posts on a page",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["social-feed"]
+    },
+    {
+      "id": "wp-reviews-plugin-for-google",
+      "name": "Widgets for Google Reviews",
+      "installs": 1000000,
+      "does": "Google reviews on a page",
+      "verdict": "partial",
+      "uses": ["element:business-reviews"],
+      "missing": ["outside-reviews"],
+      "note": "Reviews can be shown, but are entered by hand."
+    },
+    {
+      "id": "wp-multibyte-patch",
+      "name": "WP Multibyte Patch",
+      "installs": 1000000,
+      "does": "Fixes WordPress for Japanese text",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "It fixes WordPress itself."
+    },
+    {
+      "id": "regenerate-thumbnails",
+      "name": "Regenerate Thumbnails",
+      "installs": 900000,
+      "does": "Makes picture sizes again",
+      "verdict": "none",
+      "uses": ["core:image-variants"],
+      "missing": [],
+      "note": "Sizes are made when they are asked for."
+    },
+    {
+      "id": "ultimate-addons-for-gutenberg",
+      "name": "Spectra",
+      "installs": 900000,
+      "does": "More WordPress blocks",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "one-click-demo-import",
+      "name": "One Click Demo Import",
+      "installs": 900000,
+      "does": "A theme's demo content",
+      "verdict": "core",
+      "uses": ["core:workbench", "core:templates"],
+      "missing": [],
+      "note": "Kits do this."
+    },
+    {
+      "id": "wp-smushit",
+      "name": "Smush",
+      "installs": 900000,
+      "does": "Smaller pictures",
+      "verdict": "core",
+      "uses": ["core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "wpvivid-backuprestore",
+      "name": "WPvivid",
+      "installs": 900000,
+      "does": "Scheduled backups and staging",
+      "verdict": "partial",
+      "uses": ["core:site-copy"],
+      "missing": ["scheduled-backup"]
+    },
+    {
+      "id": "imagify",
+      "name": "Imagify",
+      "installs": 900000,
+      "does": "Smaller pictures",
+      "verdict": "core",
+      "uses": ["core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "polylang",
+      "name": "Polylang",
+      "installs": 900000,
+      "does": "Pages in several languages",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["multilingual"]
+    },
+    {
+      "id": "gtranslate",
+      "name": "GTranslate",
+      "installs": 800000,
+      "does": "Machine translation for visitors",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["translate-widget"]
+    },
+    {
+      "id": "w3-total-cache",
+      "name": "W3 Total Cache",
+      "installs": 800000,
+      "does": "Page cache",
+      "verdict": "core",
+      "uses": ["core:page-cache"],
+      "missing": []
+    },
+    {
+      "id": "redux-framework",
+      "name": "Redux Framework",
+      "installs": 800000,
+      "does": "Settings screens for theme developers",
+      "verdict": "core",
+      "uses": ["core:themes"],
+      "missing": [],
+      "note": "Theme settings, and a plugin's own settings form, need no framework."
+    },
+    {
+      "id": "google-listings-and-ads",
+      "name": "Google for WooCommerce",
+      "installs": 800000,
+      "does": "Shop products in Google",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce"]
+    },
+    {
+      "id": "cookie-notice",
+      "name": "Cookie Compliance",
+      "installs": 800000,
+      "does": "Cookie consent",
+      "verdict": "core",
+      "uses": ["core:consent"],
+      "missing": [],
+      "note": "Scripts added by hand with custom-code are not asked about."
+    },
+    {
+      "id": "woocommerce-payments",
+      "name": "WooPayments",
+      "installs": 800000,
+      "does": "Shop payments",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "flamingo",
+      "name": "Flamingo",
+      "installs": 800000,
+      "does": "Keeps what Contact Form 7 receives",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": [],
+      "note": "Forms keeps submissions itself."
+    },
+    {
+      "id": "fluentform",
+      "name": "Fluent Forms",
+      "installs": 800000,
+      "does": "Form builder, surveys and quizzes",
+      "verdict": "partial",
+      "uses": ["plugin:forms", "plugin:quiz"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "fluent-smtp",
+      "name": "FluentSMTP",
+      "installs": 800000,
+      "does": "Sending mail through a mail server",
+      "verdict": "core",
+      "uses": ["core:mail"],
+      "missing": []
+    },
+    {
+      "id": "autoptimize",
+      "name": "Autoptimize",
+      "installs": 700000,
+      "does": "Joins and shrinks scripts and styles",
+      "verdict": "none",
+      "uses": ["core:page-cache"],
+      "missing": [],
+      "note": "HAX loads only the elements a page uses."
+    },
+    {
+      "id": "smart-slider-3",
+      "name": "Smart Slider 3",
+      "installs": 700000,
+      "does": "Sliders",
+      "verdict": "core",
+      "uses": ["core:editor", "element:a11y-carousel", "element:slide-deck"],
+      "missing": []
+    },
+    {
+      "id": "woocommerce-paypal-payments",
+      "name": "WooCommerce PayPal Payments",
+      "installs": 700000,
+      "does": "Shop payments",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "breadcrumb-navxt",
+      "name": "Breadcrumb NavXT",
+      "installs": 700000,
+      "does": "Breadcrumbs",
+      "verdict": "core",
+      "uses": ["core:outline", "element:site-breadcrumb"],
+      "missing": []
+    },
+    {
+      "id": "duracelltomi-google-tag-manager",
+      "name": "GTM4WP",
+      "installs": 700000,
+      "does": "Google Tag Manager",
+      "verdict": "partial",
+      "uses": ["plugin:custom-code"],
+      "missing": [],
+      "note": "The tag can be pasted in, but nothing asks the visitor first."
+    },
+    {
+      "id": "mainwp-child",
+      "name": "MainWP Child",
+      "installs": 700000,
+      "does": "Many WordPress sites from one screen",
+      "verdict": "core",
+      "uses": ["core:workbench"],
+      "missing": []
+    },
+    {
+      "id": "antispam-bee",
+      "name": "Antispam Bee",
+      "installs": 700000,
+      "does": "Spam in comments",
+      "verdict": "plugin",
+      "uses": ["plugin:spam-guard"],
+      "missing": []
+    },
+    {
+      "id": "woocommerce-gateway-stripe",
+      "name": "WooCommerce Stripe Payment Gateway",
+      "installs": 700000,
+      "does": "Shop payments",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "better-wp-security",
+      "name": "Kadence Security",
+      "installs": 700000,
+      "does": "Two-factor sign-in and limits on attempts",
+      "verdict": "core",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "Passkeys take the place of two-factor codes."
+    },
+    {
+      "id": "creame-whatsapp-me",
+      "name": "Joinchat",
+      "installs": 700000,
+      "does": "WhatsApp button",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["chat"],
+      "note": "A link in a region does the simple version."
+    },
+    {
+      "id": "user-role-editor",
+      "name": "User Role Editor",
+      "installs": 600000,
+      "does": "Changing what each role may do",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["roles"]
+    },
+    {
+      "id": "enable-media-replace",
+      "name": "Enable Media Replace",
+      "installs": 600000,
+      "does": "Replacing a file under the same address",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "popup-maker",
+      "name": "Popup Maker",
+      "installs": 600000,
+      "does": "Popups",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["popups"]
+    },
+    {
+      "id": "click-to-chat-for-whatsapp",
+      "name": "Click to Chat",
+      "installs": 600000,
+      "does": "WhatsApp button",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["chat"],
+      "note": "A link in a region does the simple version."
+    },
+    {
+      "id": "forminator",
+      "name": "Forminator Forms",
+      "installs": 600000,
+      "does": "Form builder, polls and quizzes",
+      "verdict": "partial",
+      "uses": ["plugin:forms", "plugin:quick-poll", "plugin:quiz"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "coming-soon",
+      "name": "SeedProd",
+      "installs": 600000,
+      "does": "Landing pages, coming soon and maintenance pages",
+      "verdict": "plugin",
+      "uses": ["core:editor", "core:templates", "plugin:maintenance-mode"],
+      "missing": []
+    },
+    {
+      "id": "the-events-calendar",
+      "name": "The Events Calendar",
+      "installs": 600000,
+      "does": "Events and venues",
+      "verdict": "plugin",
+      "uses": ["plugin:events"],
+      "missing": []
+    },
+    {
+      "id": "post-types-order",
+      "name": "Post Types Order",
+      "installs": 600000,
+      "does": "Ordering pages by hand",
+      "verdict": "core",
+      "uses": ["core:outline"],
+      "missing": []
+    },
+    {
+      "id": "kadence-blocks",
+      "name": "Kadence Blocks",
+      "installs": 600000,
+      "does": "More WordPress blocks",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "tablepress",
+      "name": "TablePress",
+      "installs": 600000,
+      "does": "Tables",
+      "verdict": "core",
+      "uses": ["core:editor", "element:editable-table"],
+      "missing": []
+    },
+    {
+      "id": "premium-addons-for-elementor",
+      "name": "Premium Addons for Elementor",
+      "installs": 600000,
+      "does": "More Elementor widgets",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "otter-blocks",
+      "name": "Otter Blocks",
+      "does": "More WordPress blocks, with forms",
+      "verdict": "core",
+      "uses": ["core:editor", "plugin:forms"],
+      "missing": []
+    },
+    {
+      "id": "easy-digital-downloads",
+      "name": "Easy Digital Downloads",
+      "does": "Selling downloads",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "bbpress",
+      "name": "bbPress",
+      "does": "Forums",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["forum"]
+    }
+  ]
+}

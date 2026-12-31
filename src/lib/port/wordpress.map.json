@@ -1,0 +1,945 @@
+{
+  "platform": "wordpress",
+  "declares": {
+    "postType": {
+      "do": "map",
+      "to": ["part:entities", "part:stores"],
+      "note": "One entity for each kind of content. Pages and posts themselves are HAX pages."
+    },
+    "table": {
+      "do": "map",
+      "to": ["part:stores", "part:entities"],
+      "note": "What a table holds becomes an entity's records."
+    },
+    "taxonomy": {
+      "do": "map",
+      "to": ["core:tags"],
+      "note": "Tags on pages, or a field on the plugin's own entity."
+    },
+    "field": {
+      "do": "map",
+      "to": ["part:pageFields", "part:entities"],
+      "note": "A value kept on a page, or a field of the plugin's own entity."
+    },
+    "metaBox": {
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "The form for those values, in the page's settings."
+    },
+    "shortcode": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "An element with the role block."
+    },
+    "block": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "An element with the role block. Look for a HAX element that does it first."
+    },
+    "blockPattern": {
+      "do": "map",
+      "to": ["core:templates"],
+      "note": "A template."
+    },
+    "widget": {
+      "do": "map",
+      "to": ["part:elements", "core:regions"],
+      "note": "A block, placed in a region."
+    },
+    "region": {
+      "do": "map",
+      "to": ["core:regions"]
+    },
+    "menu": {
+      "do": "map",
+      "to": ["core:outline", "core:regions"],
+      "note": "Menus come from the page tree."
+    },
+    "restRoute": {
+      "do": "map",
+      "to": ["part:operations"],
+      "note": "One operation for each route."
+    },
+    "ability": {
+      "do": "map",
+      "to": ["part:operations", "part:webmcp"],
+      "note": "An operation with the same input and output, offered to agents."
+    },
+    "setting": {
+      "do": "map",
+      "to": ["part:settings"],
+      "note": "A field of the settings form."
+    },
+    "schedule": {
+      "do": "map",
+      "to": ["part:schedules"]
+    },
+    "adminScreen": {
+      "do": "map",
+      "to": ["part:screen"],
+      "note": "A settings screen is made from the settings form. Anything else is the plugin's own screen."
+    },
+    "dashboardWidget": {
+      "do": "map",
+      "to": ["part:dashboard"]
+    },
+    "cliCommand": {
+      "do": "map",
+      "to": ["part:cli"]
+    },
+    "feed": {
+      "do": "map",
+      "to": ["plugin:feeds"]
+    },
+    "imageSize": {
+      "do": "drop",
+      "to": ["core:image-variants"],
+      "note": "Sizes are made when they are asked for."
+    },
+    "address": {
+      "do": "review",
+      "to": ["part:operations", "core:redirects"],
+      "note": "Addresses made up by a rule. A page needs none; an answer for machines is an operation."
+    },
+    "postStatus": {
+      "do": "review",
+      "to": ["part:entities"],
+      "note": "A page is published or not. More states than that are a field on the plugin's own entity."
+    },
+    "role": {
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet."
+    }
+  },
+  "hooks": [
+    {
+      "group": "startup",
+      "do": "drop",
+      "to": [],
+      "note": "Where a WordPress plugin sets itself up. A HAX plugin says these things in its files.",
+      "hooks": [
+        "admin_init",
+        "after_setup_theme",
+        "current_screen",
+        "customize_register",
+        "init",
+        "load-*",
+        "muplugins_loaded",
+        "parse_request",
+        "plugins_loaded",
+        "sanitize_comment_cookies",
+        "setup_theme",
+        "shutdown",
+        "widgets_init",
+        "wp",
+        "wp_abilities_api_categories_init",
+        "wp_abilities_api_init",
+        "wp_loaded"
+      ]
+    },
+    {
+      "group": "admin",
+      "do": "drop",
+      "to": ["part:screen"],
+      "note": "Parts of WordPress's own admin screens. HAX draws the plugin's screen and settings form.",
+      "hooks": [
+        "admin_action_*",
+        "admin_bar_menu",
+        "admin_body_class",
+        "admin_enqueue_scripts",
+        "admin_footer",
+        "admin_footer-*",
+        "admin_footer_text",
+        "admin_head",
+        "admin_head-*",
+        "admin_menu",
+        "admin_notices",
+        "admin_page_access_denied",
+        "admin_print_footer_scripts",
+        "admin_print_scripts",
+        "admin_print_scripts-*",
+        "admin_print_styles",
+        "admin_print_styles-*",
+        "admin_title",
+        "adminmenu",
+        "after_plugin_row",
+        "after_plugin_row_*",
+        "all_admin_notices",
+        "attachment_fields_to_edit",
+        "block_editor_meta_box_hidden_fields",
+        "bulk_actions-*",
+        "bulk_edit_custom_box",
+        "bulk_post_updated_messages",
+        "custom_menu_order",
+        "dashboard_glance_items",
+        "default_hidden_columns",
+        "disable_months_dropdown",
+        "display_post_states",
+        "edit_form_after_title",
+        "edit_form_top",
+        "enter_title_here",
+        "filter_block_editor_meta_boxes",
+        "get_edit_post_link",
+        "get_media_item_args",
+        "get_sample_permalink_html",
+        "get_user_option_*",
+        "handle_bulk_actions-*",
+        "heartbeat_received",
+        "image_size_names_choose",
+        "in_admin_footer",
+        "in_admin_header",
+        "in_plugin_update_message-*",
+        "in_widget_form",
+        "manage_*",
+        "media_buttons",
+        "media_view_strings",
+        "menu_order",
+        "months_dropdown_results",
+        "network_admin_menu",
+        "network_admin_notices",
+        "network_admin_plugin_action_links",
+        "network_admin_plugin_action_links_*",
+        "page_row_actions",
+        "parent_file",
+        "plugin_action_links",
+        "plugin_action_links_*",
+        "plugin_row_meta",
+        "post_row_actions",
+        "post_search_columns",
+        "post_submitbox_misc_actions",
+        "post_submitbox_start",
+        "post_updated_messages",
+        "postbox_classes_*",
+        "pre_current_active_plugins",
+        "profile_personal_options",
+        "quick_edit_custom_box",
+        "redirect_post_location",
+        "removable_query_args",
+        "restrict_manage_posts",
+        "restrict_manage_users",
+        "screen_settings",
+        "set-screen-option",
+        "set_screen_option_*",
+        "show_admin_bar",
+        "submenu_file",
+        "tool_box",
+        "update_footer",
+        "update_wpmu_options",
+        "user_row_actions",
+        "user_search_columns",
+        "views_edit-*",
+        "wp_admin_page_not_found",
+        "wp_before_admin_bar_render",
+        "wp_dashboard_setup",
+        "wp_edit_nav_menu_walker",
+        "wp_nav_menu_item_custom_fields",
+        "wp_network_dashboard_setup",
+        "wp_setup_nav_menu_item",
+        "wp_terms_checklist_args",
+        "wpmu_options"
+      ]
+    },
+    {
+      "group": "admin",
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "A form for values kept on a page.",
+      "hooks": [
+        "*_add_form_fields",
+        "*_edit_form",
+        "*_edit_form_fields",
+        "add_meta_boxes",
+        "add_meta_boxes_*"
+      ]
+    },
+    {
+      "group": "editor",
+      "do": "drop",
+      "to": ["part:elements"],
+      "note": "WordPress's editors. A HAX element describes its own form.",
+      "hooks": [
+        "block_categories_all",
+        "block_editor_settings",
+        "block_editor_settings_all",
+        "block_type_metadata",
+        "block_type_metadata_settings",
+        "customize_controls_enqueue_scripts",
+        "customize_controls_init",
+        "customize_dynamic_partial_args",
+        "customize_preview_init",
+        "customize_save",
+        "customize_save_after",
+        "enqueue_block_assets",
+        "enqueue_block_editor_assets",
+        "gutenberg_can_edit_post",
+        "gutenberg_can_edit_post_type",
+        "hooked_block_types",
+        "mce_buttons",
+        "mce_buttons_2",
+        "mce_external_plugins",
+        "quicktags_settings",
+        "register_block_type_args",
+        "teeny_mce_buttons",
+        "teeny_mce_plugins",
+        "the_editor_content",
+        "tiny_mce_before_init",
+        "tiny_mce_plugins",
+        "use_block_editor_for_post",
+        "use_block_editor_for_post_type",
+        "user_can_richedit",
+        "widget_customizer_setting_args",
+        "widget_types_to_hide_from_legacy_widget_block"
+      ]
+    },
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": [],
+      "note": "WordPress's own upkeep: updates, health checks and networks of sites.",
+      "hooks": [
+        "activate_blog",
+        "allowed_themes",
+        "auto_update_plugin",
+        "auto_update_theme",
+        "block_local_requests",
+        "clean_user_cache",
+        "cron_schedules",
+        "debug_information",
+        "default_site_option_*",
+        "deleted_plugin",
+        "doing_it_wrong_trigger_error",
+        "extra_plugin_headers",
+        "filesystem_method",
+        "http_request_args",
+        "http_request_timeout",
+        "load_textdomain_mofile",
+        "plugin_auto_update_setting_html",
+        "plugins_api",
+        "pre_http_request",
+        "pre_set_site_transient_update_plugins",
+        "registered_post_type",
+        "registered_taxonomy",
+        "site_status_tests",
+        "site_transient_update_plugins",
+        "switch_blog",
+        "uninstall_*",
+        "unregistered_post_type",
+        "unregistered_taxonomy",
+        "update_site_option_*",
+        "upgrader_pre_download",
+        "upgrader_source_selection",
+        "wp_die_handler",
+        "wp_initialize_site",
+        "wp_upgrade",
+        "wpmu_activate_user",
+        "wpmu_drop_tables",
+        "wpmu_new_blog"
+      ]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.install", "hook:plugin.after.enable"],
+      "hooks": ["activate_*", "activated_plugin"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.disable"],
+      "hooks": ["deactivate_*", "deactivated_plugin"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.upgrade"],
+      "hooks": ["upgrader_process_complete"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.save"],
+      "hooks": ["pre_post_update", "rest_pre_insert_*", "wp_insert_post_data"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.save"],
+      "note": "For the plugin's own records: entity.after.create and entity.after.update.",
+      "hooks": [
+        "_wp_put_post_revision",
+        "added_post_meta",
+        "deleted_post_meta",
+        "deleted_term_relationships",
+        "edit_post",
+        "future_to_publish",
+        "new_to_trash",
+        "post_updated",
+        "publish_future_post",
+        "publish_phone",
+        "publish_post",
+        "rest_after_insert_*",
+        "save_post",
+        "save_post_*",
+        "set_object_terms",
+        "transition_post_status",
+        "updated_post_meta",
+        "wp_after_insert_post",
+        "wp_insert_post",
+        "wp_restore_post_revision"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.delete"],
+      "hooks": [
+        "before_delete_post",
+        "pre_delete_post",
+        "pre_trash_post",
+        "wp_trash_post"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.delete"],
+      "hooks": ["delete_post", "deleted_post", "trash_post", "trashed_post"]
+    },
+    {
+      "group": "pages",
+      "do": "drop",
+      "to": ["core:trash"],
+      "note": "Bringing a page back saves it, which fires page.after.save.",
+      "hooks": ["untrash_post", "untrashed_post", "wp_untrash_post_status"]
+    },
+    {
+      "group": "pages",
+      "do": "drop",
+      "to": [],
+      "note": "There is no object cache to keep in step, and page history is core.",
+      "hooks": [
+        "_wp_post_revision_field_*",
+        "_wp_post_revision_fields",
+        "clean_post_cache",
+        "clean_term_cache",
+        "updated_post_cache",
+        "wp_post_revision_meta_keys",
+        "wp_save_post_revision_check_for_changes",
+        "wp_save_post_revision_post_has_changed"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:manifest.after.save"],
+      "note": "Tags are kept with the pages that have them.",
+      "hooks": [
+        "create_*",
+        "create_term",
+        "created_*",
+        "created_term",
+        "delete_category",
+        "delete_post_tag",
+        "delete_term",
+        "edit_category",
+        "edit_term",
+        "edited_*",
+        "edited_term"
+      ]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.before.save"],
+      "hooks": [
+        "attachment_fields_to_save",
+        "upload_mimes",
+        "wp_check_filetype_and_ext",
+        "wp_handle_sideload_prefilter",
+        "wp_handle_upload",
+        "wp_handle_upload_prefilter"
+      ]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.save"],
+      "hooks": [
+        "add_attachment",
+        "edit_attachment",
+        "wp_generate_attachment_metadata"
+      ]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.delete"],
+      "hooks": ["delete_attachment"]
+    },
+    {
+      "group": "files",
+      "do": "drop",
+      "to": ["core:files", "core:image-variants"],
+      "note": "Core keeps the files and makes the sizes.",
+      "hooks": [
+        "attachment_link",
+        "big_image_size_threshold",
+        "fallback_intermediate_image_sizes",
+        "image_get_intermediate_size",
+        "intermediate_image_sizes",
+        "intermediate_image_sizes_advanced",
+        "upload_dir",
+        "wp_prepare_attachment_for_js",
+        "wp_read_audio_metadata",
+        "wp_read_video_metadata",
+        "wp_unique_filename"
+      ]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.after.save"],
+      "hooks": [
+        "add_option_*",
+        "added_option",
+        "update_option",
+        "update_option_*",
+        "updated_option"
+      ]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.before.save"],
+      "hooks": ["pre_update_option", "pre_update_option_*", "sanitize_option_*"]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.after.read"],
+      "hooks": ["default_option_*", "option_*", "pre_option_*"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.head"],
+      "note": "A script or style that belongs to a block comes with its element instead.",
+      "hooks": [
+        "embed_head",
+        "wp_enqueue_scripts",
+        "wp_head",
+        "wp_print_scripts",
+        "wp_print_styles",
+        "wp_resource_hints"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.after.body"],
+      "hooks": ["wp_footer", "wp_print_footer_scripts"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.body"],
+      "hooks": ["wp_body_open"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "hooks": [
+        "block_bindings_source_value",
+        "comment_text",
+        "pre_do_shortcode_tag",
+        "pre_render_block",
+        "render_block",
+        "render_block_*",
+        "render_block_data",
+        "shortcode_atts_*",
+        "term_description",
+        "the_content",
+        "the_excerpt",
+        "the_title",
+        "widget_block_content"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.head"],
+      "note": "Titles and robots tags are set in core; change them only for a reason core has no setting for.",
+      "hooks": [
+        "document_title_parts",
+        "pre_get_document_title",
+        "wp_robots",
+        "wp_title"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["core:redirects"],
+      "hooks": [
+        "allowed_redirect_hosts",
+        "do_redirect_guess_404_permalink",
+        "redirect_canonical",
+        "wp_redirect"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["core:sitemap", "hook:rebuild.after"],
+      "hooks": ["robots_txt", "wp_sitemaps_*", "wp_sitemaps_posts_query_args"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": [],
+      "note": "Changes to markup WordPress writes. An element writes its own.",
+      "hooks": [
+        "*_template_hierarchy",
+        "block_core_breadcrumbs_items",
+        "block_core_navigation_render_inner_blocks",
+        "body_class",
+        "default_wp_template_part_areas",
+        "dynamic_sidebar_params",
+        "embed_content",
+        "embed_content_meta",
+        "embed_oembed_discover",
+        "embed_oembed_html",
+        "embed_template",
+        "excerpt_length",
+        "get_search_form",
+        "get_search_query",
+        "get_the_archive_title_prefix",
+        "list_cats",
+        "nav_menu_css_class",
+        "next_post_link",
+        "next_post_rel_link",
+        "oembed_request_post_id",
+        "oembed_response_data",
+        "oembed_result",
+        "paginate_links",
+        "plsr_speculation_rules_href_exclude_paths",
+        "post_class",
+        "post_type_archive_title",
+        "previous_post_link",
+        "previous_post_rel_link",
+        "private_title_format",
+        "protected_title_format",
+        "safe_style_css",
+        "script_loader_src",
+        "script_loader_tag",
+        "style_loader_tag",
+        "widget_update_callback",
+        "wp_generate_tag_cloud_data",
+        "wp_get_attachment_image_attributes",
+        "wp_get_nav_menu_items",
+        "wp_img_tag_add_auto_sizes",
+        "wp_kses_allowed_html",
+        "wp_nav_menu_objects",
+        "wp_speculation_rules_href_exclude_paths"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["core:themes", "core:templates"],
+      "note": "Theme files. A HAX theme, a template or an element takes their place.",
+      "hooks": [
+        "after_switch_theme",
+        "archive_template",
+        "comments_template",
+        "get_block_template",
+        "get_block_templates",
+        "pre_get_block_file_template",
+        "single_template",
+        "switch_theme",
+        "template_include",
+        "wp_update_nav_menu"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "review",
+      "to": ["hook:render.before", "hook:rest.before.request"],
+      "note": "Anything can happen here before a page is sent: a redirect, a check of who may read it, a file download.",
+      "hooks": [
+        "do_feed_*",
+        "get_the_excerpt",
+        "nocache_headers",
+        "posts_results",
+        "pre_handle_404",
+        "send_headers",
+        "status_header",
+        "template_redirect",
+        "wp_headers"
+      ]
+    },
+    {
+      "group": "addresses",
+      "do": "drop",
+      "to": ["core:outline"],
+      "note": "Addresses come from the page tree.",
+      "hooks": [
+        "generate_rewrite_rules",
+        "old_slug_redirect_post_id",
+        "page_link",
+        "post_link",
+        "post_type_link",
+        "query_vars",
+        "request",
+        "rewrite_rules_array",
+        "term_link",
+        "wp_unique_post_slug"
+      ]
+    },
+    {
+      "group": "queries",
+      "do": "review",
+      "to": ["plugin:views"],
+      "note": "Changes to a database query. There is none: a list of pages comes from views, and what the change was for has to be read from the code.",
+      "hooks": [
+        "add_post_metadata",
+        "add_user_metadata",
+        "comment_feed_where",
+        "date_query_valid_columns",
+        "get_next_post_where",
+        "get_post_metadata",
+        "get_previous_post_where",
+        "get_terms",
+        "get_user_metadata",
+        "parse_query",
+        "posts_*",
+        "pre_get_comments",
+        "pre_get_posts",
+        "pre_user_query",
+        "query_loop_block_query_vars",
+        "rest_*_query",
+        "rest_attachment_query",
+        "rest_post_collection_params",
+        "rest_user_query",
+        "split_the_query",
+        "terms_clauses",
+        "the_posts",
+        "update_post_metadata",
+        "update_user_metadata",
+        "wp_count_comments"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["part:operations"],
+      "hooks": [
+        "admin_post_*",
+        "admin_post_nopriv_*",
+        "rest_api_init",
+        "wp_ajax_*",
+        "wp_ajax_nopriv_*"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["hook:rest.before.request"],
+      "hooks": [
+        "rest_authentication_errors",
+        "rest_pre_dispatch",
+        "rest_request_before_callbacks",
+        "wp_before_execute_ability"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["hook:rest.after.request"],
+      "hooks": [
+        "rest_post_dispatch",
+        "rest_pre_serve_request",
+        "rest_prepare_*",
+        "rest_request_after_callbacks",
+        "wp_after_execute_ability"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "drop",
+      "to": [],
+      "hooks": ["rest_allowed_cors_headers", "rest_endpoints", "xmlrpc_*"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.login"],
+      "hooks": ["set_logged_in_cookie", "wp_login"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.login"],
+      "hooks": ["authenticate", "wp_authenticate_user"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.logout"],
+      "hooks": ["wp_logout"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.export"],
+      "note": "Or the contract privacy.export.",
+      "hooks": ["wp_privacy_personal_data_exporters"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.erase"],
+      "note": "Or the contract privacy.delete.",
+      "hooks": ["wp_privacy_personal_data_erasers"]
+    },
+    {
+      "group": "people",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet.",
+      "hooks": [
+        "editable_roles",
+        "get_role_list",
+        "map_meta_cap",
+        "role_has_cap",
+        "set_current_user",
+        "user_has_cap",
+        "wp_roles_init"
+      ]
+    },
+    {
+      "group": "people",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX sites keep no list of people yet.",
+      "hooks": [
+        "added_existing_user",
+        "added_user_meta",
+        "delete_user",
+        "deleted_user",
+        "deleted_user_meta",
+        "edit_user_profile",
+        "edit_user_profile_update",
+        "invite_user",
+        "login_form_*",
+        "login_form_register",
+        "login_redirect",
+        "login_url",
+        "logout_url",
+        "lostpassword_form",
+        "make_ham_user",
+        "make_spam_user",
+        "personal_options",
+        "personal_options_update",
+        "profile_update",
+        "register_form",
+        "registration_errors",
+        "remove_user_from_blog",
+        "retrieve_password_message",
+        "show_user_profile",
+        "signup_user_meta",
+        "update_user_meta",
+        "user_new_form",
+        "user_register",
+        "wp_login_errors"
+      ]
+    },
+    {
+      "group": "comments",
+      "do": "map",
+      "to": ["plugin:comments"],
+      "hooks": [
+        "comment_form",
+        "comment_form_*",
+        "comment_form_field_comment",
+        "comment_post",
+        "comments_open",
+        "edit_comment",
+        "get_comment_author",
+        "get_comment_author_url",
+        "get_comment_excerpt",
+        "get_comment_text",
+        "pingback_post",
+        "post_password_required",
+        "pre_comment_approved",
+        "preprocess_comment",
+        "trackback_post",
+        "transition_comment_status",
+        "wp_insert_comment",
+        "wp_update_comment_data"
+      ]
+    },
+    {
+      "group": "mail",
+      "do": "drop",
+      "to": ["core:mail"],
+      "note": "Core sends the mail and says who it is from.",
+      "hooks": [
+        "phpmailer_init",
+        "pre_wp_mail",
+        "wp_mail",
+        "wp_mail_content_type",
+        "wp_mail_failed",
+        "wp_mail_from",
+        "wp_mail_from_name"
+      ]
+    },
+    {
+      "group": "languages",
+      "do": "drop",
+      "to": ["core:languages"],
+      "note": "Words come from the plugin's locale files.",
+      "hooks": [
+        "determine_locale",
+        "gettext",
+        "gettext_*",
+        "locale",
+        "ngettext",
+        "pre_determine_locale"
+      ]
+    }
+  ],
+  "others": {
+    "woocommerce_": "woocommerce",
+    "woocommerce/": "woocommerce",
+    "wc_": "woocommerce",
+    "elementor/": "elementor",
+    "wpseo_": "wordpress-seo",
+    "acf/": "advanced-custom-fields",
+    "wpml_": "sitepress-multilingual-cms",
+    "pll_": "polylang",
+    "bp_": "buddypress",
+    "bbp_": "bbpress",
+    "wpcf7_": "contact-form-7",
+    "edd_": "easy-digital-downloads",
+    "tribe_": "the-events-calendar",
+    "jetpack_": "jetpack",
+    "akismet_": "akismet",
+    "action_scheduler_": "action-scheduler",
+    "qtranslate_": "qtranslate",
+    "wp_super_cache_": "wp-super-cache",
+    "w3tc_": "w3-total-cache",
+    "rocket_": "wp-rocket",
+    "themeisle_": "themeisle-sdk",
+    "themeisle-sdk/": "themeisle-sdk",
+    "themesle_": "themeisle-sdk",
+    "groups_": "buddypress",
+    "icl_": "sitepress-multilingual-cms",
+    "trp_": "translatepress-multilingual",
+    "mcp_adapter_": "mcp-adapter",
+    "wordfence_": "wordfence",
+    "graphql_": "wp-graphql"
+  }
+}

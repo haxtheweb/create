@@ -1,0 +1,715 @@
+{
+  "plugins": [
+    {
+      "id": "advanced-custom-fields",
+      "set": "seed",
+      "repository": "https://github.com/AdvancedCustomFields/acf",
+      "commit": "fdca5a780cd66794657d12e43943aa2189cea4ae",
+      "found": {
+        "declares": {
+          "ability": 1,
+          "adminScreen": 9,
+          "cliCommand": 1,
+          "field": 1,
+          "metaBox": 7,
+          "postStatus": 1,
+          "postType": 6,
+          "schedule": 2,
+          "shortcode": 1,
+          "taxonomy": 2
+        },
+        "hooks": {
+          "uses": 255,
+          "map": 72,
+          "drop": 151,
+          "review": 15,
+          "others": 3,
+          "unknown": 14,
+          "answered": 88,
+          "own": 135
+        },
+        "left": 19
+      }
+    },
+    {
+      "id": "bbpress",
+      "set": "seed",
+      "repository": "https://github.com/bbpress/bbPress",
+      "commit": "a2628ad3487711eaf352748389d1e4989b9d0b5b",
+      "found": {
+        "declares": {
+          "address": 27,
+          "adminScreen": 6,
+          "block": 17,
+          "cliCommand": 10,
+          "field": 12,
+          "metaBox": 14,
+          "postStatus": 4,
+          "postType": 3,
+          "schedule": 1,
+          "setting": 2,
+          "shortcode": 1,
+          "table": 1,
+          "taxonomy": 2,
+          "widget": 7
+        },
+        "hooks": {
+          "uses": 299,
+          "map": 94,
+          "drop": 126,
+          "review": 45,
+          "others": 31,
+          "unknown": 3,
+          "answered": 83,
+          "own": 566
+        },
+        "left": 38
+      }
+    },
+    {
+      "id": "contact-form-7",
+      "set": "seed",
+      "repository": "https://github.com/rocklobster-in/contact-form-7",
+      "commit": "5d4a44326f29502b97ce561f6bf77c2b718ce654",
+      "found": {
+        "declares": {
+          "adminScreen": 5,
+          "block": 1,
+          "dashboardWidget": 1,
+          "postType": 1,
+          "restRoute": 5,
+          "shortcode": 2
+        },
+        "hooks": {
+          "uses": 29,
+          "map": 10,
+          "drop": 17,
+          "review": 1,
+          "others": 0,
+          "unknown": 1,
+          "answered": 93,
+          "own": 114
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "classic-editor",
+      "set": "seed",
+      "repository": "https://github.com/WordPress/classic-editor",
+      "commit": "bb8d0cc7bfafa7458d90503c44e3c7723cb7324c",
+      "found": {
+        "declares": {
+          "metaBox": 1,
+          "setting": 2
+        },
+        "hooks": {
+          "uses": 31,
+          "map": 1,
+          "drop": 27,
+          "review": 3,
+          "others": 0,
+          "unknown": 0,
+          "answered": 90,
+          "own": 0
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "duplicate-post",
+      "set": "seed",
+      "repository": "https://github.com/enricobattocchi/duplicate-post",
+      "commit": "58a35bcbcfc2aafed885e987f41f1257ee83cb07",
+      "found": {
+        "declares": {
+          "ability": 3,
+          "adminScreen": 1,
+          "cliCommand": 3,
+          "metaBox": 1,
+          "postStatus": 1,
+          "restRoute": 4,
+          "setting": 3
+        },
+        "hooks": {
+          "uses": 94,
+          "map": 21,
+          "drop": 67,
+          "review": 1,
+          "others": 4,
+          "unknown": 1,
+          "answered": 97,
+          "own": 8
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "easy-digital-downloads",
+      "set": "seed",
+      "repository": "https://github.com/awesomemotive/easy-digital-downloads",
+      "commit": "a64aa61e7c4ec93d9ab722df95dc2ec6c536ebe4",
+      "found": {
+        "declares": {
+          "ability": 2,
+          "address": 3,
+          "adminScreen": 7,
+          "block": 22,
+          "blockPattern": 1,
+          "cliCommand": 3,
+          "dashboardWidget": 1,
+          "field": 22,
+          "metaBox": 2,
+          "postType": 1,
+          "restRoute": 15,
+          "role": 4,
+          "schedule": 3,
+          "setting": 6,
+          "shortcode": 14,
+          "table": 2,
+          "taxonomy": 2,
+          "widget": 3
+        },
+        "hooks": {
+          "uses": 458,
+          "map": 161,
+          "drop": 225,
+          "review": 56,
+          "others": 3,
+          "unknown": 13,
+          "answered": 84,
+          "own": 497
+        },
+        "left": 36
+      }
+    },
+    {
+      "id": "otter-blocks",
+      "set": "seed",
+      "repository": "https://github.com/Codeinwp/otter-blocks",
+      "commit": "b451bc85c34aac729383c422dddf7665917c1b7c",
+      "found": {
+        "declares": {
+          "ability": 3,
+          "adminScreen": 6,
+          "block": 65,
+          "blockPattern": 4,
+          "dashboardWidget": 1,
+          "field": 1,
+          "metaBox": 5,
+          "postStatus": 2,
+          "postType": 1,
+          "restRoute": 45,
+          "schedule": 2,
+          "setting": 40
+        },
+        "hooks": {
+          "uses": 259,
+          "map": 104,
+          "drop": 133,
+          "review": 11,
+          "others": 6,
+          "unknown": 5,
+          "answered": 93,
+          "own": 89
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "redirection",
+      "set": "seed",
+      "repository": "https://github.com/johngodley/redirection",
+      "commit": "011d4cd84dddf34468d2f40901700029e5511915",
+      "found": {
+        "declares": {
+          "ability": 1,
+          "adminScreen": 1,
+          "cliCommand": 1,
+          "restRoute": 34,
+          "schedule": 1,
+          "shortcode": 2,
+          "table": 4
+        },
+        "hooks": {
+          "uses": 67,
+          "map": 19,
+          "drop": 34,
+          "review": 10,
+          "others": 2,
+          "unknown": 2,
+          "answered": 82,
+          "own": 38
+        },
+        "left": 5
+      }
+    },
+    {
+      "id": "wp-super-cache",
+      "set": "seed",
+      "repository": "https://github.com/Automattic/wp-super-cache",
+      "commit": "cae0d0e550608add3da92262017c353edd324924",
+      "found": {
+        "declares": {
+          "adminScreen": 2,
+          "restRoute": 7,
+          "schedule": 2,
+          "setting": 5
+        },
+        "hooks": {
+          "uses": 69,
+          "map": 26,
+          "drop": 31,
+          "review": 4,
+          "others": 0,
+          "unknown": 8,
+          "answered": 82,
+          "own": 16
+        },
+        "left": 11
+      }
+    },
+    {
+      "id": "the-events-calendar",
+      "set": "seed",
+      "repository": "https://github.com/the-events-calendar/the-events-calendar",
+      "commit": "e9796ff1c6e84e408666535b42b8d2167edf931e",
+      "found": {
+        "declares": {
+          "adminScreen": 5,
+          "cliCommand": 1,
+          "dashboardWidget": 1,
+          "field": 35,
+          "metaBox": 8,
+          "postStatus": 6,
+          "postType": 7,
+          "restRoute": 4,
+          "schedule": 4,
+          "setting": 2,
+          "shortcode": 1,
+          "table": 2,
+          "taxonomy": 1
+        },
+        "hooks": {
+          "uses": 484,
+          "map": 134,
+          "drop": 227,
+          "review": 51,
+          "others": 21,
+          "unknown": 51,
+          "answered": 78,
+          "own": 497
+        },
+        "left": 63
+      }
+    },
+    {
+      "id": "woocommerce",
+      "set": "seed",
+      "repository": "https://github.com/woocommerce/woocommerce",
+      "commit": "b3b7e1cce4af1967be748d0db7bbfb3c2e2caefb",
+      "folder": "plugins/woocommerce",
+      "found": {
+        "declares": {
+          "ability": 1,
+          "address": 11,
+          "adminScreen": 19,
+          "block": 175,
+          "blockPattern": 14,
+          "cliCommand": 24,
+          "dashboardWidget": 3,
+          "field": 6,
+          "imageSize": 4,
+          "metaBox": 18,
+          "postStatus": 2,
+          "postType": 6,
+          "restRoute": 321,
+          "role": 2,
+          "schedule": 12,
+          "setting": 49,
+          "shortcode": 9,
+          "table": 39,
+          "taxonomy": 9,
+          "widget": 15
+        },
+        "hooks": {
+          "uses": 1381,
+          "map": 381,
+          "drop": 672,
+          "review": 157,
+          "others": 18,
+          "unknown": 153,
+          "answered": 77,
+          "own": 1113
+        },
+        "left": 171
+      }
+    },
+    {
+      "id": "wordpress-seo",
+      "set": "seed",
+      "repository": "https://github.com/Yoast/wordpress-seo",
+      "commit": "b56a995ff7ed60a1d0c6395c1a5c7b6f8fab693f",
+      "found": {
+        "declares": {
+          "ability": 1,
+          "adminScreen": 9,
+          "block": 4,
+          "cliCommand": 1,
+          "dashboardWidget": 2,
+          "field": 1,
+          "metaBox": 1,
+          "restRoute": 71,
+          "role": 1,
+          "schedule": 8,
+          "setting": 3,
+          "shortcode": 1,
+          "table": 1
+        },
+        "hooks": {
+          "uses": 470,
+          "map": 121,
+          "drop": 257,
+          "review": 41,
+          "others": 6,
+          "unknown": 45,
+          "answered": 81,
+          "own": 89
+        },
+        "left": 60
+      }
+    },
+    {
+      "id": "antispam-bee",
+      "set": "fresh",
+      "repository": "https://github.com/pluginkollektiv/antispam-bee",
+      "commit": "f41d178cc312399632287d0dc4416e4497855e3e",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "dashboardWidget": 1,
+          "schedule": 1,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 37,
+          "map": 7,
+          "drop": 22,
+          "review": 3,
+          "others": 0,
+          "unknown": 5,
+          "answered": 78,
+          "own": 2
+        },
+        "left": 7
+      }
+    },
+    {
+      "id": "breadcrumb-navxt",
+      "set": "fresh",
+      "repository": "https://github.com/mtekk/Breadcrumb-NavXT",
+      "commit": "8a2c3e825efe9c79a0b14d4cf9648bfbf03073be",
+      "found": {
+        "declares": {
+          "adminScreen": 2,
+          "block": 1,
+          "restRoute": 1,
+          "setting": 2,
+          "widget": 1
+        },
+        "hooks": {
+          "uses": 31,
+          "map": 4,
+          "drop": 26,
+          "review": 0,
+          "others": 0,
+          "unknown": 1,
+          "answered": 96,
+          "own": 3
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "buddypress",
+      "set": "fresh",
+      "repository": "https://github.com/buddypress/buddypress",
+      "commit": "5136f712449c90617fc14fa97db7190ce4053e0d",
+      "found": {
+        "declares": {
+          "address": 1,
+          "adminScreen": 22,
+          "block": 15,
+          "field": 2,
+          "metaBox": 18,
+          "postType": 3,
+          "region": 1,
+          "restRoute": 41,
+          "schedule": 1,
+          "setting": 17,
+          "table": 20,
+          "taxonomy": 1
+        },
+        "hooks": {
+          "uses": 460,
+          "map": 106,
+          "drop": 146,
+          "review": 47,
+          "others": 1,
+          "unknown": 160,
+          "answered": 55,
+          "own": 1119
+        },
+        "left": 107
+      }
+    },
+    {
+      "id": "code-snippets",
+      "set": "fresh",
+      "repository": "https://github.com/codesnippetspro/code-snippets",
+      "commit": "af03b82e31373d33afed1f9967ff29502595536e",
+      "found": {
+        "declares": {
+          "adminScreen": 6,
+          "restRoute": 31,
+          "setting": 2,
+          "shortcode": 2,
+          "table": 1
+        },
+        "hooks": {
+          "uses": 88,
+          "map": 17,
+          "drop": 57,
+          "review": 1,
+          "others": 3,
+          "unknown": 10,
+          "answered": 87,
+          "own": 16
+        },
+        "left": 11
+      }
+    },
+    {
+      "id": "mailchimp-for-wp",
+      "set": "fresh",
+      "repository": "https://github.com/ibericode/mailchimp-for-wordpress",
+      "commit": "a91591b3eb06aaafab9c91183e4c5254324f1da2",
+      "found": {
+        "declares": {
+          "adminScreen": 2,
+          "block": 2,
+          "cliCommand": 1,
+          "postType": 1,
+          "restRoute": 1,
+          "schedule": 1,
+          "setting": 2,
+          "shortcode": 2,
+          "widget": 1
+        },
+        "hooks": {
+          "uses": 139,
+          "map": 22,
+          "drop": 35,
+          "review": 8,
+          "others": 25,
+          "unknown": 49,
+          "answered": 58,
+          "own": 158
+        },
+        "left": 46
+      }
+    },
+    {
+      "id": "polylang",
+      "set": "fresh",
+      "repository": "https://github.com/polylang/polylang",
+      "commit": "8395c6aa24b4f2cfdf374149ce492f51adfe9d0e",
+      "found": {
+        "declares": {
+          "adminScreen": 2,
+          "block": 2,
+          "field": 1,
+          "metaBox": 3,
+          "postType": 1,
+          "restRoute": 4,
+          "schedule": 1,
+          "setting": 3,
+          "taxonomy": 4,
+          "widget": 2
+        },
+        "hooks": {
+          "uses": 369,
+          "map": 91,
+          "drop": 123,
+          "review": 25,
+          "others": 36,
+          "unknown": 94,
+          "answered": 67,
+          "own": 91
+        },
+        "left": 90
+      }
+    },
+    {
+      "id": "popup-maker",
+      "set": "fresh",
+      "repository": "https://github.com/PopupMaker/Popup-Maker",
+      "commit": "65574f6bfa1637f4a0f53a9b3f7a9a24f2cc1271",
+      "found": {
+        "declares": {
+          "adminScreen": 3,
+          "block": 3,
+          "dashboardWidget": 1,
+          "field": 1,
+          "metaBox": 4,
+          "postType": 3,
+          "restRoute": 9,
+          "schedule": 3,
+          "setting": 4,
+          "shortcode": 1,
+          "taxonomy": 2
+        },
+        "hooks": {
+          "uses": 323,
+          "map": 89,
+          "drop": 162,
+          "review": 8,
+          "others": 9,
+          "unknown": 55,
+          "answered": 80,
+          "own": 193
+        },
+        "left": 56
+      }
+    },
+    {
+      "id": "safe-svg",
+      "set": "fresh",
+      "repository": "https://github.com/10up/safe-svg",
+      "commit": "76c3ab62a957a5c702c91ab7c2e75d4751b71e0a",
+      "found": {
+        "declares": {
+          "block": 1,
+          "restRoute": 1,
+          "setting": 2
+        },
+        "hooks": {
+          "uses": 34,
+          "map": 14,
+          "drop": 14,
+          "review": 0,
+          "others": 0,
+          "unknown": 6,
+          "answered": 82,
+          "own": 0
+        },
+        "left": 6
+      }
+    },
+    {
+      "id": "tablepress",
+      "set": "fresh",
+      "repository": "https://github.com/TablePress/TablePress",
+      "commit": "13bd00b29e58fa56af46d3adf1988cc96e237a50",
+      "found": {
+        "declares": {
+          "adminScreen": 3,
+          "block": 1,
+          "metaBox": 1,
+          "postType": 1,
+          "shortcode": 2
+        },
+        "hooks": {
+          "uses": 43,
+          "map": 5,
+          "drop": 25,
+          "review": 2,
+          "others": 2,
+          "unknown": 9,
+          "answered": 74,
+          "own": 2
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "two-factor",
+      "set": "fresh",
+      "repository": "https://github.com/WordPress/two-factor",
+      "commit": "b4b19797035f036191d5830c17cc96a790957c75",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "cliCommand": 1,
+          "restRoute": 2
+        },
+        "hooks": {
+          "uses": 42,
+          "map": 11,
+          "drop": 11,
+          "review": 9,
+          "others": 0,
+          "unknown": 11,
+          "answered": 52,
+          "own": 16
+        },
+        "left": 17
+      }
+    },
+    {
+      "id": "wp-crontrol",
+      "set": "fresh",
+      "repository": "https://github.com/johnbillion/wp-crontrol",
+      "commit": "da0e742383392218f20aea187c53f263de75b99a",
+      "found": {
+        "declares": {
+          "ability": 1,
+          "adminScreen": 8,
+          "cliCommand": 1,
+          "schedule": 4,
+          "setting": 1,
+          "table": 1
+        },
+        "hooks": {
+          "uses": 61,
+          "map": 3,
+          "drop": 39,
+          "review": 0,
+          "others": 2,
+          "unknown": 17,
+          "answered": 72,
+          "own": 22
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "wp-mail-smtp",
+      "set": "fresh",
+      "repository": "https://github.com/awesomemotive/WP-Mail-SMTP",
+      "commit": "ba352b696d17ade14ade125151f2df644eb40172",
+      "found": {
+        "declares": {
+          "adminScreen": 10,
+          "cliCommand": 4,
+          "dashboardWidget": 1,
+          "restRoute": 1,
+          "schedule": 1,
+          "setting": 7,
+          "table": 3
+        },
+        "hooks": {
+          "uses": 186,
+          "map": 50,
+          "drop": 117,
+          "review": 0,
+          "others": 7,
+          "unknown": 12,
+          "answered": 93,
+          "own": 50
+        },
+        "left": 2
+      }
+    }
+  ]
+}

@@ -72,6 +72,7 @@ import {
 } from "./lib/programs/waypoint-validate.js";
 import { runBackendCommand } from "./lib/programs/backend.js";
 import { runBlueprint } from "./lib/programs/blueprint.js";
+import { runPort } from "./lib/programs/port.js";
 import { runElmslnAudit } from "./lib/programs/elmsln-audit.js";
 import { runElmslnMigrate } from "./lib/programs/elmsln-migrate.js";
 import {
@@ -930,6 +931,22 @@ async function main() {
         options: { ...opts },
       };
     });
+  // haxtheweb/issues#3600: what another platform's plugins come to in HAX
+  program
+    .command("port")
+    .description(t("cliCmdPort"))
+    .argument("[action]", t("cliArgPortAction"))
+    .argument("[target]", t("cliArgPortTarget"))
+    .option("--platform <char>", t("cliOptPortPlatform"))
+    .option("--format <char>", t("cliOptPortFormat"))
+    .option("--out <char>", t("cliOptPortOut"))
+    .action((action, target, opts) => {
+      commandRun = {
+        command: "port",
+        arguments: { action: action || "scan", target: target },
+        options: { ...opts },
+      };
+    });
   // haxtheweb/issues#3495: which haxcms-nodejs local launches run
   program
     .command("backend")
@@ -1405,10 +1422,14 @@ async function main() {
     }
     process.exit(result.ok ? 0 : 1);
   }
-  if (commandRun.command === "blueprint") {
+  if (commandRun.command === "blueprint" || commandRun.command === "port") {
+    const isPort = commandRun.command === "port";
     let result;
     try {
-      result = await runBlueprint(commandRun, INVOCATION_CWD);
+      result = await (isPort ? runPort : runBlueprint)(
+        commandRun,
+        INVOCATION_CWD,
+      );
     } catch (e) {
       program.error(color.red(e.message));
     }
@@ -1424,7 +1445,9 @@ async function main() {
       const outFile = path.resolve(INVOCATION_CWD, commandRun.options.out);
       fs.writeFileSync(outFile, body);
       if (!isStructuredFormat(format)) {
-        writeData(t("blueprintWrote", { file: outFile }));
+        writeData(
+          t(isPort ? "portWrote" : "blueprintWrote", { file: outFile }),
+        );
       }
     } else {
       writeData(body);

@@ -1,0 +1,238 @@
+{
+  "core": {
+    "seo": {
+      "title": "Titles, descriptions, sharing tags, structured data, sitemap and llms.txt for every page",
+      "site": "/x/api/v1/site/seo"
+    },
+    "sitemap": {
+      "title": "sitemap.xml and other machine-readable files, written with the site",
+      "site": "/x/api/v1/site/updateAlternativeFormats"
+    },
+    "redirects": {
+      "title": "Old page addresses that keep working, live and static",
+      "site": "/x/api/v1/redirects"
+    },
+    "editor": {
+      "title": "Page building with blocks and layouts, in the page",
+      "site": "/x/api/v1/blocks"
+    },
+    "templates": {
+      "title": "Saved page and block layouts",
+      "site": "/x/api/v1/templates/{key}/use"
+    },
+    "regions": {
+      "title": "Header, footer and sidebar content for the whole site",
+      "site": "/x/api/v1/entities/{type}/{key}"
+    },
+    "outline": {
+      "title": "The page tree: menus, order, nesting and breadcrumbs",
+      "site": "/x/api/v1/site/outline"
+    },
+    "tags": {
+      "title": "Tags on pages, with lists of the pages that have them",
+      "site": "/x/api/v1/tags"
+    },
+    "search": {
+      "title": "Search of the site's own content",
+      "site": "/x/api/v1/search"
+    },
+    "files": {
+      "title": "File manager: folders, upload, replace, rename and where a file is used",
+      "site": "/x/api/v1/files"
+    },
+    "image-variants": {
+      "title": "Smaller and WebP copies of pictures, made when they are asked for",
+      "element": "simple-img"
+    },
+    "revisions": {
+      "title": "Page history: compare and restore",
+      "site": "/x/api/v1/items/{idOrSlug}/revisions"
+    },
+    "trash": {
+      "title": "Deleted pages can be brought back",
+      "site": "/x/api/v1/trash"
+    },
+    "reports": {
+      "title": "Reports on alt text, headings, links, reading level and stale pages",
+      "site": "/x/api/v1/reports"
+    },
+    "link-check": {
+      "title": "Broken link checks",
+      "site": "/x/api/v1/site/check-links"
+    },
+    "page-cache": {
+      "title": "Fast pages: plain files, with a page cache in haxcms-php",
+      "system": "/system/api/v1/configuration/performance"
+    },
+    "sign-in": {
+      "title": "Sign-in with password, passkey or emailed link, with limits on attempts",
+      "system": "/system/api/v1/user/passkeys"
+    },
+    "mail": {
+      "title": "Sending mail through your own mail server (SMTP)",
+      "system": "/system/api/v1/configuration/mail"
+    },
+    "scheduler": {
+      "title": "Scheduled jobs for core and plugins",
+      "system": "/system/api/v1/configuration/schedules"
+    },
+    "site-copy": {
+      "title": "Copy, archive, restore and download a whole site",
+      "system": "/system/api/v1/sites/{siteName}/archive"
+    },
+    "import": {
+      "title": "Import from WordPress, Drupal and other platforms, and from documents",
+      "system": "/system/api/v1/site/import/{platform}"
+    },
+    "workbench": {
+      "title": "One screen for all your sites",
+      "system": "/system/api/v1/sites"
+    },
+    "themes": {
+      "title": "Themes with settings",
+      "site": "/x/api/v1/themes/{themeName}/settings"
+    },
+    "languages": {
+      "title": "The interface in many languages",
+      "system": "/system/api/v1/languages"
+    },
+    "media-search": {
+      "title": "Search media sources from the editor",
+      "system": "/system/api/v1/integrations/app-store/providers/{provider}/search"
+    },
+    "consent": {
+      "title": "Asking before anything sends a visitor's data to somebody else",
+      "element": "hax-consent-gate"
+    },
+    "platform-updates": {
+      "title": "HAXcms version and update notices",
+      "system": "/system/api/v1/system/version"
+    },
+    "webmcp": {
+      "title": "Site tools for AI agents",
+      "site": "/x/api/v1/plugins/webmcp.json"
+    }
+  },
+  "parts": {
+    "entities": {
+      "title": "A kind of record of the plugin's own",
+      "file": "config/entities.yaml"
+    },
+    "stores": {
+      "title": "Where records are kept",
+      "file": "config/datastores.yaml"
+    },
+    "pageFields": {
+      "title": "Values kept on a page, with a form in the page's settings",
+      "file": "config/entities.yaml"
+    },
+    "settings": {
+      "title": "The settings form",
+      "file": "config/settings.schema.json"
+    },
+    "operations": {
+      "title": "API operations",
+      "file": "config/openapi.yaml"
+    },
+    "schedules": {
+      "title": "Jobs that run on a schedule",
+      "file": "plugin.yaml"
+    },
+    "elements": {
+      "title": "A block people place, or an element the plugin places",
+      "file": "registries/elements/"
+    },
+    "records": {
+      "title": "Ready-made records of another plugin",
+      "file": "registries/records/"
+    },
+    "screen": {
+      "title": "The plugin's own admin screen",
+      "file": "config/admin.yaml"
+    },
+    "dashboard": {
+      "title": "Entries and cards on admin screens",
+      "file": "registries/dashboard/"
+    },
+    "locales": {
+      "title": "Translations of the plugin's words",
+      "file": "registries/locales/"
+    },
+    "cli": {
+      "title": "Commands for the hax CLI",
+      "file": "registries/cli/"
+    },
+    "webmcp": {
+      "title": "Tools for AI agents",
+      "file": "registries/webmcp/"
+    },
+    "manifest": {
+      "title": "The manifest: name, version, dependencies, capabilities",
+      "file": "plugin.yaml"
+    }
+  },
+  "gaps": {
+    "commerce": {
+      "title": "Catalog, cart, checkout and orders"
+    },
+    "payments": {
+      "title": "Taking payments",
+      "issue": "https://github.com/haxtheweb/issues/issues/2090"
+    },
+    "roles": {
+      "title": "Roles and what each may do",
+      "issue": "https://github.com/haxtheweb/issues/issues/2479"
+    },
+    "multilingual": {
+      "title": "The same page in several languages",
+      "issue": "https://github.com/haxtheweb/issues/issues/3555"
+    },
+    "custom-fields": {
+      "title": "Adding fields to pages without writing a plugin"
+    },
+    "custom-types": {
+      "title": "Adding kinds of content without writing a plugin"
+    },
+    "scheduled-backup": {
+      "title": "Backups on a schedule, kept somewhere else"
+    },
+    "newsletter": {
+      "title": "Mailing lists and sending to them"
+    },
+    "popups": {
+      "title": "Messages that open over a page, by rule"
+    },
+    "chat": {
+      "title": "A chat or messaging button on every page"
+    },
+    "social-feed": {
+      "title": "Posts from a social media account shown on a page"
+    },
+    "outside-reviews": {
+      "title": "Reviews brought in from another service"
+    },
+    "search-console": {
+      "title": "Search Console and Ads figures beside the site's own"
+    },
+    "server-code": {
+      "title": "Running a site owner's own server code"
+    },
+    "form-payments": {
+      "title": "Forms that take a payment",
+      "issue": "https://github.com/haxtheweb/issues/issues/2090"
+    },
+    "form-logic": {
+      "title": "Forms with steps, conditions and calculations"
+    },
+    "forum": {
+      "title": "Discussion forums"
+    },
+    "membership": {
+      "title": "Pages only some people may read, sold or by group",
+      "issue": "https://github.com/haxtheweb/issues/issues/3583"
+    },
+    "translate-widget": {
+      "title": "Machine translation of a page for a visitor"
+    }
+  }
+}
