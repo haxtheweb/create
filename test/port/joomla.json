@@ -1,0 +1,617 @@
+{
+  "plugins": [
+    {
+      "id": "acy",
+      "set": "seed",
+      "repository": "https://github.com/acyba/acymailing",
+      "commit": "5a8f5ceedfc46da65ae8f8e77b541cb58271d762",
+      "found": {
+        "declares": {
+          "adminScreen": 14,
+          "dashboardWidget": 1,
+          "pageKind": 23,
+          "searchIndex": 1,
+          "setting": 3,
+          "table": 37
+        },
+        "hooks": {
+          "uses": 30,
+          "map": 9,
+          "drop": 4,
+          "review": 8,
+          "others": 2,
+          "unknown": 7,
+          "answered": 50,
+          "own": 302
+        },
+        "left": 9
+      }
+    },
+    {
+      "id": "allvideos",
+      "set": "seed",
+      "repository": "https://github.com/joomlaworks/allvideos",
+      "commit": "2f1bc554ca5414f00590717a3fd8d6edaa305097",
+      "found": {
+        "declares": {
+          "setting": 16
+        },
+        "hooks": {
+          "uses": 2,
+          "map": 2,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "cmc",
+      "set": "seed",
+      "repository": "https://github.com/compojoom/cmc",
+      "commit": "8b3cbad7ad955a2402d6d0a637f9c63b1bf791f7",
+      "found": {
+        "declares": {
+          "adminScreen": 4,
+          "block": 1,
+          "permission": 2,
+          "pluginType": 1,
+          "setting": 38,
+          "table": 4
+        },
+        "hooks": {
+          "uses": 10,
+          "map": 0,
+          "drop": 0,
+          "review": 4,
+          "others": 0,
+          "unknown": 6,
+          "answered": 0,
+          "own": 0
+        },
+        "left": 9
+      }
+    },
+    {
+      "id": "fabrik2",
+      "set": "seed",
+      "repository": "https://github.com/Fabrik/fabrik",
+      "commit": "4c41f4d9c3aab4d3f74c85115128297008626769",
+      "found": {
+        "declares": {
+          "adminScreen": 8,
+          "block": 2,
+          "dashboardWidget": 3,
+          "pageKind": 7,
+          "permission": 13,
+          "pluginType": 139,
+          "searchIndex": 1,
+          "setting": 115,
+          "table": 34
+        },
+        "hooks": {
+          "uses": 56,
+          "map": 34,
+          "drop": 7,
+          "review": 3,
+          "others": 0,
+          "unknown": 12,
+          "answered": 73,
+          "own": 168
+        },
+        "left": 14
+      }
+    },
+    {
+      "id": "jce",
+      "set": "seed",
+      "repository": "https://github.com/widgetfactory/jce",
+      "commit": "e802bdb00369d6f33ee5aa35a1d14ae7bb73e782",
+      "found": {
+        "declares": {
+          "adminScreen": 3,
+          "dashboardWidget": 1,
+          "editor": 1,
+          "fieldType": 1,
+          "pageKind": 1,
+          "permission": 6,
+          "pluginType": 45,
+          "setting": 14,
+          "table": 1
+        },
+        "hooks": {
+          "uses": 31,
+          "map": 8,
+          "drop": 19,
+          "review": 4,
+          "others": 0,
+          "unknown": 0,
+          "answered": 87,
+          "own": 11
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "jcomments4",
+      "set": "seed",
+      "repository": "https://github.com/exstreme/Jcomments-4",
+      "commit": "99d66232ec13d535b82361986528d6c957f58b5f",
+      "found": {
+        "declares": {
+          "adminScreen": 9,
+          "block": 4,
+          "dashboardWidget": 2,
+          "editorButton": 3,
+          "pageKind": 1,
+          "permission": 40,
+          "pluginType": 2,
+          "searchIndex": 1,
+          "setting": 102,
+          "table": 9
+        },
+        "hooks": {
+          "uses": 18,
+          "map": 7,
+          "drop": 7,
+          "review": 4,
+          "others": 0,
+          "unknown": 0,
+          "answered": 77,
+          "own": 6
+        },
+        "left": 4
+      }
+    },
+    {
+      "id": "jevents2",
+      "set": "seed",
+      "repository": "https://github.com/jevents/JEvents",
+      "commit": "9d2cd1d2fd4f0ebdaa46e92c0740170ce27a1108",
+      "found": {
+        "declares": {
+          "adminScreen": 11,
+          "block": 6,
+          "dashboardWidget": 1,
+          "pageKind": 21,
+          "permission": 11,
+          "searchIndex": 2,
+          "setting": 196,
+          "table": 11
+        },
+        "hooks": {
+          "uses": 24,
+          "map": 3,
+          "drop": 17,
+          "review": 1,
+          "others": 0,
+          "unknown": 3,
+          "answered": 83,
+          "own": 8
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "joomgallery",
+      "set": "seed",
+      "repository": "https://github.com/joomgallery/JoomGallery",
+      "commit": "b636939e06362d020b659baadb53d7f627386b43",
+      "found": {
+        "declares": {
+          "adminScreen": 14,
+          "pageKind": 9,
+          "permission": 10,
+          "setting": 2,
+          "table": 12
+        },
+        "hooks": {
+          "uses": 0,
+          "map": 0,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 2
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "k2",
+      "set": "seed",
+      "repository": "https://github.com/getk2/k2",
+      "commit": "90726aa48d9aca0a2a705fc7796be92f826500a5",
+      "found": {
+        "declares": {
+          "adminScreen": 9,
+          "block": 5,
+          "dashboardWidget": 2,
+          "pageKind": 7,
+          "permission": 7,
+          "searchIndex": 1,
+          "setting": 165,
+          "table": 12
+        },
+        "hooks": {
+          "uses": 22,
+          "map": 5,
+          "drop": 9,
+          "review": 8,
+          "others": 0,
+          "unknown": 0,
+          "answered": 63,
+          "own": 1
+        },
+        "left": 8
+      }
+    },
+    {
+      "id": "kunena",
+      "set": "seed",
+      "repository": "https://github.com/Kunena/Kunena-Forum",
+      "commit": "d73e4452b359b68e73a02d14263dbfb5d1626598",
+      "found": {
+        "declares": {
+          "adminScreen": 14,
+          "dashboardWidget": 1,
+          "migration": 1,
+          "pageKind": 58,
+          "permission": 2,
+          "pluginType": 9,
+          "schedule": 5,
+          "searchIndex": 1,
+          "setting": 332,
+          "table": 29
+        },
+        "hooks": {
+          "uses": 11,
+          "map": 3,
+          "drop": 7,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 90,
+          "own": 30
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "osmap",
+      "set": "seed",
+      "repository": "https://github.com/OSTraining/OSMap",
+      "commit": "cbe3faa7e2e65d7160ef8f6a0cb6d8592b25a1b0",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "pageKind": 2,
+          "pluginType": 2,
+          "setting": 22,
+          "table": 3
+        },
+        "hooks": {
+          "uses": 0,
+          "map": 0,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "phocagallery",
+      "set": "seed",
+      "repository": "https://github.com/PhocaCz/PhocaGallery",
+      "commit": "f402baaf077ce2be3253b4aea90cdacbfafe637e",
+      "found": {
+        "declares": {
+          "adminScreen": 13,
+          "pageKind": 4,
+          "permission": 6,
+          "setting": 153,
+          "table": 13
+        },
+        "hooks": {
+          "uses": 0,
+          "map": 0,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "redevent",
+      "set": "seed",
+      "repository": "https://github.com/redCOMPONENT-COM/redEVENT",
+      "commit": "13e4aefad2ad67a909ed5630d65ee74b0a6ea15a",
+      "found": {
+        "declares": {
+          "adminScreen": 11,
+          "block": 10,
+          "editorButton": 1,
+          "pageKind": 32,
+          "permission": 23,
+          "pluginType": 30,
+          "searchIndex": 3,
+          "setting": 220,
+          "table": 27
+        },
+        "hooks": {
+          "uses": 64,
+          "map": 4,
+          "drop": 14,
+          "review": 2,
+          "others": 0,
+          "unknown": 44,
+          "answered": 28,
+          "own": 31
+        },
+        "left": 16
+      }
+    },
+    {
+      "id": "redshop",
+      "set": "seed",
+      "repository": "https://github.com/redCOMPONENT-COM/redSHOP",
+      "commit": "159fcc33f98cd543ceec4f1836fb24da2a31d217",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "block": 3,
+          "dashboardWidget": 1,
+          "pageKind": 34,
+          "permission": 78,
+          "pluginType": 54,
+          "searchIndex": 3,
+          "setting": 62,
+          "table": 107
+        },
+        "hooks": {
+          "uses": 111,
+          "map": 81,
+          "drop": 7,
+          "review": 3,
+          "others": 0,
+          "unknown": 20,
+          "answered": 79,
+          "own": 27
+        },
+        "left": 4
+      }
+    },
+    {
+      "id": "weblinks",
+      "set": "seed",
+      "repository": "https://github.com/joomla-extensions/weblinks",
+      "commit": "acb5e1fe905823c53ce5dec77edf7d459dbbf9b8",
+      "found": {
+        "declares": {
+          "adminScreen": 5,
+          "block": 1,
+          "cliCommand": 1,
+          "dashboardWidget": 1,
+          "editorButton": 1,
+          "pageKind": 5,
+          "permission": 9,
+          "restRoute": 5,
+          "schedule": 1,
+          "searchIndex": 1,
+          "setting": 38,
+          "table": 1
+        },
+        "hooks": {
+          "uses": 14,
+          "map": 6,
+          "drop": 6,
+          "review": 1,
+          "others": 0,
+          "unknown": 1,
+          "answered": 85,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "j2c",
+      "set": "fresh",
+      "repository": "https://github.com/j2commerce/j2cart",
+      "commit": "e7132408aeda09456d9f0a6c9c47622ef140b94d",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "block": 2,
+          "dashboardWidget": 7,
+          "pageKind": 7,
+          "permission": 9,
+          "pluginType": 15,
+          "searchIndex": 1,
+          "setting": 137,
+          "table": 54
+        },
+        "hooks": {
+          "uses": 27,
+          "map": 13,
+          "drop": 9,
+          "review": 5,
+          "others": 0,
+          "unknown": 0,
+          "answered": 81,
+          "own": 73
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "phocacart",
+      "set": "fresh",
+      "repository": "https://github.com/PhocaCz/PhocaCart",
+      "commit": "925fedb16f52ac91e09c79be8acc10a566981562",
+      "found": {
+        "declares": {
+          "adminScreen": 50,
+          "pageKind": 17,
+          "permission": 8,
+          "setting": 534,
+          "table": 109
+        },
+        "hooks": {
+          "uses": 0,
+          "map": 0,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "phocadownload",
+      "set": "fresh",
+      "repository": "https://github.com/PhocaCz/PhocaDownload",
+      "commit": "e98e4e26687bfff12089679b1dbb6fc4af3372fc",
+      "found": {
+        "declares": {
+          "adminScreen": 13,
+          "pageKind": 6,
+          "permission": 6,
+          "setting": 102,
+          "table": 11
+        },
+        "hooks": {
+          "uses": 0,
+          "map": 0,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "proclaim",
+      "set": "fresh",
+      "repository": "https://github.com/Joomla-Bible-Study/Proclaim",
+      "commit": "925a99c671c172336feaeccfc38f3f91a4280b6d",
+      "found": {
+        "declares": {
+          "adminScreen": 18,
+          "block": 3,
+          "dashboardWidget": 1,
+          "pageKind": 10,
+          "permission": 8,
+          "restRoute": 3,
+          "schedule": 7,
+          "searchIndex": 1,
+          "setting": 19,
+          "table": 31
+        },
+        "hooks": {
+          "uses": 18,
+          "map": 8,
+          "drop": 7,
+          "review": 3,
+          "others": 0,
+          "unknown": 0,
+          "answered": 83,
+          "own": 0
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "sig",
+      "set": "fresh",
+      "repository": "https://github.com/joomlaworks/simple-image-gallery",
+      "commit": "1ea7a47e37a66240d5ad9c3ca14e2341f33d1dc5",
+      "found": {
+        "declares": {
+          "setting": 6
+        },
+        "hooks": {
+          "uses": 2,
+          "map": 2,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "sobipro2",
+      "set": "fresh",
+      "repository": "https://github.com/Sigsiu-NET/SobiPro",
+      "commit": "38ee133b38aa85a6f73fcbb16a074f3547c8424d",
+      "found": {
+        "declares": {
+          "adminScreen": 1,
+          "permission": 3,
+          "table": 32
+        },
+        "hooks": {
+          "uses": 3,
+          "map": 3,
+          "drop": 0,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "spportfolio",
+      "set": "fresh",
+      "repository": "https://github.com/JoomShaper/SP-Simple-Portfolio",
+      "commit": "78ec49d66c5fb8af1431deb8f3243534e4a04386",
+      "found": {
+        "declares": {
+          "adminScreen": 4,
+          "block": 1,
+          "permission": 7,
+          "searchIndex": 1,
+          "setting": 5,
+          "table": 2
+        },
+        "hooks": {
+          "uses": 1,
+          "map": 0,
+          "drop": 1,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    }
+  ]
+}

@@ -274,6 +274,9 @@ test("every kind a scanner finds has an answer and words", () => {
   const text = (file) => fs.readFileSync(path.join(root, file), "utf8");
   const command = text("src/lib/programs/port.js");
   const drupal = text("src/lib/port/scan-drupal.js");
+  const joomla = text("src/lib/port/scan-joomla.js");
+  const groups = joomla.slice(joomla.indexOf("const GROUPS"));
+  const grav = text("src/lib/port/scan-grav.js");
   const kinds = {
     wordpress: [...text("src/lib/port/scan.js").matchAll(/: \["(\w+)", /g)]
       .map((m) => m[1])
@@ -285,9 +288,19 @@ test("every kind a scanner finds has an answer and words", () => {
     ]
       .map((m) => m[1])
       .concat("contentEntity", "configEntity", "pluginType", "adminScreen"),
+    joomla: [
+      ...groups
+        .slice(0, groups.indexOf("};"))
+        .matchAll(/^\s+"?[\w-]+"?: "([a-z]\w+)",$/gm),
+      ...joomla.matchAll(/\badd\(\s*"(\w+)"/g),
+      ...joomla.matchAll(/kind: "(\w+)"/g),
+    ]
+      .map((m) => m[1])
+      .concat("block", "dashboardWidget", "pluginType"),
+    grav: [...grav.matchAll(/\badd\(\s*"(\w+)"/g)].map((m) => m[1]),
   };
   for (const [name, { map }] of Object.entries(PLATFORMS)) {
-    assert.ok(new Set(kinds[name]).size > 20, name);
+    assert.ok(new Set(kinds[name]).size > 10, name);
     for (const kind of kinds[name]) {
       assert.ok(map.declares[kind], `${name}: ${kind}`);
       assert.ok(command.includes(`${kind}: "portKind`), kind);

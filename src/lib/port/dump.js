@@ -106,6 +106,8 @@ const INSERT = new RegExp(
 );
 const nameOf = (m) => m[4] || m[5] || m[6];
 
+// a name in quotes may stand right before its type
+const COLUMN = /^(?:`([^`]+)`|"([^"]+)"|([\w$]+)\s)/;
 /** The columns a CREATE TABLE names. */
 function columnsOf(statement, from) {
   const parts = [""];
@@ -123,7 +125,7 @@ function columnsOf(statement, from) {
   }
   const out = [];
   for (const part of parts) {
-    const m = new RegExp(`^${NAME}\\s`).exec(`${part.trim()} `);
+    const m = COLUMN.exec(`${part.trim()} `);
     if (!m) continue;
     const bare = m[3];
     if (

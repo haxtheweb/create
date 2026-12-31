@@ -72,6 +72,7 @@ export class Found {
     this.sql = 0;
     this.large = 0;
     this.files = 0;
+    this.own = 0;
   }
   add(kind, name) {
     const of = (this.declares[kind] = this.declares[kind] || {
@@ -83,6 +84,10 @@ export class Found {
   }
   hear(name) {
     bump(this.heard, name);
+  }
+  /** An event the extension has with itself. */
+  hearOwn() {
+    this.own++;
   }
   fire(name) {
     bump(this.fired, name);
@@ -98,7 +103,7 @@ export class Found {
     }
     const family = [...starts].filter(([, n]) => n >= 5).map(([w]) => w);
     const outside = new Map();
-    let own = 0;
+    let { own } = this;
     for (const [name, uses] of this.heard)
       if (
         !isPlatforms(name) &&

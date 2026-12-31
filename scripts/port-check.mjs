@@ -35,7 +35,7 @@ for (const name of Object.keys(PLATFORMS)) {
   const list = JSON.parse(fs.readFileSync(file, "utf8"));
   const sums = {};
   for (const p of list.plugins) {
-    const dir = path.join(into, p.id);
+    const dir = path.join(into, name, p.id);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
       git(dir, "init", "-q");

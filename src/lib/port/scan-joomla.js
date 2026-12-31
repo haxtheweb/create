@@ -16,7 +16,7 @@ import joomla from "./joomla.map.json" with { type: "json" };
 const WANTED = /\.(?:php|xml|sql)$/;
 /** SQL that is not how MySQL's tables are made: updates, other databases, example data. */
 const OTHER_SQL =
-  /(?:^|\/)(?:updates?|uninstall\w*|postgres\w*|sqlsrv|sqlazure|sqlite)(?:\/|\.)|(?:uninstall|postgres\w*|sqlsrv|sqlazure|update)[^/]*\.sql$/i;
+  /(?:^|\/)(?:updates?|uninstall\w*|postgres\w*|sqlsrv|sqlazure|sqlite)(?:\/|\.)|(?:uninstall|postgres\w*|sqlsrv|sqlazure|update)[^/]*\.(?:sql|xml)$/i;
 
 /** What an extension's first tag says it is, or null when the file is no manifest. */
 function manifestOf(file) {
@@ -98,8 +98,8 @@ const PASSED =
   /^(?:\..*|node_modules|vendor|tests?|docs?|build|media|language|languages|libraries)$/i;
 
 /**
- * The extension in a folder: one with its manifest directly in it, or the only component a few folders down, with the
- * modules and plugins that come with it. Null for a folder of several.
+ * The extension in a folder: one with its manifest directly in it, or the only component a few folders down (or the one
+ * the others there add to), with the modules and plugins that come with it. Null for a folder of several.
  */
 export function extensionIn(dir) {
   const here = manifestsIn(dir).filter((m) =>
@@ -108,7 +108,7 @@ export function extensionIn(dir) {
   if (here.length) return first(here);
   const found = [];
   const walk = (at, depth) => {
-    if (depth > DEEP || found.length > 1) return;
+    if (depth > DEEP) return;
     const entries = fs
       .readdirSync(at, { withFileTypes: true })
       .filter((e) => e.isDirectory() && !PASSED.test(e.name))
@@ -122,14 +122,16 @@ export function extensionIn(dir) {
   };
   // a whole site is many extensions
   if (!isSite(dir)) walk(dir, 1);
-  if (found.length === 1) return found[0];
-  return null;
+  // one with others that add to it: redevent, redeventsync
+  const main = first(
+    found.filter((m) => found.every((o) => o.element.startsWith(m.element))),
+  );
+  return main || null;
 }
 
+// where Joomla itself is; a repository can have the same folders without it
 const isSite = (dir) =>
-  fs.existsSync(path.join(dir, "administrator", "components")) &&
-  fs.existsSync(path.join(dir, "plugins")) &&
-  fs.existsSync(path.join(dir, "libraries"));
+  fs.existsSync(path.join(dir, "administrator", "components", "com_config"));
 /** The extensions a Joomla site has that did not come with Joomla. */
 export function extensionsOf(site) {
   if (!isSite(site)) return [];
@@ -194,7 +196,7 @@ const QUIET = new Set([
 ]);
 
 /** What Joomla keeps on a record for itself. */
-const JOOMLAS_OWN = new Set(
+export const JOOMLAS_OWN = new Set(
   "asset_id checked_out checked_out_time created_by created_by_alias created_user_id modified_by modified_user_id version params attribs metadata metakey metadesc xreference rules lft rgt level path hits access state published ordering trash language user_id userid".split(
     " ",
   ),
@@ -308,6 +310,13 @@ export function scanJoomla(dir, { isPlatforms = () => false } = {}) {
     found.content.set(name, recordOf({ ...table, name }));
   }
   function readXml(file, rel, text) {
+    // SQL can be kept in XML
+    if (/\bCREATE TABLE\b/i.test(text)) {
+      if (!OTHER_SQL.test(rel))
+        for (const table of tablesIn(bareSql(text).replaceAll("#__", "")))
+          addTable(table.name, table);
+      return;
+    }
     const manifest = manifestOf(file);
     if (manifest) {
       const { type, group, element, tags } = manifest;
@@ -358,7 +367,7 @@ export function scanJoomla(dir, { isPlatforms = () => false } = {}) {
     const name = path.basename(file);
     if (
       !/^(?:config|access)\.xml$/.test(name) &&
-      !/\/tmpl\/|^views?\//.test(rel)
+      !/(?:^|\/)(?:tmpl|views?)\//.test(rel)
     )
       return;
     const tags = tagsIn(text);
@@ -406,7 +415,16 @@ export function scanJoomla(dir, { isPlatforms = () => false } = {}) {
       const list = /\bgetSubscribedEvents\b/.test(text)
         ? subscribedIn(tokens)
         : methodsIn(tokens);
-      for (const name of list) found.hear(name);
+      // a plugin for this very component, or an event named after it
+      const its = extension.element || "";
+      const isIts = (name) =>
+        its.length > 1 &&
+        !isPlatforms(name) &&
+        ((of && of.group.startsWith(its)) ||
+          name.toLowerCase().startsWith(`on${its}`));
+      for (const name of list)
+        if (isIts(name)) found.hearOwn();
+        else found.hear(name);
     }
     for (const name of firedIn(tokens, constantOf)) found.fire(name);
     for (const { name, args } of callsIn(tokens)) {

@@ -5,6 +5,9 @@
 // What a site had not published does not become public here: drafts, what was in the bin and pages behind a password are
 // left out of a kind that visitors may read, and counted.
 import { createHash } from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import yaml from "js-yaml";
 import {
   isExport,
   readExport,
@@ -12,6 +15,7 @@ import {
   tablesOf,
   unserialize,
 } from "./dump.js";
+import { JOOMLAS_OWN } from "./scan-joomla.js";
 
 /** The same old record always gets the same uuid, so bringing them in twice adds nothing twice. */
 export function uuidFor(...parts) {
@@ -90,6 +94,7 @@ class Collection {
         for (const [name, value] of Object.entries(values)) {
           const field = from.get(name);
           if (value === null || value === undefined || value === "") continue;
+          if (name === "title" && value === title) continue;
           if (!field) {
             const seen = k.seen.get(name) || { name, uses: 0, samples: [] };
             seen.uses++;
@@ -152,6 +157,10 @@ export async function recordsFrom(file, port) {
         k.missing = "not in an export; use a dump of the database";
     return all.finish();
   }
+  if (port.platform === "grav") {
+    readGrav(file, all);
+    return all.finish();
+  }
   const tables = await tablesOf(file);
   if (!tables.size) throw new Error("no tables");
   await (READERS[port.platform] || readTables)(file, tables, all);
@@ -183,8 +192,8 @@ function prefixOf(tables, anchor, beside) {
   );
 }
 const TITLES = ["title", "name", "label", "subject", "form_title", "key"];
-/** Kinds that were tables of their own: a row is a record. */
-async function readTables(file, tables, all, prefix = "") {
+/** Kinds that were tables of their own: a row is a record. `change` may set values, or say false to leave one out. */
+async function readTables(file, tables, all, prefix = "", change = null) {
   const of = new Map();
   for (const k of all.kinds) {
     if (k.source !== "table") continue;
@@ -208,6 +217,10 @@ async function readTables(file, tables, all, prefix = "") {
     );
     const values = { ...row };
     delete values.id;
+    if (change && change(kind, values) === false) {
+      kind.hidden++;
+      return;
+    }
     all.add(kind, kind.rows.has(String(id)) ? `${id}#${n}` : id, title, values);
   });
 }
@@ -357,7 +370,126 @@ function fieldValue(name, row, refs, refers) {
   return parts.length ? parts.join(", ") : null;
 }
 
-const READERS = { wordpress: readWordPress, drupal: readDrupal };
+/** What Joomla writes for no date. */
+const NO_DATE = /^(?:0000|1000)-0[01]-0[01] /;
+/** Whether visitors could read a row of Joomla's: published, for everyone, and within its dates. */
+function isOpen(row, now = new Date().toISOString().replace("T", " ")) {
+  const date = (v) => typeof v === "string" && v && !NO_DATE.test(v) && v;
+  const { state = row.published, access, trash, approved } = row;
+  return (
+    (state === undefined || Number(state) === 1) &&
+    // 1 is everybody; before Joomla 1.6 it was 0
+    (access === undefined || Number(access) <= 1) &&
+    !Number(trash || 0) &&
+    (approved === undefined || Number(approved) === 1) &&
+    !(date(row.publish_up) > now) &&
+    !(date(row.publish_down) && date(row.publish_down) < now)
+  );
+}
+async function readJoomla(file, tables, all) {
+  const known = prefixOf(tables, "extensions", "assets");
+  // a dump of only the extension's own tables
+  const seen = all.kinds
+    .map((k) => [...tables.keys()].find((t) => t.endsWith(`_${k.from}`)))
+    .map((t, i) => t && t.slice(0, -all.kinds[i].from.length))
+    .filter(Boolean)
+    .sort((a, b) => a.length - b.length)[0];
+  const prefix = known ?? seen ?? "";
+  // an extension has categories of its own, or uses Joomla's
+  const own = (k) => `${prefix}${k.from.split("_")[0]}_categories`;
+  const names = new Map();
+  const wanted = new Set(
+    [`${prefix}categories`, ...all.kinds.map(own)].filter((t) => tables.has(t)),
+  );
+  await readRows(file, tables, wanted, (table, row) => {
+    if (!names.has(table)) names.set(table, new Map());
+    names.get(table).set(String(row.id), row.title ?? row.name);
+  });
+  await readTables(file, tables, all, prefix, (kind, values) => {
+    if (kind.public && !isOpen(values)) return false;
+    const list = names.get(own(kind)) || names.get(`${prefix}categories`);
+    for (const f of kind.fields)
+      if (f.refers === "category" && values[f.from] !== null)
+        values[f.from] = (list && list.get(String(values[f.from]))) ?? null;
+    for (const [name, value] of Object.entries(values))
+      if (typeof value === "string" && NO_DATE.test(value)) values[name] = null;
+    for (const name of JOOMLAS_OWN) delete values[name];
+    return true;
+  });
+}
+
+const isObject = (v) =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+/** A Grav site's Flex objects: one file with all of them, or a folder with a file for each. */
+function readGrav(at, all) {
+  const isFolder = fs.statSync(at).isDirectory();
+  const parse = (file) => {
+    const text = fs.readFileSync(file, "utf8");
+    return file.endsWith(".json") ? JSON.parse(text) : yaml.load(text);
+  };
+  const listed = (dir) =>
+    fs
+      .readdirSync(dir, { withFileTypes: true })
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+  const isData = (name) => /\.(?:json|yaml)$/.test(name);
+  const plainName = (name) => name.replace(/\.(?:json|yaml)$/, "");
+  for (const kind of all.kinds) {
+    let objects = null;
+    if (!isFolder) {
+      if (all.kinds.length === 1 || plainName(path.basename(at)) === kind.from)
+        objects = parse(at);
+    } else
+      for (const e of listed(at)) {
+        if (e.isFile() && isData(e.name) && plainName(e.name) === kind.from)
+          objects = parse(path.join(at, e.name));
+        else if (e.isDirectory() && e.name === kind.from) {
+          objects = {};
+          for (const one of listed(path.join(at, e.name))) {
+            const inside = path.join(at, e.name, one.name);
+            if (one.isFile() && isData(one.name))
+              objects[plainName(one.name)] = parse(inside);
+            else if (one.isDirectory()) {
+              const item = listed(inside).find(
+                (f) => f.isFile() && isData(f.name),
+              );
+              if (item) objects[one.name] = parse(path.join(inside, item.name));
+            }
+          }
+        }
+      }
+    if (!isObject(objects)) {
+      kind.missing = `no ${kind.from}.json or ${kind.from}.yaml`;
+      continue;
+    }
+    for (const [key, object] of Object.entries(objects)) {
+      if (!isObject(object)) continue;
+      if (kind.public && object.published === false) {
+        kind.hidden++;
+        continue;
+      }
+      const values = {};
+      const fields = new Set(kind.fields.map((f) => f.from));
+      const walk = (of, inside) => {
+        for (const [name, value] of Object.entries(of)) {
+          const id = inside ? `${inside}.${name}` : name;
+          if (isObject(value) && !fields.has(id)) walk(value, id);
+          else values[id] = value;
+        }
+      };
+      walk(object, "");
+      const title = TITLES.map((t) => object[t]).find(
+        (v) => typeof v === "string" && v,
+      );
+      all.add(kind, key, title, values);
+    }
+  }
+}
+
+const READERS = {
+  wordpress: readWordPress,
+  drupal: readDrupal,
+  joomla: readJoomla,
+};
 
 /** The records in files small enough for the plugin's screen, each a whole file by itself. */
 export function partsOf(plugin, records, most = 4 * 1024 * 1024) {

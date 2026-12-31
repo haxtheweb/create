@@ -763,7 +763,10 @@ export const portOf = (report, id, kinds) => ({
 export function scaffoldPort(report, platform, { id, content = null } = {}) {
   const contracts = hookContracts();
   const title = said(report.name).trim() || id;
-  const kinds = kindsOf(report, id, content).slice(0, MOST_KINDS);
+  // what visitors saw is what a site is about
+  const kinds = kindsOf(report, id, content)
+    .sort((a, b) => Number(b.public) - Number(a.public))
+    .slice(0, MOST_KINDS);
   const settings = settingsOf(report, id);
   const jobs = jobsOf(report);
   const hooks = hooksOf(report, contracts);

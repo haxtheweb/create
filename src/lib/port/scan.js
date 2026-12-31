@@ -216,9 +216,11 @@ function columnsIn(text, from) {
     if (
       !type ||
       !/^[a-z]\w*$/i.test(name) ||
-      /^(?:primary|unique|key|index|constraint|fulltext|foreign|spatial|check)$/i.test(
-        name,
-      )
+      // in quotes it is a name: Joomla keeps the rest of an article in `fulltext`
+      (!/^\s*[`"]/.test(part) &&
+        /^(?:primary|unique|key|index|constraint|fulltext|foreign|spatial|check)$/i.test(
+          name,
+        ))
     )
       continue;
     const known = COLUMN_TYPES.find(([test]) => test.test(type));
