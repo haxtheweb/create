@@ -238,7 +238,6 @@ export function readDeclarations(text) {
       const p = splitTop(value, " ");
       add(
         "flex-grow",
-        "flex-wrap",
         value === "none" ? "0" : value === "auto" ? "1" : p[0],
         important,
       );

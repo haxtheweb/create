@@ -35,7 +35,12 @@ import { convertSite } from "../blueprint/convert.js";
 import { cascade } from "../blueprint/css.js";
 import { closingOf, readDesign } from "../blueprint/design.js";
 import { checkDesign, themeFor } from "../blueprint/theme.js";
-import { bringFiles, filesIn, withFiles } from "../blueprint/files.js";
+import {
+  bringFiles,
+  filesIn,
+  withFiles,
+  withoutLost,
+} from "../blueprint/files.js";
 import { find, textOf } from "../blueprint/html.js";
 import { families, ownNames, PART_KINDS, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
@@ -120,6 +125,10 @@ async function defaultFileFetcher(url) {
  * Keep what a site answered in one file per site under `dir`, and answer from it the next time. A site is read once,
  * however many times its pages are worked on afterwards. Returns the fetcher to use and `flush()` to write the file.
  */
+// Google Sites gives a page's pictures addresses that stop working after a while, so a page with some is only good for as
+// long as they are
+const EXPIRES = /googleusercontent\.com\/sitesv-images-rt\//;
+const FRESH = 30 * 60 * 1000;
 export function pageCache(dir, address, fetcher) {
   // letters, digits, dots and dashes only, so a name can never leave the folder
   const name = `${address.host}${address.pathname}`
@@ -138,12 +147,17 @@ export function pageCache(dir, address, fetcher) {
   const cached = async (url) => {
     if (cached.has(url)) return kept[url];
     const r = await fetcher(url);
-    kept[url] = r;
+    kept[url] = EXPIRES.test(r.text) ? { ...r, read: Date.now() } : r;
     changed = true;
     return r;
   };
   cached.has = (url) =>
-    Object.hasOwn(kept, url) && !garbled((kept[url] || {}).text);
+    Object.hasOwn(kept, url) &&
+    !garbled((kept[url] || {}).text) &&
+    !(
+      EXPIRES.test((kept[url] || {}).text) &&
+      Date.now() - (kept[url].read || 0) > FRESH
+    );
   cached.flush = () => {
     if (!changed) return;
     fs.mkdirSync(dir, { recursive: true });
@@ -357,7 +371,6 @@ export async function scanSite(address, options = {}) {
           sameSite: site.sameSite,
           bands,
           background: design && design.colors.background,
-          brand: design && design.colors.brand,
           closing,
         },
       );
@@ -572,9 +585,14 @@ export async function makeSite({
         design = { ...design, logo: { ...design.logo, src: places.get(logo) } };
       // only the theme holds a logo that is not a file
       if (/^data:/.test(places.get(logo) || "")) places.delete(logo);
+      const lost = new Set(
+        missed
+          .filter((m) => /^HTTP 4(0[34]|10)$/.test(m.reason))
+          .map((m) => m.src),
+      );
       items = items.map((i) => ({
         ...i,
-        content: withFiles(i.content, origin, places),
+        content: withFiles(withoutLost(i.content, lost), origin, places),
       }));
       footer = footer && withFiles(footer, origin, places);
     } finally {
