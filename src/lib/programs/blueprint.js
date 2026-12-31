@@ -36,7 +36,7 @@ import { cascade } from "../blueprint/css.js";
 import { closingOf, readDesign } from "../blueprint/design.js";
 import { checkDesign, themeFor } from "../blueprint/theme.js";
 import { bringFiles, filesIn, withFiles } from "../blueprint/files.js";
-import { textOf } from "../blueprint/html.js";
+import { find, textOf } from "../blueprint/html.js";
 import { families, ownNames, PART_KINDS, partsOf } from "../blueprint/parts.js";
 import { reviewCounts, reviewSite, STALE_YEARS } from "../blueprint/review.js";
 import { progress } from "./blueprint-progress.js";
@@ -50,6 +50,37 @@ export const BLUEPRINT_ACTIONS = ["scan", "convert", "seed", "batch"];
 // a rough count, the same rule for both sides of the comparison: four characters to a token
 const tokens = (chars) => Math.ceil(chars / 4);
 
+const PAGE_BYTES = 5 * 1024 * 1024;
+/** The words of an answer. Some servers send a compressed page without saying that it is one. */
+export function readable(bytes, type) {
+  // Security: what comes out is held to a size too, so a small file cannot fill the memory
+  const most = { maxOutputLength: PAGE_BYTES * 4 };
+  const ways =
+    bytes[0] === 0x1f && bytes[1] === 0x8b
+      ? [zlib.gunzipSync]
+      : garbled(bytes.toString("utf8", 0, 2000))
+        ? [zlib.brotliDecompressSync]
+        : [];
+  for (const way of ways)
+    try {
+      bytes = way(bytes, most);
+      break;
+    } catch {
+      // it was not that one
+    }
+  const charset = /charset=["']?([\w-]+)/i.exec(type || "");
+  try {
+    return new TextDecoder(charset ? charset[1] : "utf-8").decode(bytes);
+  } catch {
+    return bytes.toString("utf8");
+  }
+}
+/** Whether words are what a compressed page looks like when it is read as if it were not. */
+function garbled(text) {
+  const start = String(text || "").slice(0, 2000);
+  return start.split("\ufffd").length - 1 > start.length / 10 && start !== "";
+}
+
 async function defaultFetcher(url) {
   const r = await safeFetch(url, {
     headers: {
@@ -57,14 +88,15 @@ async function defaultFetcher(url) {
       Accept:
         "text/html,application/xhtml+xml,application/xml;q=0.9,text/css;q=0.8",
     },
-    maxBytes: 5 * 1024 * 1024,
+    maxBytes: PAGE_BYTES,
   });
+  const type = r.headers.get("content-type") || "";
   return {
     ok: r.ok,
     status: r.status,
     url: r.url || url,
-    type: r.headers.get("content-type") || "",
-    text: await r.text(),
+    type,
+    text: readable(Buffer.from(await r.arrayBuffer()), type),
   };
 }
 
@@ -104,13 +136,14 @@ export function pageCache(dir, address, fetcher) {
   }
   let changed = false;
   const cached = async (url) => {
-    if (Object.hasOwn(kept, url)) return kept[url];
+    if (cached.has(url)) return kept[url];
     const r = await fetcher(url);
     kept[url] = r;
     changed = true;
     return r;
   };
-  cached.has = (url) => Object.hasOwn(kept, url);
+  cached.has = (url) =>
+    Object.hasOwn(kept, url) && !garbled((kept[url] || {}).text);
   cached.flush = () => {
     if (!changed) return;
     fs.mkdirSync(dir, { recursive: true });
@@ -119,6 +152,45 @@ export function pageCache(dir, address, fetcher) {
   };
   return cached;
 }
+
+/** Where the content of one page is, with no other page to compare it with: its main part, else all but head and foot. */
+function wholePage(page) {
+  const around = [
+    "header",
+    "footer",
+    "nav",
+    "#header",
+    "#footer",
+    ".header",
+    ".footer",
+    ".site-header",
+    ".site-footer",
+    ".skip-link",
+  ];
+  const all = { body: "body", title: "title", drop: around };
+  const size = takenFrom(page, all).characters;
+  const main = ["main", "#main-content", "#main", "#content"].find(
+    (s) =>
+      takenFrom(page, { body: s, drop: around }).characters > size * 0.6 &&
+      size,
+  );
+  return main ? { ...all, body: main } : all;
+}
+
+/** The parts of a page that other pages say word for word: the old design around the content. */
+function sharedParts(page, others) {
+  const said = new Map();
+  for (const { root } of others)
+    for (const text of new Set(
+      find(root, (n) => PART.test(n.tag)).map((n) => textOf(n)),
+    ))
+      said.set(text, (said.get(text) || 0) + 1);
+  return find(page.root, (n) => PART.test(n.tag)).filter((n) => {
+    const text = textOf(n);
+    return text && said.get(text) >= Math.min(2, others.length);
+  });
+}
+const PART = /^(div|section|header|nav|ul|aside|p|a)$/;
 
 /** Scan one site and describe it as plain data. */
 export async function scanSite(address, options = {}) {
@@ -199,6 +271,23 @@ export async function scanSite(address, options = {}) {
         ...(sheets ? { styleOf: cascade(sheets(page)) } : {}),
       })),
     );
+  // a site without its front page is not that site, so when no template says where its words are, the page itself is asked
+  const home = site.pages[0];
+  if (home) {
+    const at = answered.findIndex((p) => p.page === home);
+    if (at < 0 || takenFrom(home, answered[at].blueprint).blank) {
+      const blueprint = wholePage(home);
+      if (at >= 0) answered.splice(at, 1);
+      if (!takenFrom(home, blueprint).blank)
+        answered.unshift({
+          page: home,
+          blueprint,
+          leave: sharedParts(home, site.pages.slice(1, 6)),
+          title: pageTitle(home, blueprint, result.affix),
+          ...(sheets ? { styleOf: cascade(sheets(home)) } : {}),
+        });
+    }
+  }
   const closing = closingOf(answered, site.pages[0].url);
   let design = null;
   if (sheets) {
@@ -209,7 +298,7 @@ export async function scanSite(address, options = {}) {
     );
     design = readDesign(
       [...new Set([front, ...one])].filter(Boolean).slice(0, 12),
-      { menu: result.menu, closing },
+      { menu: result.menu, closing, sameSite: site.sameSite },
     );
   }
   const parts = partsOf(answered, result.platform.id, options.answers);
@@ -259,7 +348,7 @@ export async function scanSite(address, options = {}) {
       return convertSite(
         site.pages
           .map((page) => answered.find((p) => p.page === page))
-          .filter((p) => p && !none.has(p.page.url)),
+          .filter((p) => p && (p.page === home || !none.has(p.page.url))),
         {
           platform: result.platform.id,
           answers: options.answers,

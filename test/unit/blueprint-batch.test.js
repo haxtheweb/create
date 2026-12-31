@@ -93,9 +93,31 @@ test("batch: one site failing does not stop the others, and the next run does on
   fs.rmSync(path.join(home, "results", "c-example.json"));
   asked.length = 0;
   await runBatch("list.txt", dir, {}, seams);
-  assert.deepEqual(asked, ["c.example"]);
+  // the one that failed is tried again too
+  assert.deepEqual(asked.sort(), ["b.example", "c.example"]);
   await runBatch("list.txt", dir, { redo: true }, seams);
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 5);
+});
+
+test("batch: a site none of whose pages came over has failed", async () => {
+  const dir = folder();
+  fs.writeFileSync(path.join(dir, "list.txt"), "a.example");
+  const { ok, data } = await runBatch(
+    "list.txt",
+    dir,
+    { shots: false },
+    {
+      say: () => {},
+      run: async (args) => {
+        const none = converted("https://a.example");
+        none.converted.pages = [];
+        fs.writeFileSync(args[args.indexOf("--out") + 1], JSON.stringify(none));
+      },
+    },
+  );
+  assert.equal(ok, false);
+  assert.equal(data.sites[0].ok, false);
+  assert.match(data.sites[0].error, /no page/);
 });
 
 test("batch: the report shows what a site says as text", () => {

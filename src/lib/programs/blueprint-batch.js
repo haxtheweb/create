@@ -5,7 +5,7 @@
 //   hax blueprint batch sites.json --into runs --jobs 3 # where it goes, and how many sites at once
 //
 // Every site is converted by a `hax blueprint convert` of its own, so one that fails, hangs or runs out of memory costs
-// only itself. The same command run again goes on where it stopped. The folder it leaves:
+// only itself. The same command run again goes on where it stopped, and tries the ones that failed again. The folder it leaves:
 //
 //   sites/<name>/                 the HAX site
 //   results/<name>.json           what happened, in short
@@ -456,8 +456,9 @@ export async function runBatch(listFile, cwd, options = {}, seams = {}) {
   if (options.redo)
     for (const s of sites)
       fs.rmSync(at("results", `${s.name}.json`), { force: true });
+  // a site that failed is tried again: what was wrong is often gone by then
   const waiting = sites.filter(
-    (s) => !fs.existsSync(at("results", `${s.name}.json`)),
+    (s) => !(read(at("results", `${s.name}.json`)) || {}).ok,
   );
   say(
     t("blueprintBatchStart", {
@@ -513,6 +514,7 @@ export async function runBatch(listFile, cwd, options = {}, seams = {}) {
       if (!data || !data.converted)
         throw new Error(t("blueprintBatchNoResult"));
       row = summaryOf(site, data);
+      if (!row.pages) throw new Error(t("blueprintBatchNoPages"));
       if (camera)
         try {
           row.shots = await inTurn(() =>

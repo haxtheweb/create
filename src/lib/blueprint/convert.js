@@ -23,7 +23,11 @@ import {
   footOf,
   hangsUnder,
   headOfItem,
+  linksIn,
   mainMenu,
+  menuAt,
+  menuItems,
+  namedMenu,
 } from "./design.js";
 import { settle } from "./scripted.js";
 
@@ -202,8 +206,16 @@ export function slugOf(url) {
     .map((p) => p.replace(/^-+|-+$/g, ""))
     .filter(Boolean)
     .join("/");
-  // x/ is where HAX keeps its own pages
-  return /^x(\/|$)/.test(slug) ? `page-${slug}` : slug || "home";
+  // HAXcms takes "pages/" out of every address it is given and renames a part that is only "x", where its own pages are:
+  // a page has to go by the name it will have there, or no link finds it
+  const kept = slug
+    .split("pages/")
+    .join("")
+    .split("/")
+    .filter(Boolean)
+    .map((p) => (p === "x" ? "x-x" : p))
+    .join("/");
+  return kept || "home";
 }
 
 const headingIn = (n) =>
@@ -365,15 +377,70 @@ export function convertBody(body, without, context) {
 
   // a badge or a mark the page draws small is not blown up to the width of the page
   const small = new Set();
+  // how wide a page draws a picture, as far as it says: 0 when it does not
+  const widthOf = (img, source) => {
+    if (!styleOf) return 0;
+    const px = (n, k) => {
+      const m = /^([\d.]+)(px|r?em)$/.exec(styled(n, k));
+      return m ? parseFloat(m[1]) * (m[2] === "px" ? 1 : 16) : 0;
+    };
+    const said = [img, img.parent]
+      .filter((n) => n && n.attrs)
+      .flatMap((n) => [px(n, "width"), px(n, "max-width")])
+      .filter((w) => w > 1);
+    if (said.length) return Math.min(...said);
+    const tall = px(img, "height") || px(img, "max-height");
+    if (tall && tall <= SMALL / 2) return tall;
+    const own = /^\d+(px)?$/.test(attr(img, "width"))
+      ? parseInt(attr(img, "width"), 10)
+      : 0;
+    if (own) return own;
+    // a drawing called an icon is one
+    return /icon[^/]*\.(svg|png)([?#]|$)|icons?\/[^?#]*\.(svg|png)([?#]|$)/i.test(
+      source || "",
+    )
+      ? 64
+      : 0;
+  };
+  // of two pictures in one place the second is for when the pointer is on it, or for a dark page
+  const fileOf = (img) => pictureOf(img, url).split(/[?#]/)[0].split("/").pop();
+  const isSpare = (img) => {
+    const near = [img.parent, img.parent && img.parent.parent]
+      .filter((n) => n && n.attrs)
+      .map((n) => find(n, (x) => x.tag === "img"))
+      .find((all) => all.length > 1);
+    if (!near || near.length > 3) return false;
+    const off = (n) => {
+      const names = attr(n, "class");
+      return (
+        styled(n, "display") === "none" ||
+        styled(n, "visibility") === "hidden" ||
+        styled(n, "opacity") === "0" ||
+        /(^|[\s_-])(dark|hover)([\s_-]|$)/i.test(names)
+      );
+    };
+    // an icon in a second colour says the same thing again
+    const again =
+      attr(img, "alt") &&
+      near.length === 2 &&
+      near[1] === img &&
+      attr(near[0], "alt") === attr(img, "alt") &&
+      fileOf(near[0]) === fileOf(img);
+    return again || (off(img) && near.some((n) => n !== img && !off(n)));
+  };
   const shown = (attrs, img) => {
-    const width = /^\d+$/.test(attr(img, "width")) ? +attr(img, "width") : 0;
-    if (!styleOf || !width || width > SMALL) return tag("media-image", attrs);
+    const width = widthOf(img, attrs.source);
+    if (!width || width > SMALL) return tag("media-image", attrs);
     const html = tag("media-image", { ...attrs, size: "small" });
     small.add(html);
     return html;
   };
   // several of them after each other are a row
-  const inRows = (out) => {
+  const inRows = (all) => {
+    // the same picture twice in a row is one cut for two sizes of screen
+    const out = all.filter(
+      (h, i) => h !== all[i - 1] || !h.startsWith("<media-image"),
+    );
     if (!small.size) return out;
     const made = [];
     let run = [];
@@ -406,6 +473,7 @@ export function convertBody(body, without, context) {
     if (context.menus) return "";
     const src = pictureOf(img, url);
     if (!src) return "";
+    if (isSpare(img) || PLAY.test(src)) return "";
     if (context.isMark && !more.link && context.isMark(img, src)) {
       note("left out", { kind: "decoration", src });
       return "";
@@ -1353,93 +1421,170 @@ export function convertBody(body, without, context) {
     return rows.some((r) => r.length > 1) ? rows : null;
   };
   // words laid over a picture: the picture is taken out of the flow under them, or is the background they stand on
+  const isOut = (n) => /absolute|fixed/.test(styled(n, "position"));
+  // a silent film that plays by itself over and over is a picture that moves
+  const isLoop = (n) =>
+    n.tag === "video" &&
+    !n.attrs.has("controls") &&
+    (n.attrs.has("autoplay") || n.attrs.has("loop")) &&
+    (n.attrs.has("muted") || n.attrs.has("loop"));
+  const loopOf = (n) => {
+    const all = [n, ...find(n, (x) => x.tag === "source")];
+    const srcs = all
+      .map((x) => attr(x, "src") || attr(x, "data-src"))
+      .filter(Boolean);
+    const best = srcs.find((x) => /\.mp4([?#]|$)/i.test(x)) || srcs[0];
+    const source = best ? absolute(best) : "";
+    if (/\.(mp4|webm|ogv|ogg|mov|m4v)([?#]|$)/i.test(source)) return source;
+    return attr(n, "poster") ? absolute(attr(n, "poster")) : "";
+  };
+  // the picture an element is painted with, "" for a drawing or a texture: that is a pattern, not a picture of something
+  const paintOf = (n) => {
+    const late =
+      attr(n, "data-bg") ||
+      attr(n, "data-background-image") ||
+      attr(n, "data-background");
+    const at =
+      /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(styled(n, "background-image")) ||
+      (/\.(jpe?g|png|webp|avif)([?#]|$)/i.test(late) && [0, late]);
+    if (
+      !at ||
+      /repeat/.test(styled(n, "background-repeat").replace("no-repeat", ""))
+    )
+      return "";
+    const source = absolute(at[1]);
+    return /\.svg([?#]|$)/i.test(source) ||
+      /pattern|texture|gradient|noise/i.test(source.split("/").pop())
+      ? ""
+      : source;
+  };
+  // a small box painted with a picture stands beside words, not behind them
+  const isPortrait = (n) => {
+    const width = widthOf(n, "");
+    return width > 0 && width <= SMALL * 2;
+  };
+  // what an element with no words of its own shows behind its neighbours: { source, alt, out }
+  const backdrop = (c) => {
+    if (said(c)) return null;
+    const all = [c, ...inside(c, () => true)];
+    const out = all.some(isOut);
+    const films = all.filter(isLoop);
+    if (films.length) {
+      const source = loopOf(films[0]) || all.map(paintOf).find(Boolean);
+      return source ? { source, alt: "", out } : null;
+    }
+    const imgs = all.filter(
+      (x) =>
+        x.tag === "img" && pictureOf(x, url) && !PLAY.test(pictureOf(x, url)),
+    );
+    if (imgs.length) {
+      // one picture, or one cut for each size of screen
+      if (imgs.length > 3 || (imgs.length > 1 && !imgs.slice(1).every(isSpare)))
+        return null;
+      const width = widthOf(imgs[0], "");
+      if (width && width <= SMALL * 2) return null;
+      const source = pictureOf(imgs[0], url);
+      const alt = attr(imgs[0], "alt");
+      const named = /\.(jpe?g|png|gif|webp|heic)$/i.test(alt);
+      return { source, alt: named ? "" : alt, out, img: imgs[0] };
+    }
+    const painted = all
+      .filter((x) => !isPortrait(x))
+      .map(paintOf)
+      .find(Boolean);
+    return painted ? { source: painted, alt: "", out } : null;
+  };
   const overlay = (n) => {
     if (!styleOf || across < 0.6) return null;
     const text = said(n);
     if (text.length > HERO_WORDS) return null;
-    // words drawn as a picture are laid over another one the same way
-    const drawn = !text;
-    let img = null;
-    let source = "";
     const kids = n.children.filter(
       (c) => typeof c !== "string" && live(c) && !GONE.has(c.tag),
     );
-    const out = (c) => /absolute|fixed/.test(styled(c, "position"));
-    const pictures = kids.filter(
-      (c) =>
-        !said(c) &&
-        inside({ children: [c], attrs: n.attrs }, (x) => x.tag === "img")
-          .length === 1,
-    );
-    const others = kids.filter((c) => said(c));
-    if (drawn) {
-      const on = pictures.filter(out);
-      const over = pictures.filter((c) => !out(c));
-      if (pictures.length !== 2 || on.length !== 1 || across < 1) return null;
-      const [under, words] = [on[0], over[0]].map(
-        (c) => (c.tag === "img" ? [c] : inside(c, (x) => x.tag === "img"))[0],
-      );
-      const top = picture(words);
-      source = pictureOf(under, url);
-      if (!top || !source) return null;
+    const behind = kids
+      .map((c) => ({ c, back: backdrop(c) }))
+      .filter((x) => x.back && x.back.source);
+    // words drawn as a picture are laid over another one the same way
+    if (!text) {
+      const on = behind.filter((x) => x.back.out);
+      const over = kids
+        .filter((c) => c !== (on[0] || {}).c)
+        .map((c) =>
+          inside({ children: [c], attrs: n.attrs }, (x) => x.tag === "img"),
+        )
+        .filter((all) => all.length);
+      // the one behind is written first; the box of the one on it can be placed by hand too
+      if (!on.length || over.length !== 1 || over[0].length !== 1) return null;
+      if (across < 1) return null;
+      const top = picture(over[0][0]);
+      const { source, alt } = on[0].back;
+      if (!top) return null;
       return [
         tag(
           "ddd-hero",
-          {
-            source,
-            alt: attr(under, "alt") || context.altFor(source) || "",
-            fade: "none",
-          },
+          { source, alt: alt || context.altFor(source) || "", fade: "none" },
           top.replace(' size="small"', ""),
         ),
       ];
     }
-    if (
-      pictures.length === 1 &&
-      others.length &&
-      (out(pictures[0]) || others.every(out))
-    ) {
-      img =
-        pictures[0].tag === "img"
-          ? pictures[0]
-          : inside(pictures[0], (x) => x.tag === "img")[0];
-      source = pictureOf(img, url);
-    } else if (
-      styled(n, "background-size") === "cover" &&
-      !inside(n, (x) => x.tag === "img").length
-    ) {
-      const at = /url\(\s*["']?([^"')]+)["']?\s*\)/.exec(
-        styled(n, "background-image"),
-      );
-      source = at ? absolute(at[1]) : "";
-      // a drawing or a texture is a pattern, not a picture of something
-      if (/\.svg([?#]|$)/i.test(source)) source = "";
+    const others = kids.filter((c) => said(c));
+    const lifted = (c) =>
+      isOut(c) || c.children.some((x) => x.attrs && said(x) && isOut(x));
+    const cell = (c) => styled(c, "grid-area") || styled(c, "grid-row");
+    let back = null;
+    let under = null;
+    if (behind.length && others.length) {
+      const [one] = behind;
+      if (
+        behind.every((x) => x.back.source === one.back.source || x.back.out) &&
+        (one.back.out ||
+          others.every(lifted) ||
+          (cell(one.c) && others.every((c) => cell(c) === cell(one.c))))
+      ) {
+        back = one.back;
+        under = behind.map((x) => x.c);
+      }
+    }
+    if (!back) {
+      const source = paintOf(n);
+      const size = styled(n, "background-size");
+      if (
+        source &&
+        (/cover|100%/.test(size) || attr(n, "style").includes("background")) &&
+        !inside(n, (x) => x.tag === "img").length
+      ) {
+        back = { source, alt: "" };
+        under = [];
+      }
     }
     if (
-      !source ||
-      inside(n, (x) => /^(table|iframe|video|form|ul|ol)$/.test(x.tag)).length
+      !back ||
+      inside(n, (x) => /^(table|iframe|form)$/.test(x.tag)).length ||
+      inside(n, (x) => x.tag === "li").length > 6 ||
+      inside(n, (x) => x.tag === "video").some((v) => !isLoop(v))
     )
       return null;
     const heads = inside(n, (x) => /^h[1-6]$/.test(x.tag));
-    if (heads.length > 1) return null;
+    if (heads.length > 3) return null;
     // a banner says something: a word or two on a picture is its label
     if (!heads.some(said) && words(text).length < 8) return null;
     if (inside(n, (x) => x.tag === "a").some((a) => said(a) === text))
       return null;
-    const skip = [...(img ? [pictures[0]] : []), ...heads];
+    const head = heads.find(said);
+    const skip = [...under, ...(head ? [head] : [])];
     for (const x of skip) gone.add(x);
     replaced.set(n, "");
     const html = blocks(n.children).join("");
     replaced.delete(n);
     for (const x of skip) gone.delete(x);
-    const title = heads[0] ? said(heads[0]) : "";
+    const title = head ? said(head) : "";
     if (title && title === context.title) titled = true;
     return [
       tag(
         "ddd-hero",
         {
-          source,
-          alt: img ? attr(img, "alt") || context.altFor(source) || "" : "",
+          source: back.source,
+          alt: back.alt || (back.img && context.altFor(back.source)) || "",
           heading: title && title !== context.title ? title : undefined,
           // the blue one is for a blue site; the plain one is only behind the words
           fade: context.tint === false ? "none" : "blue",
@@ -1534,10 +1679,12 @@ export function convertBody(body, without, context) {
         note("unknown part", { name: part.name, words: said(n).slice(0, 80) });
     }
     if (
-      /^(div|section|article|ul|ol|main|figure|aside)$/.test(n.tag) &&
+      /^(div|section|article|header|ul|ol|main|figure|aside)$/.test(n.tag) &&
       !(n.tag === "figure" && /image/.test((part || {}).kind))
     ) {
       // a picture that is one big link is a tile; it stays a picture and a link
+      // what tells a visitor there is more below a full screen
+      if (/^scroll( down)?$/i.test(said(n).trim())) return [];
       const over = linked ? null : overlay(n);
       if (over) return over;
       const fill = band(n);
@@ -1550,6 +1697,11 @@ export function convertBody(body, without, context) {
         if (!html) return [];
         context.bands.add(fill);
         return [tag("page-section", { bg: fill }, html)];
+      }
+      if (attr(n, "style").includes("url(") && !said(n) && isPortrait(n)) {
+        const source = paintOf(n);
+        if (source && !inside(n, (x) => x.tag === "img").length)
+          return [shown({ source, alt: context.altFor(source) || "" }, n)];
       }
       const side = columns(n, linked);
       if (side) return side;
@@ -1613,7 +1765,19 @@ export function convertBody(body, without, context) {
       }
       case "iframe":
         return [frame(n)];
-      case "video":
+      case "video": {
+        const source = isLoop(n) ? loopOf(n) : "";
+        // on its own it is the page's banner, or a small one beside some words
+        if (source)
+          return [
+            tag("ddd-hero", {
+              source,
+              alt: attr(n, "aria-label"),
+              fade: "none",
+            }),
+          ];
+        return [media(n)];
+      }
       case "audio":
         return [media(n)];
       case "pre":
@@ -1920,11 +2084,21 @@ function onlyHeading(n) {
   return h && textOf(h) && textOf(h) === textOf(n) ? h : null;
 }
 
+// the button drawn over a film that has not started
+const PLAY = /play[-_]?(button|btn|icon)[^/]*$/i;
+
+/** The words of a menu's item without the sign that says it opens. */
+const labelOf = (n) =>
+  textOf(n).replace(
+    /\s*([>\u203a\u25be\u25bc\u2304+]|\bchevron[-_ ]?\w*)\s*(open)?$/i,
+    "",
+  ) || textOf(n);
+
 /**
  * What a link of a menu is under, nearest first: the headings of the columns it is in and the items whose lists or boxes
  * hold it. Each is { key, head }: the element it was found by and the words that name it.
  */
-function headsOver(a, nav) {
+function headsOver(a, nav, items) {
   const out = [];
   const add = (key, head) => {
     const last = out[out.length - 1];
@@ -1933,11 +2107,12 @@ function headsOver(a, nav) {
     out.push({ key, head });
   };
   for (let x = a; x && x !== nav; x = x.parent) {
-    if (x.tag === "li") {
+    if (x.tag === "li" || items.has(x)) {
       const head = headOfItem(x);
       if (hangsUnder(a, head, x)) add(x, head);
     }
     const row = (x.parent && x.parent.children) || [];
+    if (items.has(x)) break;
     if (x.tag === "li" || onlyHeading(x)) continue;
     for (let i = row.indexOf(x) - 1; i >= 0; i--) {
       const h = typeof row[i] === "string" ? null : onlyHeading(row[i]);
@@ -1947,6 +2122,54 @@ function headsOver(a, nav) {
     }
   }
   return out;
+}
+
+/**
+ * The banner over a page that is not in the box its content is in: { html, source, titled }, or null. What comes before
+ * the content is looked through for one, without the menus and the logo it can be in one box with.
+ */
+function bannerAbove(page, body, without, how) {
+  if (!how.styleOf) return null;
+  const menus = find(
+    page.root,
+    (n) =>
+      n.tag === "nav" ||
+      n.tag === "form" ||
+      n.tag === "button" ||
+      /navigation|search/.test(attr(n, "role")),
+  );
+  const skip = new Set([...without, ...menus]);
+  for (const list of find(page.root, (n) => n.tag === "ul"))
+    if (find(list, (n) => n.tag === "a").length > 3) skip.add(list);
+  const before = [];
+  for (let x = body; x.parent; x = x.parent) {
+    const row = x.parent.children;
+    before.unshift(...row.slice(0, row.indexOf(x)).filter((c) => c.attrs));
+  }
+  for (const n of before) {
+    if (
+      GONE.has(n.tag) ||
+      skip.has(n) ||
+      how.styleOf(n).get("display") === "none"
+    )
+      continue;
+    const { html, titled } = convertBody(
+      { children: [n], attrs: new Map(), tag: "div", parent: n.parent },
+      skip,
+      {
+        ...how,
+        bands: undefined,
+      },
+    );
+    const hero = /<ddd-hero [^]*?<\/ddd-hero>/.exec(html);
+    if (hero)
+      return {
+        html: hero[0],
+        source: (/source="([^"]*)"/.exec(hero[0]) || [])[1],
+        titled,
+      };
+  }
+  return null;
 }
 
 /** What the site is called: what it says itself, else the part of its first page's title that other pages' share. */
@@ -2054,8 +2277,13 @@ export function convertSite(
     (mainMenu(
       first.page.root,
       selectOne(first.page.root, first.blueprint.body),
+      { styleOf: first.styleOf, inSite: linksIn(first.page, sameSite) },
     ) ||
-      (menu && selectOne(first.page.root, menu)));
+      (menu && namedMenu(first.page.root, menu)));
+  const row = menuItems(menuAt(nav)).filter(
+    (i) => !first.styleOf || first.styleOf(i).get("display") !== "none",
+  );
+  const rowItems = new Set(row);
   // a heading in the menu that is not a page that was read becomes a page of its own, with nothing on it but what HAX
   // lists there: the pages under it
   const sections = [];
@@ -2073,9 +2301,8 @@ export function convertSite(
         sameSite(attr(n, "href"), first.page.at || first.page.url)) ||
       "";
     // a page can be in the menu twice, under a heading as well as in the first row: the first row is where it is
-    const top = nav.tag === "ul" ? nav : find(nav, (n) => n.tag === "ul")[0];
     const heads = new Map();
-    for (const li of top ? top.children.filter((c) => c.tag === "li") : []) {
+    for (const li of row) {
       const a = headOfItem(li);
       if (addressOf(a)) heads.set(addressOf(a), a);
     }
@@ -2087,15 +2314,15 @@ export function convertSite(
         // a link home further along is a language or a version to choose
         const [head] = heads.values();
         if (a === head && !attr(a, "lang") && !attr(a, "hreflang")) {
-          labels.set(home, textOf(a));
+          labels.set(home, labelOf(a));
           firstRow.add(home);
         }
       }
       if (!to || !slugs.has(to) || position.has(to) || to === home) continue;
       position.set(to, position.size);
-      labels.set(to, textOf(a));
+      labels.set(to, labelOf(a));
       let at = to;
-      for (const { key, head } of headsOver(a, nav)) {
+      for (const { key, head } of headsOver(a, nav, rowItems)) {
         const above = addressOf(head);
         if (above === home) continue;
         const known = above && slugs.has(above) ? above : sectionOf.get(key);
@@ -2106,7 +2333,7 @@ export function convertSite(
           if (!x) under.set(at, known);
           break;
         }
-        const label = textOf(head);
+        const label = labelOf(head);
         const url = `section:${sections.length}`;
         let slug = above
           ? slugOf(above)
@@ -2124,11 +2351,10 @@ export function convertSite(
   }
   if (nav) {
     // the first row is what a visitor finds their way by, so an item of it whose page did not come over keeps its place
-    const list = nav.tag === "ul" ? nav : find(nav, (n) => n.tag === "ul")[0];
     let last = -1;
-    for (const li of list ? list.children.filter((c) => c.tag === "li") : []) {
+    for (const li of row) {
       const from = first.page.at || first.page.url;
-      const links = find(li, (n) => n.tag === "a");
+      const links = find({ children: [li] }, (n) => n.tag === "a");
       // a button that opens a menu leads nowhere; the first link in what it opens is not its page
       const a = headOfItem(li);
       const leads = a && a.tag === "a" && !attr(a, "href").startsWith("#");
@@ -2153,12 +2379,40 @@ export function convertSite(
       while (used.has(slug)) slug += "-1";
       used.add(slug);
       slugs.set(url, slug);
-      sections.push({ url, title: textOf(a), address: to, missing: true });
+      sections.push({ url, title: labelOf(a), address: to, missing: true });
       last += 0.01;
       position.set(url, last);
       firstRow.add(url);
     }
   }
+  // with no menu to go by, a handful of pages can all be in it; of more, those that the whole site links to are
+  const levels = (url) =>
+    new URL(url).pathname.split("/").filter(Boolean).length;
+  const crowded = position.size < 3 && row.length < 3 && pages.length > 12;
+  if (crowded) {
+    const to = new Map();
+    for (const { page } of pages)
+      for (const url of new Set(
+        find(page.root, (n) => n.tag === "a").map((a) =>
+          sameSite(attr(a, "href"), page.at || page.url),
+        ),
+      ))
+        if (slugs.has(url) && url !== home) to.set(url, (to.get(url) || 0) + 1);
+    const known = [...to].filter(([, n]) => n > pages.length * 0.6);
+    // a list of the latest posts beside every page is linked to as often, and is not a menu
+    // of too many, the ones at the top of the site's addresses
+    const top = known.filter(([url]) => levels(url) < 2);
+    const menu = [known, top].find((list) => list.length < 13) || [];
+    for (const [url] of menu)
+      if (!position.has(url)) position.set(url, position.size);
+    homeInMenu = true;
+  }
+  // a menu this could not see the levels of comes out as one long row; the top of it is at the top of the addresses
+  const wide = [...position.keys()].filter((url) => !under.has(url));
+  if (!crowded && wide.length > 18)
+    for (const url of wide)
+      if (!firstRow.has(url) && !url.startsWith("section:") && levels(url) > 1)
+        position.delete(url);
   // what a browser's tab says is written for search engines; a title is what a reader sees, or what the menu calls it
   const seen = new Map();
   const times = new Map();
@@ -2224,41 +2478,56 @@ export function convertSite(
   );
   const report = [];
   let frontTitled = true;
+  // a picture over every page is the old design; one of a page's own is its banner
+  const banners = new Map();
   const notes = [];
   const siblings = new Map();
   const items = [];
-  for (const { page, blueprint, title, styleOf, section } of order) {
+  for (const { page, blueprint, title, styleOf, section, leave } of order) {
     const slug = slugs.get(page.url);
     const body = section ? null : selectOne(page.root, blueprint.body);
     const without = new Set(
       ((section ? null : blueprint.drop) || [])
         .flatMap((s) => selectAll(page.root, s))
-        .filter((n) => n.tag !== "nav" || !isWriting(n)),
+        .filter((n) => n.tag !== "nav" || !isWriting(n))
+        // pages were compared by their words, and this has none; a picture they all have is told apart below
+        .filter((n) => textOf(n) || !find(n, (x) => x.tag === "img").length),
     );
+    for (const n of leave || []) without.add(n);
     if (closing.has(page.url)) without.add(closing.get(page.url));
+    const how = {
+      scheme,
+      answers,
+      styleOf,
+      bands,
+      background,
+      tint,
+      isMark,
+      url: page.at || page.url,
+      title,
+      altFor: (src) => alts.get(samePicture(src)) || "",
+      linkTo: (href) => {
+        const to = sameSite(href, page.at || page.url);
+        if (!to || !slugs.has(to)) return "";
+        const at = href.indexOf("#");
+        return (
+          slugs.get(to) +
+          (at >= 0 && href.length > at + 1 ? href.slice(at) : "")
+        );
+      },
+    };
     const made = body
-      ? convertBody(body, without, {
-          scheme,
-          answers,
-          styleOf,
-          bands,
-          background,
-          tint,
-          isMark,
-          url: page.at || page.url,
-          title,
-          altFor: (src) => alts.get(samePicture(src)) || "",
-          linkTo: (href) => {
-            const to = sameSite(href, page.at || page.url);
-            if (!to || !slugs.has(to)) return "";
-            const at = href.indexOf("#");
-            return (
-              slugs.get(to) +
-              (at >= 0 && href.length > at + 1 ? href.slice(at) : "")
-            );
-          },
-        })
+      ? convertBody(body, without, how)
       : { html: "", notes: [], omitted: new Set() };
+    if (body && !made.html.startsWith("<ddd-hero")) {
+      const top = bannerAbove(page, body, without, how);
+      if (top && (page.url === home || (banners.get(top.source) || 0) < 3))
+        made.html = `${top.html}${made.html ? `\n${made.html}` : ""}`;
+      if (top) {
+        banners.set(top.source, (banners.get(top.source) || 0) + 1);
+        if (top.titled) made.titled = true;
+      }
+    }
     if (page.url === home && body) frontTitled = made.titled;
     const name = section ? "" : nameOf(page.url, title);
     const kept =
@@ -2284,14 +2553,14 @@ export function convertSite(
     }
     const n = siblings.get(parent) || 0;
     siblings.set(parent, n + 1);
-    // a first row of full titles does not fit across a page; the page keeps its own title as its first heading
+    // the first row says what the old one did; the page keeps its own title as its first heading
     const label = labels.get(page.url) || "";
     const short =
       firstRow.has(page.url) &&
       (section || seen.get(page.url)) &&
       label &&
       label.length <= 30 &&
-      title.length > label.length;
+      title.toLowerCase() !== label.toLowerCase();
     if (short)
       made.html = `<h2>${escape(title)}</h2>${made.html ? `\n${made.html}` : ""}`;
     items.push({
@@ -2305,7 +2574,7 @@ export function convertSite(
       metadata: {
         published: true,
         // the site's own menu does not have it either; it is still found by its links and by searching
-        ...(position.size > 2 &&
+        ...((position.size > 2 || row.length > 2 || crowded) &&
         !parent &&
         (slug === "home" ? !homeInMenu : !position.has(page.url))
           ? { hideInMenu: true }

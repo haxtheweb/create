@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import * as zlib from "node:zlib";
 import {
   parseHtml,
   selectAll,
@@ -68,6 +69,7 @@ import {
 } from "../../dist/lib/blueprint/crawl.js";
 import {
   pageCache,
+  readable,
   runBlueprint,
   scanSite,
 } from "../../dist/lib/programs/blueprint.js";
@@ -1567,7 +1569,10 @@ test("convert: an answer goes before what a name seems to be", () => {
 test("convert: a page's address and a video's own address", () => {
   assert.equal(slugOf("https://a.example/About Us/Team.aspx"), "about-us/team");
   assert.equal(slugOf("https://a.example/"), "home");
-  assert.equal(slugOf("https://a.example/x/search"), "page-x/search");
+  assert.equal(slugOf("https://a.example/x/search"), "x-x/search");
+  // HAX keeps its own files in pages/, and takes the word out of an address
+  assert.equal(slugOf("https://a.example/pages/about"), "about");
+  assert.equal(slugOf("https://a.example/en/Pages/a.aspx"), "en/a");
   assert.equal(
     videoOf("https://player.vimeo.com/video/12?h=a"),
     "https://vimeo.com/12",
@@ -2458,4 +2463,127 @@ test("the shipped library holds selectors that parse, on platforms the scan can 
       if (["body", "title", "menu"].includes(k)) selectOne(page, v);
     }
   }
+});
+
+test("css: escaped names and rules inside rules are read", () => {
+  const root = parseHtml(
+    '<main><div class="md:it\'s w-1/2">a</div><p class="lead">b <b>c</b></p></main>',
+  );
+  const styleOf = cascade([
+    readStylesheet(
+      ".md\\:it\\'s{color:#010101}.w-1\\/2{width:50%}.lead{color:#020202;& b{color:#030303}}main{color:#040404}",
+    ),
+  ]);
+  const [div] = selectAll(root, "div");
+  assert.equal(styleOf(div).get("color"), "#010101");
+  assert.equal(styleOf(div).get("width"), "50%");
+  assert.equal(styleOf(selectOne(root, "p")).get("color"), "#020202");
+  assert.equal(styleOf(selectOne(root, "b")).get("color"), "#030303");
+  assert.equal(styleOf(selectOne(root, "main")).get("color"), "#040404");
+});
+
+test("menu: rows of boxes, panels written elsewhere, and what is not the menu", () => {
+  const link = (x) => `<a href="/${x}">${x}</a>`;
+  const labels = (html, inSite) => {
+    const root = parseHtml(`<body class="has-footer">${html}</body>`);
+    const nav = mainMenu(root, null, inSite ? { inSite } : {});
+    return nav && nav.children.filter((c) => c.tag).map((c) => textOf(c));
+  };
+  assert.deepEqual(
+    labels(
+      `<header><nav><div>${["One", "Two", "Three", "Four"].map(link).join("")}</div></nav></header>`,
+    ),
+    ["One", "Two", "Three", "Four"],
+  );
+  // a list of languages, and a menu that leads away
+  assert.equal(
+    labels(
+      `<header><nav class="main-menu"><ul>${["en", "fr", "es", "de"].map((l) => `<li><a href="/${l}" lang="${l}">${l}</a></li>`).join("")}</ul></nav></header>`,
+    ),
+    null,
+  );
+  assert.equal(
+    labels(
+      `<header><nav class="main-menu"><ul>${["a", "b", "c", "d"].map((l) => `<li><a href="https://${l}.example">${l}</a></li>`).join("")}</ul></nav></header>`,
+      () => false,
+    ),
+    null,
+  );
+  // each item opens a box that is written after the menu
+  const root = parseHtml(
+    `<body><header><nav class="main-menu"><ul>${["A", "B", "C"].map((x) => `<li><a href="#" aria-controls="p${x}">${x}</a></li>`).join("")}</ul></nav>
+    ${["A", "B", "C"].map((x) => `<div id="p${x}">${link(`${x}1`)}${link(`${x}2`)}</div>`).join("")}</header></body>`,
+  );
+  const nav = mainMenu(root, null, { inSite: () => true });
+  assert.equal(selectAll(nav, "li")[1].children.length, 2);
+  assert.match(textOf(selectAll(nav, "li")[1]), /B1/);
+});
+
+test("convert: a banner is a film, a painted box or a picture behind words, and a portrait is not one", () => {
+  const css =
+    ".under{position:absolute}.on{position:relative}.face{width:4rem;height:4rem;background-size:cover}.big{background-size:cover}";
+  const hero = (html) => converted(html, { css }).html;
+  assert.match(
+    hero(
+      `<header><h2 class="on">Over it</h2><div class="under"><video autoplay loop muted src="/a.mp4"></video></div><p class="on">${PROSE}</p></header>`,
+    ),
+    /^<ddd-hero source="https:\/\/a.example\/a.mp4"[^>]* heading="Over it"/,
+  );
+  assert.match(
+    hero(
+      `<section class="big" style="background-image:url(/b.jpg)"><h2>Here</h2><p>${PROSE}</p></section>`,
+    ),
+    /^<ddd-hero source="https:\/\/a.example\/b.jpg"/,
+  );
+  const face = hero(
+    `<div><div class="face" style="background-image:url(/me.jpg)"></div><div><h2>Ann</h2><p>${PROSE}</p></div></div>`,
+  );
+  assert.ok(!face.includes("ddd-hero"));
+  assert.match(face, /<media-image source="[^"]*me.jpg"[^>]* size="small"/);
+  assert.ok(
+    !hero(`<p>${PROSE}</p><img src="/play-button.png" alt="Play">`).includes(
+      "play-button",
+    ),
+  );
+  assert.ok(!hero(`<p>${PROSE}</p><div>Scroll down</div>`).includes("Scroll"));
+});
+
+test("convert: icons stay small, and one drawn twice is there once", () => {
+  const { html } = converted(
+    `<p>${PROSE}</p><a href="/known"><img src="/green/cap.png" alt="Cap"><img src="/blue/cap.png" alt="Cap"></a><img class="i" src="/c.png" alt="Mark"><img src="/site-icons/pin.png" alt="Pin"><img src="/lake.jpg" alt="Lake">`,
+    { css: ".i{width:48px}" },
+  );
+  assert.equal(html.match(/cap\.png/g).length, 1);
+  assert.match(html, /c\.png" alt="Mark" size="small"/);
+  assert.match(html, /pin\.png" alt="Pin" size="small"/);
+  assert.ok(!/lake\.jpg"[^>]*size=/.test(html));
+});
+
+test("scan: a page sent compressed without saying so is unpacked, and a copy kept garbled is read again", async () => {
+  const text = `<p>${PROSE} Déjà vu</p>`.repeat(20);
+  for (const bytes of [
+    Buffer.from(text),
+    zlib.gzipSync(text),
+    zlib.brotliCompressSync(text),
+  ])
+    assert.equal(readable(bytes, "text/html; charset=utf-8"), text);
+  assert.equal(
+    readable(Buffer.from([0x63, 0xe9]), "text/html; charset=iso-8859-1"),
+    "cé",
+  );
+  assert.equal(
+    readable(Buffer.from("plain"), "text/html; charset=nonsense"),
+    "plain",
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-blueprint-kept-"));
+  const at = new URL("https://a.example/");
+  const answer = (said) => async () => ({ ok: true, text: said });
+  const was = pageCache(dir, at, answer(zlib.gzipSync(text).toString("utf8")));
+  await was(at.href);
+  was.flush();
+  const now = pageCache(dir, at, answer(text));
+  assert.equal(now.has(at.href), false);
+  assert.equal((await now(at.href)).text, text);
+  assert.equal(now.has(at.href), true);
+  fs.rmSync(dir, { recursive: true });
 });
