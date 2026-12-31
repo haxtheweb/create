@@ -1723,6 +1723,62 @@ const looked = () => {
   ]);
 };
 
+test("design: the head and the foot are the site's when the content is a box around the whole page", () => {
+  const boxed = SITE.replace("<body>", '<body><div class="all">')
+    .replace("</body>", "</div></body>")
+    .replace('<header class="top">', '<div id="top">')
+    .replace("</header>", "</div>")
+    .replace(
+      '<footer class="foot">',
+      '<div id="bottom"><div class="footer foot">',
+    )
+    .replace("</footer>", "</div></div>");
+  const page = readPage("https://a.example", boxed);
+  const styleOf = cascade([readStylesheet(LOOK)]);
+  const read = (more) => {
+    const front = {
+      page,
+      title: "Front",
+      styleOf,
+      blueprint: { body: "div.all", ...more.blueprint },
+      ...(more.leave ? { leave: more.leave } : {}),
+    };
+    const sameSite = (href, base) => pageAddress(href, base);
+    const c = convertSite([front], {
+      platform: "unknown",
+      home: "https://a.example",
+      menu: null,
+      sameSite,
+    });
+    return {
+      design: readDesign([front]),
+      content: c.items[0].content,
+      footer: c.footer,
+    };
+  };
+  const whole = looked();
+  for (const more of [
+    { blueprint: { drop: ["#top", "#bottom"] } },
+    // the same, named for this page alone
+    {
+      blueprint: {},
+      leave: ["#top", "#bottom"].map((s) => selectOne(page.root, s)),
+    },
+  ]) {
+    const { design, content, footer } = read(more);
+    assert.equal(design.logo.src, "https://a.example/logo.svg");
+    assert.equal(design.colors.footer, whole.colors.footer);
+    assert.equal(design.colors.menu, whole.colors.menu);
+    assert.equal(footer, "<p>Lake College, 1 Shore Road</p>");
+    assert.ok(content.includes("The lake was calm"));
+    assert.ok(!content.includes("Shore Road"));
+  }
+  // a foot the template counts as content is not said twice
+  const kept = read({ blueprint: { drop: ["#top"] } });
+  assert.ok(kept.content.includes("Shore Road"));
+  assert.equal(kept.footer, "");
+});
+
 test("design: colours by the job they do, typefaces, logo and where the menu is", () => {
   const d = looked();
   assert.deepEqual(d.colors, {

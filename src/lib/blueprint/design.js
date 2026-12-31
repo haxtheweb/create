@@ -1,7 +1,7 @@
 // What makes a site look like itself, measured from its stylesheets: colours by the job they do, typefaces, logo,
 // where the menu is. A design is plain data a person can read and change, so one read from the site an
 // institution is proudest of can be given to every other site it moves.
-import { find, selectOne, textOf } from "./html.js";
+import { find, selectAll, selectOne, textOf } from "./html.js";
 import { colorOf, hexOf, LINK } from "./css.js";
 
 const attr = (n, name) => (n.attrs.get(name) || "").trim();
@@ -212,15 +212,18 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
   const root = page.root;
   const all = find(root, () => true);
   const body = selectOne(root, pages[0].blueprint.body);
-  const inBody = new Set(body ? find(body, () => true) : []);
+  const inBody = contentOf(pages[0], body);
   const band = (n) => {
     const fill = behind(n, styleOf);
     const words = find(n, (x) => x.tag === "a" && textOf(x))[0] || n;
     return [fill, readableOn(fill, solid(styleOf(words).get("color")))];
   };
   const nav =
-    mainMenu(root, body, { styleOf, inSite: linksIn(page, sameSite) }) ||
-    (menu ? namedMenu(root, menu) : null);
+    mainMenu(root, body, {
+      styleOf,
+      inSite: linksIn(page, sameSite),
+      inside: inBody,
+    }) || (menu ? namedMenu(root, menu) : null);
   if (nav) {
     [colors.menu, colors.onMenu] = band(nav);
     design.menu = isSide(nav, styleOf) ? "side" : "top";
@@ -238,7 +241,7 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
   } else if (nav)
     [colors.header, colors.onHeader] = [colors.menu, colors.onMenu];
   const last = closing && closing.get(page.url);
-  const foot = [...(last ? [last] : []), ...footOf(root, body)];
+  const foot = [...(last ? [last] : []), ...footOf(root, body, inBody)];
   if (foot.length) {
     // a foot can be several bands: the one that says most is the one people see
     const bands = new Map();
@@ -286,9 +289,26 @@ export function readDesign(pages, { menu, closing, sameSite } = {}) {
   return design;
 }
 
-/** The parts of a page that are its foot, the outermost of each. */
-export function footOf(root, body) {
+/**
+ * What is in the content of a page. A template can take a box around the whole page and name the parts of it that are
+ * not content (`drop`, and `leave` for one page's own): the head and the foot are still the site's, wherever they are.
+ */
+export function contentOf({ page, blueprint, leave }, body) {
   const inside = new Set(body ? find(body, () => true) : []);
+  for (const n of [
+    ...(blueprint.drop || []).flatMap((s) => selectAll(page.root, s)),
+    ...(leave || []),
+  ])
+    for (const x of [n, ...find(n, () => true)]) inside.delete(x);
+  return inside;
+}
+
+/** The parts of a page that are its foot, the outermost of each. `inside` is its content, when that is known. */
+export function footOf(
+  root,
+  body,
+  inside = new Set(body ? find(body, () => true) : []),
+) {
   const isFoot = (n) =>
     n.tag === "footer" ||
     attr(n, "role") === "contentinfo" ||
@@ -451,9 +471,16 @@ export const menuAt = (nav) =>
  *
  * `styleOf` and `inSite(link)` sharpen the answer and can be left out.
  */
-export function mainMenu(root, body, { styleOf, inSite } = {}) {
+export function mainMenu(
+  root,
+  body,
+  {
+    styleOf,
+    inSite,
+    inside = new Set(body ? find(body, () => true) : []),
+  } = {},
+) {
   bringPanels(root);
-  const inside = new Set(body ? find(body, () => true) : []);
   const how = { styleOf, inSite };
   // some builders put the head of the page in the same box as its content
   return (
