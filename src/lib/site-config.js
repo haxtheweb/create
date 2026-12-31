@@ -37,6 +37,7 @@ const SETTINGS = {
   canonical: ["metadata.site.settings.canonical", "flag"],
   pathauto: ["metadata.site.settings.pathauto", "flag"],
   publishPagesOn: ["metadata.site.settings.publishPagesOn", "flag"],
+  recordRedirects: ["metadata.site.settings.recordRedirects", "flag"],
   sw: ["metadata.site.settings.sw", "flag"],
   forceUpgrade: ["metadata.site.settings.forceUpgrade", "flag"],
   pageCache: ["metadata.site.settings.pageCache", "flag"],
