@@ -270,22 +270,28 @@ test("the check finds what is wrong", () => {
     );
 });
 
-test("every kind the scanner finds has an answer and words", () => {
-  const scanner = fs.readFileSync(
-    path.join(root, "src/lib/port/scan.js"),
-    "utf8",
-  );
-  const command = fs.readFileSync(
-    path.join(root, "src/lib/programs/port.js"),
-    "utf8",
-  );
-  const kinds = new Set(
-    [...scanner.matchAll(/: \["(\w+)", /g)].map((m) => m[1]).concat("table"),
-  );
-  assert.ok(kinds.size > 20);
-  for (const kind of kinds) {
-    assert.ok(PLATFORMS.wordpress.map.declares[kind], kind);
-    assert.ok(command.includes(`${kind}: "portKind`), kind);
+test("every kind a scanner finds has an answer and words", () => {
+  const text = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  const command = text("src/lib/programs/port.js");
+  const drupal = text("src/lib/port/scan-drupal.js");
+  const kinds = {
+    wordpress: [...text("src/lib/port/scan.js").matchAll(/: \["(\w+)", /g)]
+      .map((m) => m[1])
+      .concat("table"),
+    drupal: [
+      ...drupal.matchAll(/^\s+(?:"?[\w/]+"?): "([a-z]\w+)",$/gm),
+      ...drupal.matchAll(/^\s+\["[\w.]+\.", "(\w+)"\],$/gm),
+      ...drupal.matchAll(/\badd\("(\w+)"/g),
+    ]
+      .map((m) => m[1])
+      .concat("contentEntity", "configEntity", "pluginType", "adminScreen"),
+  };
+  for (const [name, { map }] of Object.entries(PLATFORMS)) {
+    assert.ok(new Set(kinds[name]).size > 20, name);
+    for (const kind of kinds[name]) {
+      assert.ok(map.declares[kind], `${name}: ${kind}`);
+      assert.ok(command.includes(`${kind}: "portKind`), kind);
+    }
   }
 });
 

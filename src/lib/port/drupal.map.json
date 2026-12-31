@@ -1,0 +1,803 @@
+{
+  "platform": "drupal",
+  "declares": {
+    "postType": {
+      "do": "map",
+      "to": ["part:entities", "part:stores"],
+      "note": "A kind of page with fields. One that is only a page with text stays a HAX page; one that is listed, sorted or filtered becomes an entity."
+    },
+    "contentEntity": {
+      "do": "map",
+      "to": ["part:entities", "part:stores"]
+    },
+    "configEntity": {
+      "do": "map",
+      "to": ["part:entities", "part:stores"],
+      "note": "Things a site owner sets up, each a record."
+    },
+    "table": {
+      "do": "map",
+      "to": ["part:stores", "part:entities"],
+      "note": "What a table holds becomes an entity's records."
+    },
+    "field": {
+      "do": "map",
+      "to": ["part:entities", "part:pageFields"],
+      "note": "A field of the plugin's own entity, or a value kept on a page."
+    },
+    "taxonomy": {
+      "do": "map",
+      "to": ["core:tags"],
+      "note": "Tags on pages, or a field on the plugin's own entity."
+    },
+    "mediaType": {
+      "do": "map",
+      "to": ["core:files"],
+      "note": "Files, and the elements that show them."
+    },
+    "block": {
+      "do": "map",
+      "to": ["part:elements", "core:regions"],
+      "note": "An element with the role block; in a region when it is on every page."
+    },
+    "blockPattern": {
+      "do": "map",
+      "to": ["core:templates"],
+      "note": "A layout: a template, or grid-plate."
+    },
+    "formatter": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "How a value is drawn: an element. Look for a HAX element that does it first."
+    },
+    "fieldType": {
+      "do": "map",
+      "to": ["part:entities"],
+      "note": "Fields of an entity."
+    },
+    "fieldWidget": {
+      "do": "drop",
+      "to": [],
+      "note": "Part of an edit form. HAX makes the form from the field."
+    },
+    "textFilter": {
+      "do": "map",
+      "to": ["hook:render.before.content"]
+    },
+    "editorButton": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "What the button puts in the text is an element."
+    },
+    "view": {
+      "do": "map",
+      "to": ["plugin:views", "part:records"],
+      "note": "A saved view, which a plugin can ship."
+    },
+    "viewsPart": {
+      "do": "review",
+      "to": ["plugin:views"],
+      "note": "A way to filter, sort or draw a list that Drupal's Views does not have by itself."
+    },
+    "form": {
+      "do": "map",
+      "to": ["plugin:forms", "part:records"],
+      "note": "A form, which a plugin can ship."
+    },
+    "searchIndex": {
+      "do": "drop",
+      "to": ["core:search"],
+      "note": "Core makes the index."
+    },
+    "restRoute": {
+      "do": "map",
+      "to": ["part:operations"],
+      "note": "One operation for each route that answers with data. One that shows a page is a page or an element."
+    },
+    "setting": {
+      "do": "map",
+      "to": ["part:settings"],
+      "note": "A field of the settings form."
+    },
+    "adminScreen": {
+      "do": "map",
+      "to": ["part:screen"],
+      "note": "A settings screen is made from the settings form. Anything else is the plugin's own screen."
+    },
+    "menu": {
+      "do": "map",
+      "to": ["core:outline", "core:regions"],
+      "note": "Menus come from the page tree."
+    },
+    "cliCommand": {
+      "do": "map",
+      "to": ["part:cli"]
+    },
+    "queue": {
+      "do": "map",
+      "to": ["part:schedules"],
+      "note": "Work done a little at a time: a scheduled job."
+    },
+    "bulkAction": {
+      "do": "map",
+      "to": ["part:operations", "part:screen"],
+      "note": "An action on the records checked on the plugin's screen."
+    },
+    "check": {
+      "do": "map",
+      "to": ["hook:entity.before.create", "hook:entity.before.update"],
+      "note": "A record that is not right is refused before it is saved."
+    },
+    "mail": {
+      "do": "drop",
+      "to": ["core:mail"],
+      "note": "Core sends the mail."
+    },
+    "imageSize": {
+      "do": "drop",
+      "to": ["core:image-variants"],
+      "note": "Sizes are made when they are asked for."
+    },
+    "address": {
+      "do": "drop",
+      "to": ["core:outline"],
+      "note": "Addresses come from the page tree."
+    },
+    "migration": {
+      "do": "drop",
+      "to": ["core:import"],
+      "note": "Brought old content in once."
+    },
+    "permission": {
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet. Sort them into what visitors may do and what editors may do: an operation says which."
+    },
+    "role": {
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet."
+    },
+    "postStatus": {
+      "do": "review",
+      "to": ["part:entities"],
+      "note": "A page is published or not. More states than that are a field on the plugin's own entity."
+    },
+    "condition": {
+      "do": "review",
+      "to": ["core:regions"],
+      "note": "When something shows. Regions can be kept to some pages."
+    },
+    "pluginType": {
+      "do": "review",
+      "to": [],
+      "note": "An addition to another module, by that module's own rules."
+    },
+    "otherConfig": {
+      "do": "review",
+      "to": [],
+      "note": "Set up for another module."
+    }
+  },
+  "hooks": [
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": [],
+      "note": "Drupal's own upkeep, or what a HAX plugin says in its files.",
+      "hooks": [
+        "autoload_info",
+        "boot",
+        "cache_flush",
+        "config_ignore_settings_alter",
+        "config_info",
+        "config_schema_info_alter",
+        "config_translation_info",
+        "config_translation_info_alter",
+        "countries_alter",
+        "drush_help",
+        "drush_sql_sync_sanitize",
+        "event:ConfigEvents::STORAGE_TRANSFORM_*",
+        "event:KernelEvents::TERMINATE",
+        "event:MigrateEvents::*",
+        "exit",
+        "flush_caches",
+        "help",
+        "hook_info",
+        "hook_info_alter",
+        "init",
+        "install_tasks",
+        "install_tasks_alter",
+        "library_info",
+        "library_info_alter",
+        "library_info_build",
+        "migration_plugins_alter",
+        "module_implements_alter",
+        "rdf_mapping",
+        "rdf_namespaces",
+        "rebuild",
+        "removed_post_updates",
+        "requirements_alter",
+        "schema",
+        "schema_alter",
+        "system_info_alter",
+        "tag:backend_overridable",
+        "tag:cache.bin",
+        "tag:config.factory.override",
+        "tag:drupal.command",
+        "tag:logger",
+        "tag:needs_destruction",
+        "tag:service_collector",
+        "update_dependencies",
+        "update_last_removed",
+        "views_api",
+        "watchdog"
+      ]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.install"],
+      "hooks": ["install"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.enable"],
+      "hooks": ["enable", "modules_enabled", "modules_installed"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.disable"],
+      "hooks": ["disable", "modules_disabled"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.uninstall"],
+      "hooks": ["module_preuninstall", "modules_uninstalled", "uninstall"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.before.requirements"],
+      "hooks": ["requirements"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["part:schedules"],
+      "hooks": ["cron"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["part:cli"],
+      "hooks": ["drush_command", "tag:drush.command"]
+    },
+    {
+      "group": "admin",
+      "do": "drop",
+      "to": ["part:screen"],
+      "note": "Parts of Drupal's own admin screens.",
+      "hooks": [
+        "admin_paths",
+        "admin_paths_alter",
+        "contextual_links_alter",
+        "contextual_links_view_alter",
+        "entity_operation",
+        "entity_operation_alter",
+        "gin_*",
+        "gin_content_form_routes",
+        "local_tasks_alter",
+        "menu_links_discovered_alter",
+        "menu_local_actions_alter",
+        "menu_local_tasks_alter",
+        "node_type_delete",
+        "page_top",
+        "preprocess_toolbar",
+        "system_breadcrumb_alter",
+        "toolbar",
+        "toolbar_alter",
+        "tour_*"
+      ]
+    },
+    {
+      "group": "forms",
+      "do": "review",
+      "to": ["part:pageFields", "part:settings"],
+      "note": "A change to somebody else's form. Often a value kept on a page, which gets its own fields; often only tidying, which needs nothing. The code says which.",
+      "hooks": [
+        "entity_prepare_form",
+        "field_widget_*_alter",
+        "field_widget_form_alter",
+        "form_*_alter",
+        "form_alter",
+        "forms",
+        "inline_entity_form_*_alter",
+        "webform_*_form_alter"
+      ]
+    },
+    {
+      "group": "forms",
+      "do": "drop",
+      "to": [],
+      "note": "Parts of Drupal's edit forms.",
+      "hooks": [
+        "ckeditor_*_alter",
+        "editor_js_settings_alter",
+        "element_info",
+        "element_info_alter",
+        "entity_extra_field_info",
+        "entity_extra_field_info_alter",
+        "entity_form_display_alter",
+        "entity_form_mode_alter",
+        "entity_view_display_alter",
+        "field_extra_fields",
+        "field_formatter_info_alter",
+        "field_formatter_settings_summary_alter",
+        "field_formatter_third_party_settings_form",
+        "field_group_*_alter",
+        "field_info_alter",
+        "field_widget_info_alter",
+        "field_widget_settings_summary_alter",
+        "field_widget_third_party_settings_form",
+        "linkit_*_alter",
+        "media_source_info_alter"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "Fields added to somebody else's records.",
+      "hooks": [
+        "entity_base_field_info",
+        "entity_base_field_info_alter",
+        "entity_bundle_field_info",
+        "entity_bundle_field_info_alter",
+        "entity_field_storage_info",
+        "entity_field_storage_info_alter"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "drop",
+      "to": ["part:entities"],
+      "note": "Says what a record is. A HAX plugin says it in entities.yaml.",
+      "hooks": [
+        "*_load",
+        "entity_bundle_info",
+        "entity_bundle_info_alter",
+        "entity_info",
+        "entity_info_alter",
+        "entity_load",
+        "entity_storage_load",
+        "entity_type_alter",
+        "entity_type_build",
+        "entity_view_mode_alter",
+        "node_info"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.save"],
+      "note": "Of the plugin's own records: entity.before.create and entity.before.update.",
+      "hooks": ["node_prepare", "node_presave", "node_validate"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.save"],
+      "note": "Of the plugin's own records: entity.after.create and entity.after.update.",
+      "hooks": [
+        "menu_link_content_*",
+        "node_insert",
+        "node_update",
+        "path_alias_insert",
+        "path_alias_update",
+        "path_insert",
+        "path_update"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.delete"],
+      "hooks": ["node_predelete"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.delete"],
+      "hooks": ["node_delete", "node_revision_delete", "path_delete"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.create", "hook:entity.before.update"],
+      "note": "Of a page: page.before.save.",
+      "hooks": ["*_presave", "entity_presave"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.create"],
+      "hooks": ["*_create", "*_insert", "entity_create", "entity_insert"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.update"],
+      "hooks": ["*_update", "entity_update"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.delete"],
+      "hooks": ["*_predelete", "entity_predelete"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.delete"],
+      "hooks": ["*_delete", "entity_delete"]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.before.save"],
+      "hooks": ["file_presave", "file_validate", "media_presave"]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.save"],
+      "hooks": [
+        "file_copy",
+        "file_insert",
+        "file_move",
+        "file_update",
+        "media_insert",
+        "media_update"
+      ]
+    },
+    {
+      "group": "files",
+      "do": "map",
+      "to": ["hook:file.after.delete"],
+      "hooks": ["file_delete", "media_delete"]
+    },
+    {
+      "group": "files",
+      "do": "drop",
+      "to": ["core:files", "core:image-variants"],
+      "note": "Core keeps the files and makes the sizes.",
+      "hooks": [
+        "file_mimetype_mapping_alter",
+        "image_*_alter",
+        "image_default_styles",
+        "image_effect_info"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:manifest.after.save"],
+      "note": "Tags are kept with the pages that have them.",
+      "hooks": [
+        "taxonomy_term_delete",
+        "taxonomy_term_insert",
+        "taxonomy_term_presave",
+        "taxonomy_term_update",
+        "taxonomy_vocabulary_*"
+      ]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.after.save"],
+      "hooks": ["event:ConfigEvents::SAVE"]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.after.save"],
+      "hooks": ["event:ConfigEvents::DELETE"]
+    },
+    {
+      "group": "access",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "Who may see or do what. A private site and an operation's own rule cover the simple cases.",
+      "hooks": [
+        "*_access",
+        "*_create_access",
+        "entity_access",
+        "entity_create_access",
+        "entity_field_access",
+        "event:*AccessEvents::*",
+        "file_download",
+        "jsonapi_*_filter_access",
+        "node_access_records",
+        "node_grants",
+        "permission",
+        "tag:access_check",
+        "tag:access_policy",
+        "tag:authentication_provider",
+        "user_access"
+      ]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.login"],
+      "hooks": ["user_login"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.logout"],
+      "hooks": ["user_logout"]
+    },
+    {
+      "group": "people",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX sites keep no list of people yet.",
+      "hooks": [
+        "user_cancel",
+        "user_delete",
+        "user_format_name_alter",
+        "user_insert",
+        "user_load",
+        "user_presave",
+        "user_role_*",
+        "user_update"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.head"],
+      "note": "A script or style that belongs to a block comes with its element instead.",
+      "hooks": [
+        "css_alter",
+        "html_head_alter",
+        "js_alter",
+        "js_settings_alter",
+        "page_attachments",
+        "page_attachments_alter"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.after.body"],
+      "hooks": ["page_alter", "page_bottom", "page_build"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "note": "What is drawn for a block is an element instead.",
+      "hooks": [
+        "*_view",
+        "*_view_alter",
+        "entity_view",
+        "entity_view_alter",
+        "node_view",
+        "node_view_alter",
+        "tag:twig.extension"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["core:outline"],
+      "hooks": ["tag:breadcrumb_builder"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "A block: an element.",
+      "hooks": ["block_configure", "block_info", "block_save", "block_view"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["part:elements", "core:themes"],
+      "note": "Changes to markup Drupal writes. An element writes its own.",
+      "hooks": [
+        "block_alter",
+        "block_build_alter",
+        "block_info_alter",
+        "block_list_alter",
+        "block_view_*_alter",
+        "block_view_alter",
+        "field_formatter_info",
+        "metatags_alter",
+        "metatags_attachments_alter",
+        "paragraphs_*",
+        "preprocess",
+        "preprocess_*",
+        "process_*",
+        "theme",
+        "theme_registry_alter",
+        "theme_suggestions_*",
+        "token_info",
+        "token_info_alter",
+        "tokens",
+        "tokens_alter"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["part:entities"],
+      "note": "What a view can use of an entity is said in entities.yaml.",
+      "hooks": ["field_views_data", "views_data"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["plugin:views"],
+      "note": "What a view can use of an entity is said in entities.yaml.",
+      "hooks": [
+        "field_views_data_alter",
+        "views_data_alter",
+        "views_default_views",
+        "views_plugins",
+        "views_plugins_*_alter"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "review",
+      "to": ["plugin:views"],
+      "note": "Changes to a list or to a database query. There is no query: a list comes from views.",
+      "hooks": [
+        "date_views_extra_tables",
+        "query_*_alter",
+        "query_alter",
+        "views_post_execute",
+        "views_post_render",
+        "views_pre_build",
+        "views_pre_execute",
+        "views_pre_render",
+        "views_pre_view",
+        "views_query_alter",
+        "views_query_substitutions"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["part:operations"],
+      "hooks": ["jsonapi_resource_*", "menu", "menu_alter"]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["hook:rest.after.request"],
+      "note": "For a page: render.after.",
+      "hooks": [
+        "event:KernelEvents::RESPONSE",
+        "event:KernelEvents::VIEW",
+        "event:ResourceTypeBuildEvents::BUILD",
+        "tag:encoder",
+        "tag:normalizer"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "review",
+      "to": ["hook:render.before", "hook:rest.before.request"],
+      "note": "Anything can happen here before a page is sent: a redirect, a check of who may read it, a page of its own.",
+      "hooks": [
+        "event:KernelEvents::CONTROLLER",
+        "event:KernelEvents::CONTROLLER_ARGUMENTS",
+        "event:KernelEvents::EXCEPTION",
+        "event:KernelEvents::REQUEST",
+        "tag:http_middleware"
+      ]
+    },
+    {
+      "group": "api",
+      "do": "drop",
+      "to": [],
+      "note": "How Drupal finds and keeps a page. HAX addresses come from the page tree.",
+      "hooks": [
+        "custom_theme",
+        "event:KernelEvents::FINISH_REQUEST",
+        "event:RoutingEvents::ALTER",
+        "event:RoutingEvents::DYNAMIC",
+        "pathauto_alias_alter",
+        "pathauto_pattern_alter",
+        "tag:*_request_policy",
+        "tag:*_response_policy",
+        "tag:cache.context",
+        "tag:cache_tags_invalidator",
+        "tag:context_provider",
+        "tag:paramconverter",
+        "tag:path_processor_inbound",
+        "tag:path_processor_outbound",
+        "tag:route_enhancer",
+        "tag:route_filter",
+        "tag:theme_negotiator",
+        "url_inbound_alter",
+        "url_outbound_alter"
+      ]
+    },
+    {
+      "group": "mail",
+      "do": "drop",
+      "to": ["core:mail"],
+      "note": "Core sends the mail.",
+      "hooks": ["mail", "mail_alter"]
+    },
+    {
+      "group": "comments",
+      "do": "map",
+      "to": ["plugin:comments"],
+      "hooks": [
+        "comment_delete",
+        "comment_insert",
+        "comment_presave",
+        "comment_publish",
+        "comment_update",
+        "comment_view"
+      ]
+    },
+    {
+      "group": "languages",
+      "do": "drop",
+      "to": ["core:languages"],
+      "note": "Words come from the plugin's locale files.",
+      "hooks": ["language_*", "locale", "locale_*", "tag:language_*"]
+    },
+    {
+      "group": "search",
+      "do": "map",
+      "to": ["core:search"],
+      "hooks": [
+        "event:SearchApiEvents::*",
+        "facets_*",
+        "node_search_result",
+        "node_update_index",
+        "search_api_*_alter",
+        "search_execute",
+        "search_info",
+        "update_index"
+      ]
+    }
+  ],
+  "others": {
+    "commerce_": "commerce",
+    "event:::commerce": "commerce",
+    "webform_": "webform",
+    "feeds_": "feeds",
+    "simple_sitemap_": "simple_sitemap",
+    "xmlsitemap_": "xmlsitemap",
+    "schema_metatag_": "schema_metatag",
+    "akismet_": "akismet",
+    "group_": "group",
+    "leaflet_": "leaflet",
+    "entity_embed_": "entity_embed",
+    "entity_browser_": "entity_browser",
+    "admin_audit_trail_": "admin_audit_trail",
+    "oauth2_": "simple_oauth",
+    "consumers_": "consumers",
+    "jsonld_": "jsonld",
+    "event:JwtAuthEvents::": "jwt",
+    "localgov_": "localgov",
+    "event:YamlContentEvents::": "yaml_content",
+    "rules_": "rules",
+    "features_": "features",
+    "cloned_node_": "quick_node_clone",
+    "tag:data_pipelines_": "data_pipelines"
+  }
+}

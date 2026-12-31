@@ -1,0 +1,986 @@
+{
+  "platform": "drupal",
+  "from": "https://www.drupal.org/project/usage (the first 99 modules and themes, week of 20 December 2026; installs are sites that report to drupal.org)",
+  "aliases": {},
+  "plugins": [
+    {
+      "id": "token",
+      "name": "Token",
+      "installs": 538007,
+      "does": "Placeholders such as the page title in settings",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Drupal modules use it to talk to each other."
+    },
+    {
+      "id": "pathauto",
+      "name": "Pathauto",
+      "installs": 485395,
+      "does": "Page addresses made from titles",
+      "verdict": "core",
+      "uses": ["core:outline"],
+      "missing": []
+    },
+    {
+      "id": "ctools",
+      "name": "Chaos Tool Suite",
+      "installs": 468281,
+      "does": "Tools for other modules",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Drupal modules use it."
+    },
+    {
+      "id": "metatag",
+      "name": "Metatag",
+      "installs": 373751,
+      "does": "Titles, descriptions and sharing tags",
+      "verdict": "core",
+      "uses": ["core:seo"],
+      "missing": []
+    },
+    {
+      "id": "webform",
+      "name": "Webform",
+      "installs": 349136,
+      "does": "Form builder",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic", "form-payments"],
+      "note": "Contact, sign-up and survey forms are covered. Steps, conditions and calculations are not."
+    },
+    {
+      "id": "field_group",
+      "name": "Field Group",
+      "installs": 331950,
+      "does": "Groups of fields on forms and pages",
+      "verdict": "none",
+      "uses": ["core:editor"],
+      "missing": [],
+      "note": "Pages are laid out in the editor, not from fields."
+    },
+    {
+      "id": "redirect",
+      "name": "Redirect",
+      "installs": 314664,
+      "does": "Redirects",
+      "verdict": "core",
+      "uses": ["core:redirects"],
+      "missing": []
+    },
+    {
+      "id": "entity_reference_revisions",
+      "name": "Entity Reference Revisions",
+      "installs": 295778,
+      "does": "Lets Paragraphs keep history",
+      "verdict": "none",
+      "uses": ["core:revisions"],
+      "missing": [],
+      "note": "Paragraphs needs it. A HAX page's history has its blocks in it."
+    },
+    {
+      "id": "admin_toolbar",
+      "name": "Admin Toolbar",
+      "installs": 288025,
+      "does": "Drop-down admin menus",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "paragraphs",
+      "name": "Paragraphs",
+      "installs": 272327,
+      "does": "Pages built from blocks",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": [],
+      "note": "Each kind of paragraph a site made is a HAX element, or a template."
+    },
+    {
+      "id": "captcha",
+      "name": "CAPTCHA",
+      "installs": 230588,
+      "does": "A question that keeps robots out of forms",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": [],
+      "note": "Forms checks quietly, with nothing to solve."
+    },
+    {
+      "id": "better_exposed_filters",
+      "name": "Better Exposed Filters",
+      "installs": 228841,
+      "does": "Nicer filters on lists",
+      "verdict": "partial",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "Views makes lists. How much visitors can filter them has to be compared with what the site uses."
+    },
+    {
+      "id": "entity",
+      "name": "Entity API",
+      "installs": 209118,
+      "does": "Tools for other modules",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Drupal modules use it."
+    },
+    {
+      "id": "jquery_ui",
+      "name": "jQuery UI",
+      "installs": 201114,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "simple_sitemap",
+      "name": "Simple XML sitemap",
+      "installs": 181293,
+      "does": "sitemap.xml",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "honeypot",
+      "name": "Honeypot",
+      "installs": 181265,
+      "does": "A hidden field that catches robots",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": [],
+      "note": "Forms has one."
+    },
+    {
+      "id": "libraries",
+      "name": "Libraries API",
+      "installs": 178824,
+      "does": "Loads script libraries",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "HAX loads only the elements a page uses."
+    },
+    {
+      "id": "inline_entity_form",
+      "name": "Inline Entity Form",
+      "installs": 177995,
+      "does": "Editing one record inside another's form",
+      "verdict": "none",
+      "uses": ["core:editor"],
+      "missing": [],
+      "note": "Part of Drupal's edit forms."
+    },
+    {
+      "id": "twig_tweak",
+      "name": "Twig Tweak",
+      "installs": 175020,
+      "does": "More functions for theme templates",
+      "verdict": "none",
+      "uses": ["core:themes"],
+      "missing": [],
+      "note": "Look at the templates that use it: what they draw becomes an element."
+    },
+    {
+      "id": "search_api",
+      "name": "Search API",
+      "installs": 171008,
+      "does": "Search that can be tuned, on other search servers",
+      "verdict": "partial",
+      "uses": ["core:search"],
+      "missing": [],
+      "note": "HAX searches the site's pages. It has no facets and uses no search server."
+    },
+    {
+      "id": "imce",
+      "name": "IMCE",
+      "installs": 163888,
+      "does": "File browser",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "crop",
+      "name": "Crop API",
+      "installs": 161273,
+      "does": "Cropping pictures",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "gin",
+      "name": "Gin Admin Theme",
+      "installs": 155709,
+      "does": "A look for Drupal's admin screens",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "mailsystem",
+      "name": "Mail System",
+      "installs": 154886,
+      "does": "Chooses how mail is sent",
+      "verdict": "core",
+      "uses": ["core:mail"],
+      "missing": []
+    },
+    {
+      "id": "linkit",
+      "name": "Linkit",
+      "installs": 153561,
+      "does": "Finding pages to link to while writing",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "easy_breadcrumb",
+      "name": "Easy Breadcrumb",
+      "installs": 141233,
+      "does": "Breadcrumbs",
+      "verdict": "core",
+      "uses": ["core:outline", "element:site-breadcrumb"],
+      "missing": []
+    },
+    {
+      "id": "views_bulk_operations",
+      "name": "Views Bulk Operations",
+      "installs": 141189,
+      "does": "One action on many records",
+      "verdict": "partial",
+      "uses": ["core:outline", "core:files"],
+      "missing": [],
+      "note": "Many pages at once in the outline and many files in the file manager. Not on any list."
+    },
+    {
+      "id": "google_tag",
+      "name": "Google Tag",
+      "installs": 138267,
+      "does": "Google Tag Manager and Analytics",
+      "verdict": "partial",
+      "uses": ["plugin:google-analytics", "plugin:custom-code"],
+      "missing": [],
+      "note": "Analytics is covered. A Tag Manager tag can be pasted in, but nothing asks the visitor first."
+    },
+    {
+      "id": "views",
+      "name": "Views (for Drupal 7)",
+      "installs": 137349,
+      "does": "Lists of content",
+      "verdict": "plugin",
+      "uses": ["plugin:views"],
+      "missing": []
+    },
+    {
+      "id": "gin_toolbar",
+      "name": "Gin Toolbar",
+      "installs": 136731,
+      "does": "A look for Drupal's admin screens",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "externalauth",
+      "name": "External Authentication",
+      "installs": 136207,
+      "does": "Sign-in with an outside account, for other modules",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["single-sign-on"],
+      "note": "HAXiam signs people in with an organization's accounts. HAXcms by itself does not."
+    },
+    {
+      "id": "recaptcha",
+      "name": "reCAPTCHA",
+      "installs": 132340,
+      "does": "Google's check for robots",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": [],
+      "note": "Forms checks quietly, and asks no outside service."
+    },
+    {
+      "id": "config_ignore",
+      "name": "Config Ignore",
+      "installs": 129703,
+      "does": "Settings left out when moving between servers",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A site's settings are files in its own folder."
+    },
+    {
+      "id": "key",
+      "name": "Key",
+      "installs": 126896,
+      "does": "Keeps keys and passwords for other modules",
+      "verdict": "none",
+      "uses": ["part:settings"],
+      "missing": [],
+      "note": "A plugin's secret settings stay on the server."
+    },
+    {
+      "id": "smtp",
+      "name": "SMTP Authentication Support",
+      "installs": 123933,
+      "does": "Sending mail through a mail server",
+      "verdict": "core",
+      "uses": ["core:mail"],
+      "missing": []
+    },
+    {
+      "id": "devel",
+      "name": "Devel",
+      "installs": 123325,
+      "does": "Tools for developers",
+      "verdict": "none",
+      "uses": ["plugin:log"],
+      "missing": []
+    },
+    {
+      "id": "xmlsitemap",
+      "name": "XML sitemap",
+      "installs": 121730,
+      "does": "sitemap.xml",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "google_analytics",
+      "name": "Google Analytics",
+      "installs": 121297,
+      "does": "Google Analytics",
+      "verdict": "plugin",
+      "uses": ["plugin:google-analytics"],
+      "missing": []
+    },
+    {
+      "id": "config_split",
+      "name": "Configuration Split",
+      "installs": 118932,
+      "does": "Different settings on each server",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A site's settings are files in its own folder."
+    },
+    {
+      "id": "editor_advanced_link",
+      "name": "Editor Advanced link",
+      "installs": 116681,
+      "does": "More choices for a link in the editor",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "colorbox",
+      "name": "Colorbox",
+      "installs": 114430,
+      "does": "Pictures that open larger over the page",
+      "verdict": "core",
+      "uses": [
+        "core:editor",
+        "element:image-gallery",
+        "element:img-view-modal"
+      ],
+      "missing": []
+    },
+    {
+      "id": "address",
+      "name": "Address",
+      "installs": 112901,
+      "does": "A field for postal addresses",
+      "verdict": "none",
+      "uses": ["part:entities"],
+      "missing": [],
+      "note": "Fields of an entity. business-location shows one."
+    },
+    {
+      "id": "seckit",
+      "name": "Security Kit",
+      "installs": 110145,
+      "does": "Security headers",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "HAXcms sends its own; more are set at the web host."
+    },
+    {
+      "id": "focal_point",
+      "name": "Focal Point",
+      "installs": 108155,
+      "does": "The part of a picture that stays in view",
+      "verdict": "core",
+      "uses": ["core:files", "core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "schema_metatag",
+      "name": "Schema.org Metatag",
+      "installs": 106350,
+      "does": "Structured data for search engines",
+      "verdict": "core",
+      "uses": ["core:seo"],
+      "missing": []
+    },
+    {
+      "id": "scheduler",
+      "name": "Scheduler",
+      "installs": 103590,
+      "does": "Publishing at a set time",
+      "verdict": "plugin",
+      "uses": ["plugin:publish-scheduler"],
+      "missing": []
+    },
+    {
+      "id": "menu_block",
+      "name": "Menu Block",
+      "installs": 103586,
+      "does": "Part of a menu as a block",
+      "verdict": "core",
+      "uses": ["core:outline", "core:regions"],
+      "missing": []
+    },
+    {
+      "id": "backup_migrate",
+      "name": "Backup and Migrate",
+      "installs": 103494,
+      "does": "Backups, also on a schedule",
+      "verdict": "partial",
+      "uses": ["core:site-copy"],
+      "missing": ["scheduled-backup"]
+    },
+    {
+      "id": "ckeditor",
+      "name": "CKEditor 4",
+      "installs": 101771,
+      "does": "Text editor",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "extlink",
+      "name": "External Links",
+      "installs": 99722,
+      "does": "Marks links to other sites",
+      "verdict": "partial",
+      "uses": ["plugin:custom-code"],
+      "missing": [],
+      "note": "A few lines of CSS do the mark. HAX has no switch for it."
+    },
+    {
+      "id": "module_filter",
+      "name": "Module Filter",
+      "installs": 99543,
+      "does": "Search on the module list",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "entity_browser",
+      "name": "Entity Browser",
+      "installs": 99017,
+      "does": "Choosing files and pages while editing",
+      "verdict": "core",
+      "uses": ["core:editor", "core:files"],
+      "missing": []
+    },
+    {
+      "id": "js_cookie",
+      "name": "JS Cookie",
+      "installs": 98587,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "views_data_export",
+      "name": "Views data export",
+      "installs": 98100,
+      "does": "Lists as CSV and other files",
+      "verdict": "plugin",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "CSV, JSON and RSS."
+    },
+    {
+      "id": "jquery_ui_datepicker",
+      "name": "jQuery UI Datepicker",
+      "installs": 97627,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "jquery_update",
+      "name": "jQuery Update",
+      "installs": 96644,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "svg_image",
+      "name": "Svg Image",
+      "installs": 94261,
+      "does": "SVG upload",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "menu_link_attributes",
+      "name": "Menu Link Attributes",
+      "installs": 93627,
+      "does": "Classes and targets on menu links",
+      "verdict": "none",
+      "uses": ["core:outline", "core:themes"],
+      "missing": [],
+      "note": "The theme draws the menu."
+    },
+    {
+      "id": "view_unpublished",
+      "name": "View Unpublished",
+      "installs": 92972,
+      "does": "Who may see pages before they are published",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["roles"]
+    },
+    {
+      "id": "admin_menu",
+      "name": "Administration menu",
+      "installs": 88888,
+      "does": "Drop-down admin menus",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "password_policy",
+      "name": "Password Policy",
+      "installs": 88370,
+      "does": "Rules for passwords",
+      "verdict": "partial",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "Passwords have a shortest length and passkeys are there. Expiry and rules of one's own are not."
+    },
+    {
+      "id": "jquery_ui_slider",
+      "name": "jQuery UI Slider",
+      "installs": 88294,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "views_infinite_scroll",
+      "name": "Views Infinite Scroll",
+      "installs": 87630,
+      "does": "More of a list as you scroll",
+      "verdict": "partial",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "Lists are covered. Loading more while scrolling is not."
+    },
+    {
+      "id": "jquery_ui_touch_punch",
+      "name": "jQuery UI TouchPunch",
+      "installs": 86060,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "video_embed_field",
+      "name": "Video Embed Field",
+      "installs": 84940,
+      "does": "YouTube and Vimeo videos",
+      "verdict": "core",
+      "uses": ["core:editor", "element:video-player"],
+      "missing": []
+    },
+    {
+      "id": "block_class",
+      "name": "Block Class",
+      "installs": 84134,
+      "does": "CSS classes on blocks",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": [],
+      "note": "Blocks take the design system's settings instead of classes."
+    },
+    {
+      "id": "csv_serialization",
+      "name": "CSV Serialization",
+      "installs": 83846,
+      "does": "CSV for other modules",
+      "verdict": "none",
+      "uses": ["plugin:views"],
+      "missing": [],
+      "note": "Drupal modules use it. Views writes CSV."
+    },
+    {
+      "id": "embed",
+      "name": "Embed",
+      "installs": 82150,
+      "does": "Tools for other modules",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Drupal modules use it."
+    },
+    {
+      "id": "date",
+      "name": "Date",
+      "installs": 81660,
+      "does": "Date fields",
+      "verdict": "none",
+      "uses": ["part:entities"],
+      "missing": [],
+      "note": "A field of an entity."
+    },
+    {
+      "id": "robotstxt",
+      "name": "RobotsTxt",
+      "installs": 77144,
+      "does": "robots.txt",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "bootstrap",
+      "name": "Bootstrap",
+      "installs": 77125,
+      "does": "A theme to build on",
+      "verdict": "core",
+      "uses": ["core:themes", "element:bootstrap-theme"],
+      "missing": []
+    },
+    {
+      "id": "encrypt",
+      "name": "Encrypt",
+      "installs": 76716,
+      "does": "Encryption for other modules",
+      "verdict": "none",
+      "uses": ["part:settings"],
+      "missing": [],
+      "note": "Drupal modules use it. A plugin's secret settings stay on the server."
+    },
+    {
+      "id": "stable",
+      "name": "Stable",
+      "installs": 76084,
+      "does": "A theme to build on",
+      "verdict": "none",
+      "uses": ["core:themes"],
+      "missing": []
+    },
+    {
+      "id": "memcache",
+      "name": "Memcache API and Integration",
+      "installs": 75572,
+      "does": "Keeps answers in memory",
+      "verdict": "none",
+      "uses": ["core:page-cache"],
+      "missing": [],
+      "note": "There are no database answers to keep."
+    },
+    {
+      "id": "gin_login",
+      "name": "Gin Login",
+      "installs": 73966,
+      "does": "A look for the sign-in page",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of Drupal's admin screens."
+    },
+    {
+      "id": "feeds",
+      "name": "Feeds",
+      "installs": 73709,
+      "does": "Content from feeds and files, again and again",
+      "verdict": "partial",
+      "uses": ["core:import", "plugin:feed-remix"],
+      "missing": ["scheduled-import"],
+      "note": "Feeds can be shown and files imported once. Nothing makes pages from a source on a schedule."
+    },
+    {
+      "id": "entity_embed",
+      "name": "Entity Embed",
+      "installs": 73173,
+      "does": "Records placed in text",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "autologout",
+      "name": "Automated Logout",
+      "installs": 73042,
+      "does": "Signs people out after a while",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["auto-sign-out"]
+    },
+    {
+      "id": "purge",
+      "name": "Purge",
+      "installs": 72819,
+      "does": "Clears outside caches",
+      "verdict": "none",
+      "uses": ["core:page-cache"],
+      "missing": [],
+      "note": "A cache in front of the site is looked after at the web host."
+    },
+    {
+      "id": "blazy",
+      "name": "Blazy",
+      "installs": 72587,
+      "does": "Pictures that load when they come into view",
+      "verdict": "core",
+      "uses": ["core:image-variants"],
+      "missing": []
+    },
+    {
+      "id": "real_aes",
+      "name": "Real AES",
+      "installs": 70754,
+      "does": "Encryption for other modules",
+      "verdict": "none",
+      "uses": ["part:settings"],
+      "missing": [],
+      "note": "Drupal modules use it. A plugin's secret settings stay on the server."
+    },
+    {
+      "id": "diff",
+      "name": "Diff",
+      "installs": 70574,
+      "does": "What changed between two versions",
+      "verdict": "core",
+      "uses": ["core:revisions"],
+      "missing": []
+    },
+    {
+      "id": "dropzonejs",
+      "name": "DropzoneJS",
+      "installs": 69836,
+      "does": "Drag and drop upload",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "environment_indicator",
+      "name": "Environment Indicator",
+      "installs": 69380,
+      "does": "Shows which server you are on",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Part of working with several copies of a Drupal site."
+    },
+    {
+      "id": "rules",
+      "name": "Rules",
+      "installs": 68924,
+      "does": "When this happens, do that",
+      "verdict": "partial",
+      "uses": ["plugin:webhooks"],
+      "missing": ["automation"],
+      "note": "Other systems can be told of a change. A site owner can't set up rules in HAX."
+    },
+    {
+      "id": "ds",
+      "name": "Display Suite",
+      "installs": 68815,
+      "does": "Layouts for fields",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates"],
+      "missing": []
+    },
+    {
+      "id": "features",
+      "name": "Features",
+      "installs": 68400,
+      "does": "Packs settings to move them",
+      "verdict": "none",
+      "uses": ["core:workbench"],
+      "missing": [],
+      "note": "Kits carry a site's setup."
+    },
+    {
+      "id": "upgrade_status",
+      "name": "Upgrade Status",
+      "installs": 66971,
+      "does": "Is this site ready for the next Drupal?",
+      "verdict": "none",
+      "uses": [],
+      "missing": []
+    },
+    {
+      "id": "jquery_ui_menu",
+      "name": "jQuery UI Menu",
+      "installs": 66852,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "geofield",
+      "name": "Geofield",
+      "installs": 65651,
+      "does": "A field for places on a map",
+      "verdict": "partial",
+      "uses": ["element:geo-player"],
+      "missing": [],
+      "note": "A map can be shown. Places as records are fields of a plugin's own entity."
+    },
+    {
+      "id": "quick_node_clone",
+      "name": "Quick Node Clone",
+      "installs": 65485,
+      "does": "Copying a page",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates"],
+      "missing": [],
+      "note": "Copy a page in the outline, or save it as a template."
+    },
+    {
+      "id": "rabbit_hole",
+      "name": "Rabbit Hole",
+      "installs": 65383,
+      "does": "What happens when a record's own page is opened",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "Records of a plugin have no page unless one is made."
+    },
+    {
+      "id": "jquery_ui_autocomplete",
+      "name": "jQuery UI Autocomplete",
+      "installs": 65209,
+      "does": "A script library",
+      "verdict": "none",
+      "uses": [],
+      "missing": [],
+      "note": "A script library other modules load. HAX elements bring their own."
+    },
+    {
+      "id": "migrate_tools",
+      "name": "Migrate Tools",
+      "installs": 65204,
+      "does": "Running imports",
+      "verdict": "core",
+      "uses": ["core:import"],
+      "missing": []
+    },
+    {
+      "id": "image_widget_crop",
+      "name": "Image Widget Crop",
+      "installs": 65133,
+      "does": "Cropping pictures",
+      "verdict": "core",
+      "uses": ["core:files"],
+      "missing": []
+    },
+    {
+      "id": "redis",
+      "name": "Redis",
+      "installs": 64232,
+      "does": "Keeps answers in memory",
+      "verdict": "none",
+      "uses": ["core:page-cache"],
+      "missing": [],
+      "note": "There are no database answers to keep."
+    },
+    {
+      "id": "field_permissions",
+      "name": "Field Permissions",
+      "installs": 63792,
+      "does": "Who may see or change a field",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["roles"]
+    },
+    {
+      "id": "views_slideshow",
+      "name": "Views Slideshow",
+      "installs": 63260,
+      "does": "Lists as a slideshow",
+      "verdict": "partial",
+      "uses": ["plugin:views", "element:a11y-carousel"],
+      "missing": [],
+      "note": "Lists and slideshows are both there. A slideshow made from a list is not."
+    },
+    {
+      "id": "antibot",
+      "name": "Antibot",
+      "installs": 62995,
+      "does": "Keeps robots out of forms",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": []
+    },
+    {
+      "id": "commerce",
+      "name": "Commerce",
+      "does": "Online shop",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "localgov_events",
+      "name": "LocalGov Events",
+      "does": "Events, for local government",
+      "verdict": "plugin",
+      "uses": ["plugin:events"],
+      "missing": []
+    },
+    {
+      "id": "localgov_alert_banner",
+      "name": "LocalGov Alert Banner",
+      "does": "An alert at the top of every page, by how serious it is",
+      "verdict": "partial",
+      "uses": ["plugin:site-announcement"],
+      "missing": [],
+      "note": "One line of news on every page is covered. Levels, pages to leave out and staff who may only do this are not."
+    }
+  ]
+}

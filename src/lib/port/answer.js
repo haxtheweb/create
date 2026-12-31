@@ -4,13 +4,30 @@
 // - <platform>.triage.json: what each well known plugin does, and what in HAX does the same;
 // - <platform>.map.json: what each kind of declaration and each hook becomes;
 // - hax.json: the names the other two may use for what HAX has, and for what it does not have yet.
-import { sameHook, scanPlugin } from "./scan.js";
+import { pluginIn, sameHook, scanPlugin } from "./scan.js";
+import { moduleIn, scanModule } from "./scan-drupal.js";
 import hax from "./hax.json" with { type: "json" };
+import drupalMap from "./drupal.map.json" with { type: "json" };
+import drupalTriage from "./drupal.triage.json" with { type: "json" };
 import wordpressMap from "./wordpress.map.json" with { type: "json" };
 import wordpressTriage from "./wordpress.triage.json" with { type: "json" };
 
+/** What is known of each platform, how to read what it is extended with, and how to tell that a folder holds one. */
 export const PLATFORMS = {
-  wordpress: { map: wordpressMap, triage: wordpressTriage },
+  wordpress: {
+    label: "WordPress",
+    map: wordpressMap,
+    triage: wordpressTriage,
+    scan: scanPlugin,
+    find: pluginIn,
+  },
+  drupal: {
+    label: "Drupal",
+    map: drupalMap,
+    triage: drupalTriage,
+    scan: scanModule,
+    find: moduleIn,
+  },
 };
 export const VERDICTS = ["core", "plugin", "partial", "gap", "none"];
 export const WAYS = ["map", "drop", "review"];
@@ -25,11 +42,13 @@ function hookIndex(map) {
       else exact.set(hook, entry);
   patterns.sort((a, b) => b[0].length - a[0].length || (a[0] < b[0] ? -1 : 1));
   return {
-    find(hook) {
+    find(hook, { named = false } = {}) {
       const found = exact.get(hook);
       if (found) return found;
       // a hook only known in part ("load-*") is looked up as it stands
-      const near = patterns.find(([p]) => sameHook(p, hook));
+      const near = patterns.find(
+        ([p]) => !(named && p.startsWith("*")) && sameHook(p, hook),
+      );
       return near ? near[1] : null;
     },
   };
@@ -53,8 +72,8 @@ export function triageOf(name, { triage } = PLATFORMS.wordpress) {
 export function portPlugin(dir, platform = PLATFORMS.wordpress) {
   const { map } = platform;
   const index = hookIndex(map);
-  const scan = scanPlugin(dir, {
-    isPlatforms: (hook) => index.find(hook) !== null,
+  const scan = platform.scan(dir, {
+    isPlatforms: (hook, how) => index.find(hook, how) !== null,
   });
   const triage =
     triageOf(scan.slug, platform) ||
@@ -130,6 +149,7 @@ export function portPlugin(dir, platform = PLATFORMS.wordpress) {
     ...(scan.tooLarge ? { tooLarge: scan.tooLarge } : {}),
     triage,
     declares,
+    content: scan.content,
     needs: scan.needs,
     database: scan.database,
     hooks: {
