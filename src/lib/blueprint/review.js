@@ -37,10 +37,16 @@ export function pictureOf(img, base) {
   )[0];
   const at = [late, src, first].find((x) => x && !x.startsWith("data:"));
   return at
-    ? absolute(at, base).replace(
-        /^(https:\/\/static\.wixstatic\.com\/media\/[^/]+)\/v1\/.*$/,
-        "$1",
-      )
+    ? absolute(at, base)
+        .replace(
+          // Wix serves a picture cut to the size of its box here and the upload itself, however big, without this
+          /^(https:\/\/static\.wixstatic\.com\/media\/([^/]+\.(?:png|jpe?g|webp)))\/v1\/.*$/i,
+          "$1/v1/fit/w_2000,h_2000,q_85/$2",
+        )
+        .replace(
+          /^(https:\/\/static\.wixstatic\.com\/media\/[^/]+)\/v1\/(?!fit\/w_2000,).*$/,
+          "$1",
+        )
     : "";
 }
 // one picture is served in many sizes: the same file name in the same folder, less the size and the query

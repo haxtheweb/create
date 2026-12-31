@@ -109,9 +109,10 @@ export function themeFor(
   const onNav = on(nav, c.onMenu);
   const footer = c.footer || header;
   const onFooter = on(footer, c.onFooter);
-  const link = [c.link, c.brand].find(
-    (x) => x && contrast(x, background) >= READABLE,
-  );
+  const link =
+    [c.link, c.brand].find((x) => x && contrast(x, background) >= READABLE) ||
+    // HAX's own link colour is for a light page
+    (contrast("#005fa9", background) < READABLE ? text : undefined);
   const heading =
     c.heading && contrast(c.heading, background) >= READABLE ? c.heading : text;
   const button = c.button || c.brand;
@@ -261,6 +262,10 @@ ${
         ${name} :is(h1, h2, h3, h4, h5, h6) {
           font-family: var(--ddd-font-heading);
           color: light-dark(${heading}, var(--ddd-theme-default-white));${uppercaseHeadings ? "\n          text-transform: uppercase;" : ""}
+        }
+        /* words on a picture are light, as the hero's own are */
+        ${name} ddd-hero :is(h1, h2, h3, h4, h5, h6) {
+          color: var(--ddd-theme-default-white);
         }${
           button
             ? `
@@ -375,7 +380,13 @@ ${
           margin-top: var(--ddd-spacing-12);
           padding: var(--ddd-spacing-10) 0;
           color: var(--matched-footer-text);
-          background-color: var(--matched-footer-bg);
+          background-color: var(--matched-footer-bg);${
+            button
+              ? `
+          --ddd-palette-accent: ${button};
+          --ddd-palette-accent-ink: ${readableOn(button, c.onButton)};`
+              : ""
+          }
         }
         .foot .site-footer {
           margin: 0;

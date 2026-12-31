@@ -88,7 +88,7 @@ export function fillOf(n, styleOf) {
   return "";
 }
 
-export function readDesign(pages, { menu } = {}) {
+export function readDesign(pages, { menu, closing } = {}) {
   const seen = {
     text: new Map(),
     background: new Map(),
@@ -216,7 +216,8 @@ export function readDesign(pages, { menu } = {}) {
     [colors.header, colors.onHeader] = band(logo.node.parent);
   } else if (nav)
     [colors.header, colors.onHeader] = [colors.menu, colors.onMenu];
-  const foot = footOf(root, body);
+  const last = closing && closing.get(page.url);
+  const foot = [...(last ? [last] : []), ...footOf(root, body)];
   if (foot.length) {
     // a foot can be several bands: the one that says most is the one people see
     const bands = new Map();
@@ -228,11 +229,12 @@ export function readDesign(pages, { menu } = {}) {
     }
     const [fill] = most(bands);
     if (fill) {
-      const words = foot
-        .flatMap((n) => find(n, (x) => own(x) > 0))
-        .find((x) => behind(x, styleOf) === fill && !hidden(x, styleOf));
+      const inks = new Map();
+      for (const x of said)
+        if (behind(x, styleOf) === fill && !hidden(x, styleOf))
+          count(inks, solid(styleOf(x).get("color")) || "#000000", own(x));
       colors.footer = fill;
-      colors.onFooter = readableOn(fill, solid(styleOf(words).get("color")));
+      colors.onFooter = readableOn(fill, most(inks)[0]);
     }
   }
   // the brand's own colour: the strongest one the bands, headings and buttons share out between them
@@ -282,6 +284,62 @@ export function footOf(root, body) {
     // one around the content is the page
     return !body || !find(n, (x) => x === body).length;
   });
+}
+
+/**
+ * The foot some sites put at the end of every page's content instead of in the foot of the site: the last thing on the
+ * first page that many others end with too, near enough word for word, since these are copies kept by hand. A map of
+ * page address to that part, empty when there is none.
+ */
+export function closingOf(pages, home) {
+  const bag = (n) => {
+    const out = new Map();
+    for (const w of textOf(n)
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) || [])
+      count(out, w, 1);
+    return out;
+  };
+  const total = (m) => [...m.values()].reduce((a, b) => a + b, 0);
+  const alike = (a, b) => {
+    let both = 0;
+    for (const [w, n] of a) both += Math.min(n, b.get(w) || 0);
+    return both / Math.max(total(a), total(b), 1);
+  };
+  // a picture says something too, on a page made of them
+  const size = (n, words) =>
+    words + 10 * find(n, (x) => x.tag === "img").length;
+  const ends = pages.map(({ page, blueprint }) => {
+    const body = selectOne(page.root, blueprint.body);
+    const out = [];
+    const first = page.url === home;
+    const all = body ? size(body, total(bag(body))) : 0;
+    for (let n = body; n; ) {
+      const kids = n.children.filter((c) =>
+        typeof c === "string" ? c.trim() : textOf(c),
+      );
+      n = kids[kids.length - 1];
+      if (!n || typeof n === "string") break;
+      const words = bag(n);
+      const long = total(words);
+      if (long < 8) break;
+      // a front page that is mostly this is a page about it
+      if (!first || size(n, long) <= all * 0.6) out.push({ node: n, words });
+    }
+    return { url: page.url, out };
+  });
+  const enough = Math.max(3, pages.length / 4);
+  const front = ends.find((e) => e.url === home);
+  for (const first of front ? front.out : []) {
+    const same = new Map();
+    for (const { url, out } of ends) {
+      // the innermost: on a short page the box around everything is nearly the same words
+      const one = out.filter((x) => alike(x.words, first.words) >= 0.7).pop();
+      if (one) same.set(url, one.node);
+    }
+    if (same.size >= enough) return same;
+  }
+  return new Map();
 }
 
 /** The words an item of a menu goes by: its own link, button or span, not those of a list it holds. */

@@ -40,6 +40,8 @@ const isWriting = (n) => {
 };
 
 /** A line's text without the breaks and spaces around it, and with no more than one blank line in a row inside. */
+// the widest a picture can be, in pixels, and still be a mark, a badge or an icon
+const SMALL = 200;
 /** Whether words are one phrase said six times or more and nothing else. */
 function isPattern(text) {
   const all = words(text);
@@ -351,12 +353,72 @@ export function convertBody(body, without, context) {
     return href ? context.linkTo(href) || absolute(href) : "";
   };
 
+  // a badge or a mark the page draws small is not blown up to the width of the page
+  const small = new Set();
+  const shown = (attrs, img) => {
+    const width = /^\d+$/.test(attr(img, "width")) ? +attr(img, "width") : 0;
+    if (!styleOf || !width || width > SMALL) return tag("media-image", attrs);
+    const html = tag("media-image", { ...attrs, size: "small" });
+    small.add(html);
+    return html;
+  };
+  // several of them after each other are a row
+  const inRows = (out) => {
+    if (!small.size) return out;
+    const made = [];
+    let run = [];
+    const end = () => {
+      const all = [...new Set(run)];
+      made.push(
+        ...(all.length > 2
+          ? [
+              tag(
+                "image-gallery",
+                { mode: "masonry" },
+                all.map((h) => h.replace(' size="small"', "")).join(""),
+              ),
+            ]
+          : run),
+      );
+      run = [];
+    };
+    for (const h of out)
+      if (small.has(h)) run.push(h);
+      else {
+        end();
+        made.push(h);
+      }
+    end();
+    return made;
+  };
   const picture = (img, more = {}) => {
     // the foot's pictures are marks drawn for the old band; the theme has the logo
     if (context.menus) return "";
     const src = pictureOf(img, url);
     if (!src) return "";
+    if (context.isMark && !more.link && context.isMark(img, src)) {
+      note("left out", { kind: "decoration", src });
+      return "";
+    }
     let alt = img.attrs.has("alt") ? attr(img, "alt") : null;
+    // a file's name is not a description, but it can hold one
+    if (
+      alt &&
+      /^\S*\.(jpe?g|png|gif|webp|heic)$|\.(jpe?g|png|gif|webp|heic)$/i.test(alt)
+    ) {
+      const named = alt
+        .replace(/\.\w+$/, "")
+        .replace(/[_\s-]+/g, " ")
+        .trim();
+      note("alt", { src, was: alt });
+      alt =
+        /^(unnamed|image|img|photo|picture|untitled|screen ?shot|dsc|\W|\d)/i.test(
+          named,
+        ) || !/\p{L}{3}/u.test(named)
+          ? ""
+          : named;
+      if (!alt) return shown({ source: src, alt, ...more }, img);
+    }
     // a drawing the page itself says means nothing is an icon of the old design
     if (alt === "" && /\.svg([?#]|$)/i.test(src)) return "";
     if (!alt) {
@@ -364,7 +426,7 @@ export function convertBody(body, without, context) {
       if (known) alt = known;
       else if (alt === null) note("alt", { src });
     }
-    return tag("media-image", { source: src, alt: alt || "", ...more });
+    return shown({ source: src, alt: alt || "", ...more }, img);
   };
   const frame = (n) => {
     const from = attr(n, "src") || attr(n, "data-src");
@@ -612,7 +674,7 @@ export function convertBody(body, without, context) {
       }
     }
     flush();
-    return out.filter(Boolean);
+    return inRows(out.filter(Boolean));
   };
   // the inside of a list item or a cell: one paragraph alone needs no <p>
   const within = (n) => {
@@ -1072,6 +1134,75 @@ export function convertBody(body, without, context) {
   };
   const wordSize = parseFloat(styled(body, "font-size")) || 16;
   let across = 1;
+  // Wix gives everything in a section a row of one grid and a distance from its left edge: things that share rows and
+  // not that distance are side by side, and the order in the page is not always the order on the screen
+  const placed = (n, kids) => {
+    if (!/grid/.test(styled(n, "display"))) return null;
+    const at = kids.map((node) => {
+      const m = /^(\d+)\s*\/\s*1\s*\/\s*(\d+)\s*\/\s*2$/.exec(
+        styled(node, "grid-area"),
+      );
+      const px = (k) => parseFloat(/^-?[\d.]+px$/.exec(styled(node, k))) || 0;
+      return (
+        m && { node, top: +m[1], end: +m[2], x: px("left"), w: px("width") }
+      );
+    });
+    if (at.some((a) => !a) || at.filter((a) => a.w).length < 2) return null;
+    at.sort((a, b) => a.top - b.top || a.x - b.x);
+    const rows = [];
+    const box = (items) => ({
+      tag: "div",
+      attrs: new Map(),
+      parent: n,
+      children: items.map((i) => i.node),
+    });
+    for (let i = 0; i < at.length; ) {
+      let end = at[i].end;
+      let j = i + 1;
+      while (j < at.length && at[j].top < end) end = Math.max(end, at[j++].end);
+      const group = at.slice(i, j);
+      i = j;
+      const cols = [];
+      for (const a of [...group].sort((x, y) => x.x - y.x)) {
+        const last = cols[cols.length - 1];
+        if (last && a.x < last.right - Math.min(a.w, last.right - last.x) / 4) {
+          last.items.push(a);
+          last.right = Math.max(last.right, a.x + a.w);
+        } else cols.push({ x: a.x, right: a.x + a.w, items: [a] });
+      }
+      const long = cols.map((c) =>
+        c.items.reduce((a, x) => a + words(said(x.node)).length, 0),
+      );
+      // one line whose box only reaches into the rows of something long is above or below it
+      const line = cols.some(
+        (c, k) =>
+          long[k] < 15 &&
+          Math.max(...long) > 100 &&
+          Math.max(...long) > long[k] * 8 &&
+          !c.items.some(
+            (x) =>
+              inside({ children: [x.node] }, (y) => y.tag === "img").length,
+          ),
+      );
+      if (cols.length < 2 || cols.length > 4 || line) {
+        // a row of many pictures is read from the left
+        if (cols.length > 4) group.sort((x, y) => x.x - y.x);
+        rows.push([{ node: box(group), share: 1 }]);
+        continue;
+      }
+      for (const c of cols) c.items.sort((x, y) => x.top - y.top);
+      const from = cols[0].x;
+      const wide = cols[cols.length - 1].right - from;
+      rows.push(
+        cols.map((c, k) => ({
+          node: box(c.items),
+          share: ((cols[k + 1] ? cols[k + 1].x : from + wide) - c.x) / wide,
+        })),
+      );
+    }
+    rows.placed = true;
+    return rows;
+  };
   const rowsOf = (n) => {
     if (!styleOf || across < 0.4) return null;
     if (n.children.some((c) => typeof c === "string" && c.trim())) return null;
@@ -1085,6 +1216,8 @@ export function convertBody(body, without, context) {
           inside(c, (x) => /^(img|video|iframe)$/.test(x.tag)).length),
     );
     if (kids.length < 2) return null;
+    const mesh = placed(n, kids);
+    if (mesh) return mesh;
     // a word and an arrow, an icon and its label: a row of those is a line, not a layout
     const says = (c) =>
       (context.menus && inside(c, (x) => x.tag === "a").length > 1) ||
@@ -1165,7 +1298,9 @@ export function convertBody(body, without, context) {
   const overlay = (n) => {
     if (!styleOf || across < 0.6) return null;
     const text = said(n);
-    if (!text || text.length > HERO_WORDS) return null;
+    if (text.length > HERO_WORDS) return null;
+    // words drawn as a picture are laid over another one the same way
+    const drawn = !text;
     let img = null;
     let source = "";
     const kids = n.children.filter(
@@ -1179,6 +1314,28 @@ export function convertBody(body, without, context) {
           .length === 1,
     );
     const others = kids.filter((c) => said(c));
+    if (drawn) {
+      const on = pictures.filter(out);
+      const over = pictures.filter((c) => !out(c));
+      if (pictures.length !== 2 || on.length !== 1 || across < 1) return null;
+      const [under, words] = [on[0], over[0]].map(
+        (c) => (c.tag === "img" ? [c] : inside(c, (x) => x.tag === "img"))[0],
+      );
+      const top = picture(words);
+      source = pictureOf(under, url);
+      if (!top || !source) return null;
+      return [
+        tag(
+          "ddd-hero",
+          {
+            source,
+            alt: attr(under, "alt") || context.altFor(source) || "",
+            fade: "none",
+          },
+          top.replace(' size="small"', ""),
+        ),
+      ];
+    }
     if (
       pictures.length === 1 &&
       others.length &&
@@ -1226,7 +1383,8 @@ export function convertBody(body, without, context) {
           source,
           alt: img ? attr(img, "alt") || context.altFor(source) || "" : "",
           heading: title && title !== context.title ? title : undefined,
-          fade: "blue",
+          // the blue one is for a blue site; the plain one is only behind the words
+          fade: context.tint === false ? "none" : "blue",
         },
         html,
       ),
@@ -1251,7 +1409,10 @@ export function convertBody(body, without, context) {
     const rows = rowsOf(n);
     if (!rows) return null;
     const cells = rows.flat();
-    const cards = cells.length > 2 ? cells.map((c) => KINDS.card(c.node)) : [];
+    const cards =
+      cells.length > 2 && !rows.placed
+        ? cells.map((c) => KINDS.card(c.node))
+        : [];
     const asCards =
       cards.length > 0 &&
       cards.every(Boolean) &&
@@ -1263,6 +1424,7 @@ export function convertBody(body, without, context) {
     let at = 0;
     for (const row of rows) {
       const like =
+        !rows.placed &&
         row.length < full.length &&
         row.length > 0 &&
         rows.length > 1 &&
@@ -1717,7 +1879,17 @@ function siteTitle({ page, title }, pages) {
  */
 export function convertSite(
   pages,
-  { platform, answers, menu, home, sameSite, bands, background },
+  {
+    platform,
+    answers,
+    menu,
+    home,
+    sameSite,
+    bands,
+    background,
+    brand,
+    closing = new Map(),
+  },
 ) {
   const scheme = schemeFor(pages, platform);
   const slugs = new Map();
@@ -1743,6 +1915,39 @@ export function convertSite(
       const key = samePicture(src);
       if (!alts.has(key)) alts.set(key, alt);
     }
+  // a small picture with no words for it that turns up again and again is part of the old design, as is a thin line
+  const marks = new Map();
+  const isSmall = (img) =>
+    img.attrs.has("alt") &&
+    !attr(img, "alt") &&
+    /^\d+$/.test(attr(img, "width")) &&
+    +attr(img, "width") <= SMALL;
+  for (const { page } of pages)
+    for (const img of find(page.root, (n) => n.tag === "img" && isSmall(n))) {
+      const key = samePicture(pictureOf(img, page.url));
+      marks.set(key, (marks.get(key) || 0) + 1);
+    }
+  // drawings with nothing said about them, scattered between badges that have a name, are the old design's too
+  const amongBadges = (img) => {
+    for (let x = img.parent, i = 0; x && x.attrs && i < 6; x = x.parent, i++) {
+      const near = find(x, (n) => n.tag === "img");
+      if (near.length < 4) continue;
+      return (
+        near.filter((n) => attr(n, "alt") && +attr(n, "width") <= SMALL)
+          .length > 2
+      );
+    }
+    return false;
+  };
+  const isMark = (img, src) =>
+    isSmall(img) &&
+    (amongBadges(img) ||
+      marks.get(samePicture(src)) > 2 ||
+      (/^\d+$/.test(attr(img, "height")) && +attr(img, "height") <= 16));
+  const rgb = brand
+    ? [1, 3, 5].map((i) => parseInt(brand.slice(i, i + 2), 16))
+    : null;
+  const tint = !rgb || (rgb[2] > rgb[0] * 1.3 && rgb[2] > rgb[1] * 1.2);
   const position = new Map();
   // what a page is under in the site's own menu
   const under = new Map();
@@ -1933,6 +2138,7 @@ export function convertSite(
         .flatMap((s) => selectAll(page.root, s))
         .filter((n) => n.tag !== "nav" || !isWriting(n)),
     );
+    if (closing.has(page.url)) without.add(closing.get(page.url));
     const made = body
       ? convertBody(body, without, {
           scheme,
@@ -1940,6 +2146,8 @@ export function convertSite(
           styleOf,
           bands,
           background,
+          tint,
+          isMark,
           url: page.at || page.url,
           title,
           altFor: (src) => alts.get(samePicture(src)) || "",
@@ -2027,7 +2235,11 @@ export function convertSite(
   if (first) {
     const { root } = first.page;
     const at = first.page.at || first.page.url;
-    const feet = footOf(root, selectOne(root, first.blueprint.body));
+    const last = closing.get(first.page.url);
+    const feet = [
+      ...(last ? [last] : []),
+      ...footOf(root, selectOne(root, first.blueprint.body)),
+    ];
     footer = feet
       .map(
         (n) =>
