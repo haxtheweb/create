@@ -686,6 +686,26 @@ test("worker helpers: the shadow root, the palette, the markup, the build path",
   }
 });
 
+test("worker helpers: the saved views a page shows, from the files beside it", async () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const w = await import(WORKER);
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "hax-views-"));
+  const one = "3a0c6f52-8e1b-4d7a-b5c9-1f2e7d604b83";
+  const gone = "4a0c6f52-8e1b-4d7a-b5c9-1f2e7d604b83";
+  try {
+    fs.writeFileSync(path.join(site, `views-${one}.json`), '{"total":1}');
+    const page =
+      `<p>a</p><site-view accent-color="grey" view="${one.toUpperCase()}"></site-view>` +
+      `<site-view view="${gone}"></site-view><site-view view="../../secret"></site-view>` +
+      '<site-view src="x"></site-view>';
+    assert.deepEqual(w.savedViews(site, page), { [one]: { total: 1 } });
+    assert.deepEqual(w.savedViews(site, "<p>none</p>"), {});
+  } finally {
+    fs.rmSync(site, { recursive: true, force: true });
+  }
+});
+
 test("worker helpers: how a theme sizes itself", async () => {
   const w = await import(WORKER);
   class Sized {

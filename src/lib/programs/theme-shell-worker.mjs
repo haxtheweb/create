@@ -515,6 +515,33 @@ export function contentTags(content) {
   return tags;
 }
 
+const SAVED_VIEW =
+  /<site-view\b[^>]*\sview="\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\s*"/gi;
+
+/**
+ * What the saved views a page shows hold, by uuid: the files the views
+ * plugin writes beside the pages for a copy with no server (views-<uuid>.json,
+ * public like the page itself). A view with no file, or one that can't be
+ * read, is left out, and is drawn as nothing.
+ * @param {string} siteDirectory
+ * @param {string} content
+ * @returns {object}
+ */
+export function savedViews(siteDirectory, content) {
+  const views = {};
+  for (const match of String(content).matchAll(SAVED_VIEW)) {
+    const uuid = match[1].toLowerCase();
+    try {
+      views[uuid] = JSON.parse(
+        readFileSync(path.join(siteDirectory, `views-${uuid}.json`), "utf8"),
+      );
+    } catch {
+      // no file: the plugin is off, or the view was deleted
+    }
+  }
+  return views;
+}
+
 /**
  * Drawn page content keeps a drawn shadow root only where it shows at least
  * what the element showed undrawn: one that holds nothing a reader sees is
@@ -969,6 +996,8 @@ async function start(init) {
       ) {
         return null;
       }
+      // what the saved views on this page show (site-view draws from it)
+      globalThis.HAXCMSSavedViews = savedViews(siteDirectory, content);
       let rendered = "";
       for (let pass = 0; pass < MAX_DRAW_PASSES; pass++) {
         wantedTags.clear();
