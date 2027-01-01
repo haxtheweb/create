@@ -946,6 +946,9 @@ async function main() {
     .option("--plugin <char>", t("cliOptPortPlugin"))
     .option("--to <char>", t("cliOptPortTo"))
     .option("--design <char>", t("cliOptPortDesign"))
+    .option("--theme <char>", t("cliOptPortTheme"))
+    .option("--from <char>", t("cliOptPortFrom"))
+    .option("--no-files", t("cliOptPortNoFiles"))
     .option("--format <char>", t("cliOptPortFormat"))
     .option("--out <char>", t("cliOptPortOut"))
     .action((action, target, opts) => {

@@ -22,7 +22,18 @@ import { partsOf, recordsFrom, withFieldsSeen } from "../port/records.js";
 import { portTheme, wordsFor, withTheme } from "../port/theme.js";
 import { themeIn } from "../port/scan-theme.js";
 import { hasOwnCode, installTheme } from "../blueprint/install.js";
-import { designLines, readDesignFile } from "./blueprint.js";
+import { MADE } from "../blueprint/theme.js";
+import {
+  defaultFileFetcher,
+  designLines,
+  fileSaver,
+  FOOTER_RECORD,
+  readDesignFile,
+  regionStore,
+} from "./blueprint.js";
+import { bringFiles, filesIn, withFiles } from "../blueprint/files.js";
+import { databaseIn } from "../port/to/index.js";
+import { REGION_PLATFORMS, regionsFrom } from "../port/to/regions.js";
 import { writeScaffold } from "./plugin.js";
 
 export class PortError extends Error {}
@@ -33,6 +44,7 @@ export const PORT_ACTIONS = [
   "scaffold",
   "records",
   "theme",
+  "regions",
 ];
 
 const ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -291,6 +303,206 @@ function theme(at, options, cwd) {
   } else if (file) lines.push("", t("portThemeNext", { file }));
   else lines.push("", t("portThemeHow"));
   return { ok: true, data, lines };
+}
+
+const LEFT_BLOCK = {
+  made: "portRegionsMade",
+  private: "portRegionsPrivate",
+  sometimes: "portRegionsSometimes",
+  code: "portRegionsCode",
+  empty: "portRegionsEmpty",
+  place: "portRegionsPlace",
+  pages: "portRegionsPages",
+  footer: "portRegionsFooter",
+};
+/** The theme with one of these names, from the folder somebody named: that theme, or a folder with it in it. */
+function themesAt(folder, cwd) {
+  if (!folder) return () => null;
+  const at = path.resolve(cwd, folder);
+  if (!fs.existsSync(at) || !fs.statSync(at).isDirectory())
+    throw new PortError(t("portNoFolder", { folder: at }));
+  const own = portTheme(at);
+  if (own) return () => own;
+  return (slugs) => {
+    for (const slug of slugs) {
+      // a name from a database is not a way out of the folder
+      const dir = /^[\w.-]+$/.test(slug) && !/^\.+$/.test(slug);
+      const found =
+        dir && fs.existsSync(path.join(at, slug))
+          ? portTheme(path.join(at, slug))
+          : null;
+      if (found) return found;
+    }
+    return null;
+  };
+}
+/** An old site's address as somebody gave it. */
+function addressOf(given) {
+  if (!given) return "";
+  let url;
+  try {
+    url = new URL(/^https?:\/\//.test(given) ? given : `https://${given}`);
+  } catch {
+    url = null;
+  }
+  if (!url || !url.host) throw new PortError(t("portBadAddress", { given }));
+  return url.href;
+}
+/** A block that is on three pages is three records, and one line. */
+function onceEach(records) {
+  const by = new Map();
+  for (const r of records) {
+    const was = by.get(r.was) || { ...r, pages: 0 };
+    if (r.metadata.visibility !== "everywhere") was.pages++;
+    by.set(r.was, was);
+  }
+  return [...by.values()];
+}
+/** Bring over what stood around an old site's pages: into a HAX site, or only told. */
+async function regions(target, options, cwd, seams = {}) {
+  if (!target) throw new PortError(t("portRegionsNeedsDump"));
+  const themes = themesAt(options.theme, cwd);
+  const from = addressOf(options.from);
+  const dir = options.into ? path.resolve(cwd, options.into) : "";
+  if (dir && !fs.existsSync(path.join(dir, "site.json")))
+    throw new PortError(t("portThemeNoSite", { folder: dir }));
+  const manifest = dir
+    ? JSON.parse(fs.readFileSync(path.join(dir, "site.json"), "utf8"))
+    : null;
+  const found = await reading(path.resolve(cwd, target), async (file) => {
+    const at = await databaseIn(file);
+    return at && REGION_PLATFORMS.includes(at.platform)
+      ? regionsFrom(at, {
+          themes,
+          from,
+          ...(manifest ? { items: manifest.items || [] } : {}),
+        })
+      : null;
+  });
+  if (!found) throw new PortError(t("portRegionsNoDatabase"));
+  const { left, done } = found;
+  let { records: made } = found;
+  let kept = 0;
+  let files = null;
+  if (dir) {
+    const store = await regionStore(dir);
+    const there = store.list();
+    const ids = new Set(there.map((r) => r.id));
+    // the pages were converted with their footer, so these words are in it
+    if (ids.has(FOOTER_RECORD)) {
+      const foot = made.filter((r) => /^footer/.test(r.metadata.region));
+      made = made.filter((r) => !foot.includes(r));
+      left.push(...foot.map((r) => ({ ...r.was, why: "footer" })));
+    }
+    // what was brought over before may have been worked on since
+    kept = made.filter((r) => ids.has(r.id)).length;
+    made = made.filter((r) => !ids.has(r.id));
+    if (made.length && options.files !== false && found.address) {
+      const origin = new URL(found.address).origin;
+      const urls = filesIn(
+        made.map((r) => r.content),
+        origin,
+      );
+      if (urls.length) {
+        const brought = await bringFiles(urls, {
+          fetchFile: seams.fetchFile || defaultFileFetcher,
+          save: await fileSaver(dir),
+          ...(seams.wait ? { wait: seams.wait } : {}),
+        });
+        made = made.map((r) => ({
+          ...r,
+          content: withFiles(r.content, origin, brought.places),
+        }));
+        files = {
+          copied: new Set(brought.places.values()).size,
+          missed: brought.missed,
+        };
+      }
+    }
+    for (const found of made) {
+      const record = { ...found };
+      // for the report, not for the site
+      delete record.was;
+      const { region } = record.metadata;
+      const after = there
+        .filter((r) => r.metadata.region === region)
+        .reduce((n, r) => Math.max(n, r.order + 1), 0);
+      await store.put({ ...record, order: record.order + after });
+    }
+  }
+  const lines = [
+    found.theme
+      ? t("portRegionsTheme", { theme: plain(found.theme) })
+      : t("portRegionsNoTheme", { theme: plain(found.slug || "-") }),
+    "",
+    t(dir ? "portRegionsBrought" : "portRegionsFound", { count: made.length }),
+    ...onceEach(made).map(
+      ({ was, metadata, pages }) =>
+        `  ${plain(was.name)} (${plain(was.place)}) -> ${metadata.region}${pages ? `  ${t("portRegionsSomePages", { count: pages })}` : ""}`,
+    ),
+  ];
+  if (kept) lines.push(`  ${t("portRegionsKept", { count: kept })}`);
+  if (done.length)
+    lines.push(
+      "",
+      t("portRegionsDone", { count: done.length }),
+      `  ${some(
+        done.map((x) => x.name),
+        12,
+      )}`,
+    );
+  if (left.length) {
+    lines.push("", t("portRegionsLeft", { count: left.length }));
+    for (const x of left)
+      lines.push(
+        `  ${plain(x.name)} (${plain(x.place)}): ${t(LEFT_BLOCK[x.why], { pages: x.pages ? some(x.pages) : "" })}${x.to ? `  ${titleOf(x.to)}` : ""}`,
+      );
+  }
+  if (dir && found.unlinked.length)
+    lines.push(
+      "",
+      t("portRegionsUnlinked", {
+        count: found.unlinked.length,
+        pages: some(found.unlinked, 6),
+      }),
+    );
+  if (files)
+    lines.push(
+      "",
+      t("portRegionsFiles", {
+        count: files.copied,
+        missed: files.missed.length,
+      }),
+    );
+  if (dir && !found.address && made.length)
+    lines.push("", t("portRegionsNoAddress"));
+  // a theme made here says which regions it has
+  const source = dir
+    ? listAt(path.join(dir, "custom", "build", "custom.es6.js")) || ""
+    : "";
+  if (source.includes(MADE)) {
+    const without = [...new Set(made.map((r) => r.metadata.region))].filter(
+      (r) => r !== "footerPrimary" && !source.includes(`name="${r}"`),
+    );
+    if (without.length)
+      lines.push("", t("portRegionsNotInTheme", { names: without.join(", ") }));
+  }
+  if (!dir && made.length) lines.push("", t("portRegionsHow"));
+  return {
+    ok: made.length + kept > 0,
+    data: {
+      platform: found.platform,
+      theme: found.theme,
+      records: made.map((r) => ({ ...r, was: undefined, from: r.was })),
+      kept,
+      done,
+      left,
+      unlinked: found.unlinked,
+      ...(files ? { files } : {}),
+      ...(dir ? { site: dir } : {}),
+    },
+    lines,
+  };
 }
 
 /** How a list of plugins comes out: a line for each verdict, then what is missing, the most wanted first. */
@@ -639,7 +851,7 @@ async function records(target, options, cwd) {
   };
 }
 
-export async function runPort(commandRun, cwd) {
+export async function runPort(commandRun, cwd, seams = {}) {
   const { action, target } = commandRun.arguments;
   if (!PORT_ACTIONS.includes(action))
     throw new PortError(
@@ -654,6 +866,7 @@ export async function runPort(commandRun, cwd) {
       }),
     );
 
+  if (action === "regions") return regions(target, options, cwd, seams);
   if (action === "records") return records(target, options, cwd);
   if (["scan", "scaffold", "theme"].includes(action)) {
     if (!target) throw new PortError(t("portNeedsFolder"));
