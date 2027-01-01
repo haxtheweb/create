@@ -1,0 +1,728 @@
+{
+  "plugins": [
+    {
+      "id": "admin",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-admin",
+      "commit": "f9538006aa06017101df586236d03962a6f29866",
+      "found": {
+        "declares": {
+          "field": 2,
+          "permission": 16,
+          "setting": 84,
+          "templateTag": 10
+        },
+        "hooks": {
+          "uses": 20,
+          "map": 8,
+          "drop": 9,
+          "review": 3,
+          "others": 0,
+          "unknown": 0,
+          "answered": 85,
+          "own": 0
+        },
+        "left": 3
+      }
+    },
+    {
+      "id": "comments",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-comments",
+      "commit": "9c73c102598cedf11cffcb4f8999410c65a29884",
+      "found": {
+        "declares": {
+          "adminScreen": 1
+        },
+        "hooks": {
+          "uses": 9,
+          "map": 3,
+          "drop": 5,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 88,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "email",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-email",
+      "commit": "36dc27d48015ed7185654a5af82b25ceb82f037f",
+      "found": {
+        "declares": {
+          "cliCommand": 3,
+          "setting": 18
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 4,
+          "drop": 3,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "feed",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-feed",
+      "commit": "dafbfcf0fca265d6a9dc7a8c5ddad8c98d0bae36",
+      "found": {
+        "declares": {
+          "field": 3,
+          "setting": 6,
+          "templateTag": 1
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 1,
+          "drop": 4,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 71,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "form",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-form",
+      "commit": "867159b60532fb598c72c5bcaccf34e2da9ae45b",
+      "found": {
+        "declares": {
+          "fieldWidget": 49,
+          "pageKind": 4,
+          "setting": 50,
+          "templateTag": 11
+        },
+        "hooks": {
+          "uses": 18,
+          "map": 6,
+          "drop": 9,
+          "review": 3,
+          "others": 0,
+          "unknown": 0,
+          "answered": 83,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "login",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-login",
+      "commit": "e2921838e3787f0ed9127679f4985094f0ee6c79",
+      "found": {
+        "declares": {
+          "cliCommand": 6,
+          "fieldWidget": 5,
+          "pageKind": 7,
+          "setting": 65,
+          "shortcode": 2,
+          "templateTag": 1
+        },
+        "hooks": {
+          "uses": 41,
+          "map": 8,
+          "drop": 15,
+          "review": 18,
+          "others": 0,
+          "unknown": 0,
+          "answered": 56,
+          "own": 0
+        },
+        "left": 6
+      }
+    },
+    {
+      "id": "pagination",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-pagination",
+      "commit": "6edd45390828c4990a3a5cb6c854b16e1fcff886",
+      "found": {
+        "declares": {
+          "setting": 2,
+          "templateTag": 1
+        },
+        "hooks": {
+          "uses": 6,
+          "map": 1,
+          "drop": 3,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 66,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "shortcode-core",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-shortcode-core",
+      "commit": "ec14d37f16be324d9b4a09a3b1366be96f76be23",
+      "found": {
+        "declares": {
+          "cliCommand": 1,
+          "setting": 12,
+          "shortcode": 29,
+          "templateTag": 1
+        },
+        "hooks": {
+          "uses": 10,
+          "map": 5,
+          "drop": 5,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "simplesearch",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-simplesearch",
+      "commit": "241d822c495e5671b47955bacfbead81c616b681",
+      "found": {
+        "declares": {
+          "pageKind": 1,
+          "setting": 14
+        },
+        "hooks": {
+          "uses": 5,
+          "map": 1,
+          "drop": 3,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 80,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "sitemap",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-sitemap",
+      "commit": "83a42b8d233add8c054e9760519c7870336bac7b",
+      "found": {
+        "declares": {
+          "field": 4,
+          "pageKind": 1,
+          "setting": 24,
+          "templateTag": 2
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 2,
+          "drop": 3,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 71,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "taxonomylist",
+      "set": "seed",
+      "repository": "https://github.com/getgrav/grav-plugin-taxonomylist",
+      "commit": "d3456490ad66a21042677681af1a43658688d918",
+      "found": {
+        "declares": {
+          "setting": 2
+        },
+        "hooks": {
+          "uses": 3,
+          "map": 1,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "archives",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-archives",
+      "commit": "2f690e6a1167695e9aef695d8a61f2c597fe6f06",
+      "found": {
+        "declares": {
+          "setting": 11
+        },
+        "hooks": {
+          "uses": 4,
+          "map": 2,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "assets",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-assets",
+      "commit": "5c82a100f27f227f4622250a65322d5cbd7568e2",
+      "found": {
+        "declares": {},
+        "hooks": {
+          "uses": 2,
+          "map": 1,
+          "drop": 0,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 50,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "breadcrumbs",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-breadcrumbs",
+      "commit": "8df989968d4e5d9334470fcf34fb7c1019e16c7b",
+      "found": {
+        "declares": {
+          "setting": 7
+        },
+        "hooks": {
+          "uses": 3,
+          "map": 1,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "data-manager",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-data-manager",
+      "commit": "6c3735cb37ba7d913c20c23e1137d80e9d7307be",
+      "found": {
+        "declares": {
+          "adminScreen": 1
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 2,
+          "drop": 4,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 85,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "error",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-error",
+      "commit": "3513355efa50bd9386e1488e1f23b2a31c1d6eee",
+      "found": {
+        "declares": {
+          "cliCommand": 1,
+          "pageKind": 1,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 4,
+          "map": 1,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 1,
+          "answered": 75,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "events",
+      "set": "fresh",
+      "repository": "https://github.com/kalebheitzman/grav-plugin-events",
+      "commit": "c91378f957184d6f6675e5d0916a95bfba9b75b9",
+      "found": {
+        "declares": {
+          "field": 13,
+          "pageKind": 3,
+          "setting": 6
+        },
+        "hooks": {
+          "uses": 6,
+          "map": 2,
+          "drop": 3,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 83,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "git-sync",
+      "set": "fresh",
+      "repository": "https://github.com/trilbymedia/grav-plugin-git-sync",
+      "commit": "36bee7a82f4cac4380c0f0968a36fcd63dae56d4",
+      "found": {
+        "declares": {
+          "cliCommand": 4,
+          "fieldWidget": 2,
+          "permission": 3,
+          "schedule": 1,
+          "setting": 28
+        },
+        "hooks": {
+          "uses": 21,
+          "map": 11,
+          "drop": 8,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 90,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "github",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-github",
+      "commit": "52df8523b7c4c9b7b4baf53cb7e1bab09086e41d",
+      "found": {
+        "declares": {},
+        "hooks": {
+          "uses": 3,
+          "map": 0,
+          "drop": 2,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 66,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "highlight",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-highlight",
+      "commit": "b411d4b82e61d1a578cfd8585faf19cc3e906e3b",
+      "found": {
+        "declares": {
+          "setting": 3
+        },
+        "hooks": {
+          "uses": 2,
+          "map": 1,
+          "drop": 0,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 50,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "langswitcher",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-langswitcher",
+      "commit": "a69e3661d76e1eea1afe783f1d06bfe8eabf2098",
+      "found": {
+        "declares": {
+          "setting": 4,
+          "templateTag": 2
+        },
+        "hooks": {
+          "uses": 4,
+          "map": 1,
+          "drop": 3,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "page-inject",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-page-inject",
+      "commit": "b2b0820637ffd8a906dc52514408fd181f33a88c",
+      "found": {
+        "declares": {
+          "setting": 4,
+          "shortcode": 2
+        },
+        "hooks": {
+          "uses": 7,
+          "map": 4,
+          "drop": 2,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 85,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "presentation",
+      "set": "fresh",
+      "repository": "https://github.com/OleVik/grav-plugin-presentation",
+      "commit": "32dc447fb94e5b2ca9646a150a8fd4c53e966b24",
+      "found": {
+        "declares": {
+          "field": 19,
+          "fieldWidget": 2,
+          "pageKind": 2,
+          "setting": 43,
+          "shortcode": 2,
+          "templateTag": 2
+        },
+        "hooks": {
+          "uses": 14,
+          "map": 6,
+          "drop": 5,
+          "review": 3,
+          "others": 0,
+          "unknown": 0,
+          "answered": 78,
+          "own": 0
+        },
+        "left": 2
+      }
+    },
+    {
+      "id": "private",
+      "set": "fresh",
+      "repository": "https://github.com/Diyzzuf/grav-plugin-private",
+      "commit": "444bbfa4befdf83908275a7964dc349d4c9100ab",
+      "found": {
+        "declares": {
+          "pageKind": 1
+        },
+        "hooks": {
+          "uses": 5,
+          "map": 1,
+          "drop": 2,
+          "review": 2,
+          "others": 0,
+          "unknown": 0,
+          "answered": 60,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "problems",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-problems",
+      "commit": "c53bbc64b6997aaa8bfce58e89bbfc24ef7dadad",
+      "found": {
+        "declares": {
+          "cliCommand": 1,
+          "pageKind": 1,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 5,
+          "map": 0,
+          "drop": 5,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "random",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-random",
+      "commit": "9726ad486ff68ebbfae71059962e8dffa034d249",
+      "found": {
+        "declares": {
+          "setting": 4
+        },
+        "hooks": {
+          "uses": 2,
+          "map": 0,
+          "drop": 1,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 50,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "relatedpages",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-relatedpages",
+      "commit": "a35be30938ef71797de93f8dcb04cdad6b912237",
+      "found": {
+        "declares": {
+          "setting": 16
+        },
+        "hooks": {
+          "uses": 4,
+          "map": 1,
+          "drop": 2,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 75,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "seo",
+      "set": "fresh",
+      "repository": "https://github.com/paulmassen/grav-plugin-seo",
+      "commit": "aafd428ce9d4dcbbe38839bbad8da69db6312809",
+      "found": {
+        "declares": {
+          "field": 79,
+          "fieldWidget": 6,
+          "setting": 13
+        },
+        "hooks": {
+          "uses": 5,
+          "map": 1,
+          "drop": 3,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 80,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "smartypants",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-smartypants",
+      "commit": "ec4dd130a7be46fb11d4c5bb72cac05f231bc802",
+      "found": {
+        "declares": {
+          "field": 4,
+          "setting": 10,
+          "templateTag": 1
+        },
+        "hooks": {
+          "uses": 5,
+          "map": 3,
+          "drop": 2,
+          "review": 0,
+          "others": 0,
+          "unknown": 0,
+          "answered": 100,
+          "own": 0
+        },
+        "left": 0
+      }
+    },
+    {
+      "id": "themer",
+      "set": "fresh",
+      "repository": "https://github.com/Sommerregen/grav-plugin-themer",
+      "commit": "7dfdee7733750b44db4afb3bd2a6e5a2355ce54f",
+      "found": {
+        "declares": {
+          "field": 1,
+          "setting": 1
+        },
+        "hooks": {
+          "uses": 3,
+          "map": 1,
+          "drop": 1,
+          "review": 1,
+          "others": 0,
+          "unknown": 0,
+          "answered": 66,
+          "own": 0
+        },
+        "left": 1
+      }
+    },
+    {
+      "id": "youtube",
+      "set": "fresh",
+      "repository": "https://github.com/getgrav/grav-plugin-youtube",
+      "commit": "a2f8f5577d33195f9be0430c09af4ae6127f6b50",
+      "found": {
+        "declares": {
+          "setting": 21,
+          "shortcode": 1,
+          "templateTag": 2
+        },
+        "hooks": {
+          "uses": 12,
+          "map": 6,
+          "drop": 5,
+          "review": 0,
+          "others": 0,
+          "unknown": 1,
+          "answered": 91,
+          "own": 0
+        },
+        "left": 1
+      }
+    }
+  ]
+}

@@ -10,11 +10,20 @@ import {
   titleOf,
   triageOf,
 } from "../port/answer.js";
-import { idFor, MOST_KINDS, scaffoldPort } from "../port/scaffold.js";
+import {
+  idFor,
+  kindsOf,
+  MOST_KINDS,
+  portOf,
+  scaffoldPort,
+} from "../port/scaffold.js";
+import { partsOf, recordsFrom, withFieldsSeen } from "../port/records.js";
 import { writeScaffold } from "./plugin.js";
 
 export class PortError extends Error {}
-export const PORT_ACTIONS = ["scan", "lookup", "gaps", "scaffold"];
+export const PORT_ACTIONS = ["scan", "lookup", "gaps", "scaffold", "records"];
+
+const ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
 const VERDICT_WORDS = {
   core: "portVerdictCore",
@@ -27,6 +36,13 @@ const VERDICT_WORDS = {
 const DONE = new Set(["core", "plugin", "none"]);
 const KIND_WORDS = {
   postType: "portKindPostType",
+  theme: "portKindTheme",
+  pageKind: "portKindPageKind",
+  editor: "portKindEditor",
+  spamCheck: "portKindSpamCheck",
+  signIn: "portKindSignIn",
+  fileStore: "portKindFileStore",
+  templateTag: "portKindTemplateTag",
   table: "portKindTable",
   taxonomy: "portKindTaxonomy",
   field: "portKindField",
@@ -192,6 +208,10 @@ export function namesIn(text) {
  */
 function foldersIn(at, asked) {
   const names = asked ? [asked] : Object.keys(PLATFORMS);
+  for (const name of names) {
+    const folders = PLATFORMS[name].inside ? PLATFORMS[name].inside(at) : [];
+    if (folders.length) return { name, folders };
+  }
   for (const name of names)
     if (PLATFORMS[name].find(at)) return { name, folders: [at] };
   const inside = fs
@@ -207,7 +227,7 @@ function foldersIn(at, asked) {
 }
 
 /** Write a plugin to start from, unless there is nothing to port. */
-function scaffold(report, name, options, cwd) {
+async function scaffold(report, name, options, cwd) {
   const platform = PLATFORMS[name];
   if (report.triage && DONE.has(report.triage.verdict) && !options.anyway)
     return {
@@ -221,8 +241,7 @@ function scaffold(report, name, options, cwd) {
       ],
     };
   const id = options.id || idFor(report);
-  if (!/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(id))
-    throw new PortError(t("pluginBadId", { id }));
+  if (!ID.test(id)) throw new PortError(t("pluginBadId", { id }));
   const content = options.content
     ? options.content
         .split(",")
@@ -238,6 +257,10 @@ function scaffold(report, name, options, cwd) {
         names: unknown.join(", "),
         content: report.content.map((c) => plain(c.name)).join(", "),
       }),
+    );
+  if (options.records)
+    await reading(path.resolve(cwd, options.records), (file) =>
+      withFieldsSeen(file, report, portOf(report, id, kindsOf(report, id))),
     );
   const folder = path.resolve(cwd, options.into || id);
   const made = scaffoldPort(report, platform, { id, content });
@@ -279,6 +302,100 @@ function scaffold(report, name, options, cwd) {
   };
 }
 
+/** Read a dump or an export, or say plainly that it cannot be. */
+async function reading(file, read) {
+  if (!fs.existsSync(file)) throw new PortError(t("portNoFile", { file }));
+  try {
+    return await read(file);
+  } catch (e) {
+    throw new PortError(t("portBadDump", { file, reason: e.message }));
+  }
+}
+
+/** Write what an old site kept as files the new plugin's screen takes in. */
+async function records(target, options, cwd) {
+  if (!target) throw new PortError(t("portNeedsDump"));
+  const folder = path.resolve(cwd, options.plugin || ".");
+  let port;
+  try {
+    port = JSON.parse(fs.readFileSync(path.join(folder, "port.json"), "utf8"));
+  } catch {
+    port = null;
+  }
+  if (
+    !port ||
+    !Array.isArray(port.kinds) ||
+    !Object.hasOwn(PLATFORMS, port.platform) ||
+    !ID.test(port.plugin)
+  )
+    throw new PortError(t("portNoMap", { folder }));
+  const { records: all, report } = await reading(
+    path.resolve(cwd, target),
+    (file) => recordsFrom(file, port),
+  );
+  const into = path.resolve(cwd, options.into || ".");
+  fs.mkdirSync(into, { recursive: true });
+  const parts = partsOf(port.plugin, all);
+  const files = parts.map((part, i) => {
+    const file = path.join(
+      into,
+      `${port.plugin}-records${parts.length > 1 ? `-${i + 1}` : ""}.json`,
+    );
+    // an old site's records can be about people: only whoever runs this may read them
+    fs.rmSync(file, { force: true });
+    fs.writeFileSync(file, `${JSON.stringify(part)}\n`, { mode: 0o600 });
+    return file;
+  });
+  const lines = [];
+  for (const r of report) {
+    lines.push(
+      `${plain(r.from)} -> ${r.entity}: ${t("portRecords", { count: r.records })}`,
+    );
+    if (r.missing)
+      lines.push(`  ${t("portRecordsMissing", { why: r.missing })}`);
+    if (r.notPublished)
+      lines.push(`  ${t("portRecordsHidden", { count: r.notPublished })}`);
+    if (r.people)
+      lines.push(`  ${t("portRecordsPeople", { count: r.people })}`);
+    for (const [name, count] of Object.entries(r.notValid))
+      lines.push(
+        `  ${t("portRecordsNotValid", { field: plain(name), count })}`,
+      );
+    if (r.noField.length)
+      lines.push(
+        `  ${t("portRecordsNoField", {
+          fields: some(
+            r.noField.map((f) => `${f.name} (${f.uses})`),
+            8,
+          ),
+        })}`,
+      );
+  }
+  const open = report.filter((r) => r.public && r.records);
+  if (open.length)
+    lines.push(
+      "",
+      t("portRecordsPublic"),
+      ...open.map((r) => `  ${r.entity}: ${r.fields.join(", ")}`),
+    );
+  const secret = port.kinds.some((k) => !k.public && all[k.entity]?.length);
+  lines.push(
+    "",
+    ...(files.length
+      ? [
+          ...files.map((file) => t("portWrote", { file })),
+          t("portRecordsNext"),
+          ...(secret ? [t("portRecordsSecret")] : []),
+        ]
+      : [t("portRecordsNone")]),
+  );
+  return {
+    ok: files.length > 0,
+    data: { platform: port.platform, plugin: port.plugin, files, report },
+    lines,
+  };
+}
+
 export async function runPort(commandRun, cwd) {
   const { action, target } = commandRun.arguments;
   if (!PORT_ACTIONS.includes(action))
@@ -294,6 +411,7 @@ export async function runPort(commandRun, cwd) {
       }),
     );
 
+  if (action === "records") return records(target, options, cwd);
   if (action === "scan" || action === "scaffold") {
     if (!target) throw new PortError(t("portNeedsFolder"));
     const at = path.resolve(cwd, target);

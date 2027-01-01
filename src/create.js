@@ -942,6 +942,8 @@ async function main() {
     .option("--id <char>", t("cliOptPortId"))
     .option("--content <char>", t("cliOptPortContent"))
     .option("--anyway", t("cliOptPortAnyway"))
+    .option("--records <char>", t("cliOptPortRecords"))
+    .option("--plugin <char>", t("cliOptPortPlugin"))
     .option("--format <char>", t("cliOptPortFormat"))
     .option("--out <char>", t("cliOptPortOut"))
     .action((action, target, opts) => {

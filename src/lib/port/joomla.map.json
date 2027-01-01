@@ -1,0 +1,881 @@
+{
+  "platform": "joomla",
+  "declares": {
+    "table": {
+      "do": "map",
+      "to": ["part:stores", "part:entities"],
+      "note": "What a table holds becomes an entity's records."
+    },
+    "restRoute": {
+      "do": "map",
+      "to": ["part:operations"],
+      "note": "One operation for each route."
+    },
+    "setting": {
+      "do": "map",
+      "to": ["part:settings"],
+      "note": "A field of the settings form."
+    },
+    "adminScreen": {
+      "do": "map",
+      "to": ["part:screen"],
+      "note": "A settings screen is made from the settings form. Anything else is the plugin's own screen."
+    },
+    "cliCommand": {
+      "do": "map",
+      "to": ["part:cli"]
+    },
+    "schedule": {
+      "do": "map",
+      "to": ["part:schedules"]
+    },
+    "permission": {
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX has no roles of its own yet. Sort them into what visitors may do and what editors may do: an operation says which."
+    },
+    "theme": {
+      "do": "map",
+      "to": ["core:themes"],
+      "note": "A HAX theme. The hax-theme-builder skill makes one from a picture of the old."
+    },
+    "block": {
+      "do": "map",
+      "to": ["part:elements", "core:regions"],
+      "note": "A module: an element with the role block, in a region when it is on every page. Look for a HAX element that does it first."
+    },
+    "pageKind": {
+      "do": "map",
+      "to": ["part:elements", "part:records"],
+      "note": "What a menu item can point at: a page with an element of the plugin's on it."
+    },
+    "dashboardWidget": {
+      "do": "map",
+      "to": ["part:dashboard"]
+    },
+    "editorButton": {
+      "do": "map",
+      "to": ["part:elements"],
+      "note": "What the button puts in the text is an element."
+    },
+    "editor": {
+      "do": "drop",
+      "to": ["core:editor"],
+      "note": "HAX has one editor."
+    },
+    "searchIndex": {
+      "do": "drop",
+      "to": ["core:search"],
+      "note": "Core makes the index."
+    },
+    "fieldType": {
+      "do": "map",
+      "to": ["part:entities"],
+      "note": "Fields of an entity."
+    },
+    "spamCheck": {
+      "do": "map",
+      "to": ["plugin:spam-guard", "plugin:forms"],
+      "note": "Forms and spam guard check without asking anybody."
+    },
+    "signIn": {
+      "do": "drop",
+      "to": ["core:sign-in"],
+      "note": "Core signs people in, with a password, a passkey or a link. HAXiam has the ways of a whole organization."
+    },
+    "fileStore": {
+      "do": "review",
+      "to": ["core:files"],
+      "note": "Files are kept with the site. Another place for them has no HAX part yet."
+    },
+    "migration": {
+      "do": "drop",
+      "to": ["core:workbench", "core:templates"],
+      "note": "Example content. Kits do this."
+    },
+    "pluginType": {
+      "do": "review",
+      "to": [],
+      "note": "An addition to another extension, by that extension's own rules."
+    }
+  },
+  "hooks": [
+    {
+      "group": "startup",
+      "do": "drop",
+      "to": [],
+      "note": "Where a Joomla plugin sets itself up. A HAX plugin says these things in its files.",
+      "hooks": [
+        "onAfterDisconnect",
+        "onAfterExecute",
+        "onAfterExtensionBoot",
+        "onAfterInitialise",
+        "onAfterInitialiseDocument",
+        "onBeforeExecute",
+        "onBeforeExtensionBoot",
+        "onInit",
+        "onStart"
+      ]
+    },
+    {
+      "group": "upkeep",
+      "do": "drop",
+      "to": [],
+      "note": "Joomla's own upkeep: updates, caches, tours and example data.",
+      "hooks": [
+        "onAfterCheckin",
+        "onAfterCompress",
+        "onAfterLogExport",
+        "onAfterLogPurge",
+        "onAfterPurge",
+        "onAfterRemoveData",
+        "onAfterTourSaveUserState",
+        "onAjaxSampledataApplyStep*",
+        "onBeforeTourSaveUserState",
+        "onBuildAdministratorLoginURL",
+        "onContentCleanCache",
+        "onContentVersioningPrepareTable",
+        "onExtensionBeforeInstall",
+        "onExtensionBeforeUpdate",
+        "onExtensionChangeState",
+        "onGetStatsData",
+        "onInstaller*",
+        "onJoomlaAfterUpdate",
+        "onJoomlaBeforeAutoupdate",
+        "onJoomlaBeforeUpdate",
+        "onLoadShortcuts",
+        "onSampledataGetOverview",
+        "onSetupProviders",
+        "onTableObjectCreate",
+        "onTableSetNewTags"
+      ]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.install"],
+      "hooks": ["onExtensionAfterInstall"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.upgrade"],
+      "hooks": ["onExtensionAfterUpdate"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.before.uninstall"],
+      "hooks": ["onExtensionBeforeDelete", "onExtensionBeforeUninstall"]
+    },
+    {
+      "group": "upkeep",
+      "do": "map",
+      "to": ["hook:plugin.after.uninstall"],
+      "hooks": ["onExtensionAfterDelete", "onExtensionAfterUninstall"]
+    },
+    {
+      "group": "jobs",
+      "do": "map",
+      "to": ["part:schedules"],
+      "hooks": ["onExecuteTask", "onTaskOptionsList"]
+    },
+    {
+      "group": "jobs",
+      "do": "map",
+      "to": ["hook:schedule.after.run"],
+      "hooks": [
+        "onTaskAfterUnlock",
+        "onTaskExecuteFailure",
+        "onTaskExecuteSuccess",
+        "onTaskRecoverFailure",
+        "onTaskRoutineNotFound",
+        "onTaskRoutineWillResume"
+      ]
+    },
+    {
+      "group": "jobs",
+      "do": "map",
+      "to": ["hook:schedule.before.run"],
+      "hooks": ["onTaskBeforeUnlock"]
+    },
+    {
+      "group": "forms",
+      "do": "review",
+      "to": ["part:pageFields", "part:settings"],
+      "note": "A change to somebody else's form. Often a value kept on a page, which gets its own fields; often only tidying, which needs nothing. The code says which.",
+      "hooks": ["onContentPrepareForm"]
+    },
+    {
+      "group": "forms",
+      "do": "map",
+      "to": ["part:pageFields"],
+      "note": "The values and fields of such a form.",
+      "hooks": [
+        "onContentPrepareData",
+        "onCustomFieldsGetTypes",
+        "onCustomFieldsPrepareDom"
+      ]
+    },
+    {
+      "group": "forms",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "note": "How a value is drawn: an element, or a change to the page's HTML.",
+      "hooks": [
+        "onCustomFieldsAfterPrepareField",
+        "onCustomFieldsBeforePrepareField",
+        "onCustomFieldsPrepareField"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.save"],
+      "note": "For the plugin's own records: entity.before.create and entity.before.update.",
+      "hooks": [
+        "onBeforeContentSave",
+        "onContentBeforeChangeFeatured",
+        "onContentBeforeChangeState",
+        "onContentBeforeSave",
+        "onContentBeforeValidateData",
+        "onContentNormaliseRequestData",
+        "onUserBeforeDataValidation"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.save"],
+      "note": "For the plugin's own records: entity.after.create and entity.after.update.",
+      "hooks": [
+        "onAfterContentSave",
+        "onCategoryChangeState",
+        "onContentAfterSave",
+        "onContentChangeState"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.before.delete"],
+      "hooks": ["onContentBeforeDelete"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:page.after.delete"],
+      "hooks": ["onAfterContentDelete", "onContentAfterDelete"]
+    },
+    {
+      "group": "pages",
+      "do": "map",
+      "to": ["hook:transaction.before.start"],
+      "hooks": ["onBeforeBatch"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.create", "hook:entity.before.update"],
+      "hooks": [
+        "onTableBeforeBind",
+        "onTableBeforePublish",
+        "onTableBeforeStore",
+        "onTableCheck"
+      ]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.create", "hook:entity.after.update"],
+      "hooks": ["onTableAfterPublish", "onTableAfterStore"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.before.delete"],
+      "hooks": ["onTableBeforeDelete"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.delete"],
+      "hooks": ["onTableAfterDelete"]
+    },
+    {
+      "group": "records",
+      "do": "map",
+      "to": ["hook:entity.after.read"],
+      "hooks": ["onTableAfterLoad"]
+    },
+    {
+      "group": "records",
+      "do": "drop",
+      "to": [],
+      "note": "How Joomla locks, counts and orders rows.",
+      "hooks": [
+        "onTableAfterBind",
+        "onTableAfterCheckin",
+        "onTableAfterCheckout",
+        "onTableAfterHit",
+        "onTableAfterMove",
+        "onTableAfterReorder",
+        "onTableAfterReset",
+        "onTableBeforeCheckin",
+        "onTableBeforeCheckout",
+        "onTableBeforeHit",
+        "onTableBeforeLoad",
+        "onTableBeforeMove",
+        "onTableBeforeReorder",
+        "onTableBeforeReset"
+      ]
+    },
+    {
+      "group": "pages",
+      "do": "review",
+      "to": ["part:entities"],
+      "note": "A page is published or not. More steps than that are a field on the plugin's own entity.",
+      "hooks": ["onWorkflow*"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "note": "What is drawn for a code in the text, such as {video}, is an element instead.",
+      "hooks": ["onContentPrepare", "onPrepareContent"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.content"],
+      "note": "Something on every page before or after its text. In a region it needs no hook.",
+      "hooks": [
+        "onAfterDisplayContent",
+        "onAfterDisplayTitle",
+        "onBeforeDisplayContent",
+        "onContentAfterDisplay",
+        "onContentAfterTitle",
+        "onContentBeforeDisplay"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.before.head"],
+      "note": "A script or style that belongs to a block comes with its element instead.",
+      "hooks": ["onBeforeCompileHead"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["core:seo"],
+      "note": "Structured data is core.",
+      "hooks": ["onSchema*"]
+    },
+    {
+      "group": "render",
+      "do": "map",
+      "to": ["hook:render.after"],
+      "note": "Changes to the whole page once it is made.",
+      "hooks": ["onAfterRender", "onBeforeRespond"]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": [],
+      "note": "Steps of Joomla's own drawing, and of its editors.",
+      "hooks": [
+        "onAfterDisplay",
+        "onAfterRespond",
+        "onBeforeDisplay",
+        "onBeforeRender",
+        "onDisplay",
+        "onEditorButtonsSetup",
+        "onEditorSetup",
+        "onGetContent",
+        "onGetInsertMethod",
+        "onSave",
+        "onSetContent"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["core:regions"],
+      "note": "Which modules show where. Regions do this.",
+      "hooks": [
+        "onAfterCleanModuleList",
+        "onAfterModuleList",
+        "onAfterRenderModule",
+        "onAfterRenderModules",
+        "onPrepareModuleList",
+        "onRenderModule"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["core:outline"],
+      "note": "Menus come from the page tree.",
+      "hooks": [
+        "onAfterGetMenuTypeOptions",
+        "onBeforeRenderMenuItems",
+        "onPreprocessMenuItems"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "drop",
+      "to": ["core:page-cache"],
+      "hooks": [
+        "onPageCacheGetKey",
+        "onPageCacheIsExcluded",
+        "onPageCacheSetCaching"
+      ]
+    },
+    {
+      "group": "render",
+      "do": "review",
+      "to": ["hook:render.before", "hook:rest.before.request"],
+      "note": "Anything can happen here before a page is sent: a redirect, a check of who may read it, a page of its own.",
+      "hooks": ["onAfterDispatch", "onAfterRoute", "onError"]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["part:operations"],
+      "hooks": ["onAjax*", "onBeforeApiRoute"]
+    },
+    {
+      "group": "api",
+      "do": "map",
+      "to": ["hook:rest.after.request"],
+      "hooks": [
+        "onAfterApiRoute",
+        "onApiGetFields",
+        "onGetApiAttributes",
+        "onGetApiRelation"
+      ]
+    },
+    {
+      "group": "admin",
+      "do": "map",
+      "to": ["part:dashboard"],
+      "hooks": ["onGetIcon", "onGetIcons"]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.before.save"],
+      "hooks": ["onApplicationBeforeSave", "onExtensionBeforeSave"]
+    },
+    {
+      "group": "settings",
+      "do": "map",
+      "to": ["hook:config.after.save"],
+      "hooks": ["onApplicationAfterSave", "onExtensionAfterSave"]
+    },
+    {
+      "group": "search",
+      "do": "drop",
+      "to": ["core:search"],
+      "note": "Core makes the index.",
+      "hooks": [
+        "onBeforeIndex",
+        "onBuildIndex",
+        "onContentSearch",
+        "onContentSearchAreas",
+        "onFinder*",
+        "onGarbageCollection",
+        "onPrepareFinderContent",
+        "onSearch",
+        "onSearchAreas",
+        "onStartIndex"
+      ]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.login"],
+      "hooks": ["onLoginUser", "onUserAfterLogin", "onUserLogin"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.login"],
+      "hooks": ["onAuthenticate", "onUserAuthenticate", "onUserAuthorisation"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.after.logout"],
+      "hooks": ["onLogoutUser", "onUserAfterLogout", "onUserLogout"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.export"],
+      "note": "Or the contract privacy.export.",
+      "hooks": ["onPrivacyExportRequest"]
+    },
+    {
+      "group": "people",
+      "do": "map",
+      "to": ["hook:user.before.erase"],
+      "note": "Or the contract privacy.delete.",
+      "hooks": ["onPrivacyCanRemoveData", "onPrivacyRemoveData"]
+    },
+    {
+      "group": "people",
+      "do": "drop",
+      "to": [],
+      "note": "What a plugin keeps about people is said in its plugin.yaml.",
+      "hooks": [
+        "onPrivacyCheckPrivacyPolicyPublished",
+        "onPrivacyCollectAdminCapabilities"
+      ]
+    },
+    {
+      "group": "people",
+      "do": "drop",
+      "to": ["core:sign-in"],
+      "note": "Core signs people in and limits attempts.",
+      "hooks": [
+        "onUserAfterRemind",
+        "onUserAfterReset*",
+        "onUserAuthorisationFailure",
+        "onUserBeforeReset*",
+        "onUserLoginButtons",
+        "onUserLoginFailure",
+        "onUserLogoutFailure",
+        "onUserMultifactor*"
+      ]
+    },
+    {
+      "group": "people",
+      "do": "review",
+      "to": ["gap:roles"],
+      "note": "HAX sites keep no list of people yet.",
+      "hooks": [
+        "onAfterDeleteUser",
+        "onAfterStoreUser",
+        "onBeforeDeleteUser",
+        "onBeforeStoreUser",
+        "onUserAfterDelete",
+        "onUserAfterDeleteGroup",
+        "onUserAfterSave",
+        "onUserAfterSaveGroup",
+        "onUserBeforeDelete",
+        "onUserBeforeDeleteGroup",
+        "onUserBeforeSave",
+        "onUserBeforeSaveGroup"
+      ]
+    },
+    {
+      "group": "forms",
+      "do": "drop",
+      "to": ["plugin:spam-guard"],
+      "note": "Forms and spam guard check without asking anybody.",
+      "hooks": ["onCaptcha*", "onCheckAnswer"]
+    },
+    {
+      "group": "forms",
+      "do": "map",
+      "to": ["plugin:forms"],
+      "hooks": ["onSubmitContact", "onValidateContact"]
+    },
+    {
+      "group": "mail",
+      "do": "drop",
+      "to": ["core:mail"],
+      "note": "Core sends the mail.",
+      "hooks": ["onMail*"]
+    },
+    {
+      "group": "files",
+      "do": "review",
+      "to": ["core:files"],
+      "note": "Files are kept with the site.",
+      "hooks": ["onFileSystemOAuthCallback"]
+    }
+  ],
+  "others": {
+    "onAcym": "acym",
+    "onK2": "k2",
+    "onKunena": "kunena",
+    "onJEvents": "jevents",
+    "onHikashop": "hikashop",
+    "onWf": "jce",
+    "onBeforeWf": "jce",
+    "onJComments": "jcomments",
+    "onOSMap": "osmap",
+    "onRsform": "rsform",
+    "onRSForm": "rsform",
+    "onSppagebuilder": "sppagebuilder",
+    "onSPPagebuilder": "sppagebuilder",
+    "onConvertForms": "convertforms",
+    "onVm": "virtuemart",
+    "plgVm": "virtuemart",
+    "onRstbox": "rstbox",
+    "onEasyBlog": "easyblog"
+  },
+  "comesWith": [
+    "actionlog/joomla",
+    "api-authentication/basic",
+    "api-authentication/token",
+    "authentication/cookie",
+    "authentication/gmail",
+    "authentication/joomla",
+    "authentication/ldap",
+    "behaviour/compat6",
+    "behaviour/taggable",
+    "behaviour/versionable",
+    "captcha/powcaptcha",
+    "captcha/recaptcha",
+    "captcha/recaptcha_invisible",
+    "components/com_actionlogs",
+    "components/com_admin",
+    "components/com_ajax",
+    "components/com_associations",
+    "components/com_banners",
+    "components/com_cache",
+    "components/com_categories",
+    "components/com_checkin",
+    "components/com_config",
+    "components/com_contact",
+    "components/com_content",
+    "components/com_contenthistory",
+    "components/com_cpanel",
+    "components/com_fields",
+    "components/com_finder",
+    "components/com_guidedtours",
+    "components/com_installer",
+    "components/com_joomlaupdate",
+    "components/com_languages",
+    "components/com_login",
+    "components/com_mails",
+    "components/com_media",
+    "components/com_menus",
+    "components/com_messages",
+    "components/com_modules",
+    "components/com_newsfeeds",
+    "components/com_plugins",
+    "components/com_postinstall",
+    "components/com_privacy",
+    "components/com_redirect",
+    "components/com_scheduler",
+    "components/com_search",
+    "components/com_tags",
+    "components/com_templates",
+    "components/com_users",
+    "components/com_workflow",
+    "components/com_wrapper",
+    "content/confirmconsent",
+    "content/contact",
+    "content/emailcloak",
+    "content/fields",
+    "content/finder",
+    "content/joomla",
+    "content/loadmodule",
+    "content/pagebreak",
+    "content/pagenavigation",
+    "content/vote",
+    "editors-xtd/article",
+    "editors-xtd/contact",
+    "editors-xtd/fields",
+    "editors-xtd/image",
+    "editors-xtd/menu",
+    "editors-xtd/module",
+    "editors-xtd/pagebreak",
+    "editors-xtd/readmore",
+    "editors/codemirror",
+    "editors/none",
+    "editors/tinymce",
+    "extension/finder",
+    "extension/joomla",
+    "extension/joomlaupdate",
+    "extension/namespacemap",
+    "fields/calendar",
+    "fields/checkboxes",
+    "fields/color",
+    "fields/editor",
+    "fields/imagelist",
+    "fields/integer",
+    "fields/list",
+    "fields/media",
+    "fields/note",
+    "fields/number",
+    "fields/radio",
+    "fields/sql",
+    "fields/subform",
+    "fields/text",
+    "fields/textarea",
+    "fields/url",
+    "fields/user",
+    "fields/usergrouplist",
+    "filesystem/local",
+    "finder/categories",
+    "finder/contacts",
+    "finder/content",
+    "finder/newsfeeds",
+    "finder/tags",
+    "installer/folderinstaller",
+    "installer/override",
+    "installer/packageinstaller",
+    "installer/urlinstaller",
+    "installer/webinstaller",
+    "media-action/crop",
+    "media-action/resize",
+    "media-action/rotate",
+    "modules/mod_articles",
+    "modules/mod_articles_archive",
+    "modules/mod_articles_categories",
+    "modules/mod_articles_category",
+    "modules/mod_articles_latest",
+    "modules/mod_articles_news",
+    "modules/mod_articles_popular",
+    "modules/mod_banners",
+    "modules/mod_breadcrumbs",
+    "modules/mod_custom",
+    "modules/mod_feed",
+    "modules/mod_finder",
+    "modules/mod_footer",
+    "modules/mod_frontend",
+    "modules/mod_guidedtours",
+    "modules/mod_languages",
+    "modules/mod_latest",
+    "modules/mod_latestactions",
+    "modules/mod_logged",
+    "modules/mod_login",
+    "modules/mod_loginsupport",
+    "modules/mod_menu",
+    "modules/mod_messages",
+    "modules/mod_multilangstatus",
+    "modules/mod_popular",
+    "modules/mod_post_installation_messages",
+    "modules/mod_privacy_dashboard",
+    "modules/mod_privacy_status",
+    "modules/mod_quickicon",
+    "modules/mod_random_image",
+    "modules/mod_related_items",
+    "modules/mod_sampledata",
+    "modules/mod_search",
+    "modules/mod_stats",
+    "modules/mod_stats_admin",
+    "modules/mod_submenu",
+    "modules/mod_syndicate",
+    "modules/mod_tags_popular",
+    "modules/mod_tags_similar",
+    "modules/mod_title",
+    "modules/mod_toolbar",
+    "modules/mod_user",
+    "modules/mod_users_latest",
+    "modules/mod_version",
+    "modules/mod_whosonline",
+    "modules/mod_wrapper",
+    "multifactorauth/email",
+    "multifactorauth/fixed",
+    "multifactorauth/totp",
+    "multifactorauth/webauthn",
+    "multifactorauth/yubikey",
+    "privacy/actionlogs",
+    "privacy/consents",
+    "privacy/contact",
+    "privacy/content",
+    "privacy/message",
+    "privacy/user",
+    "quickicon/autoupdate",
+    "quickicon/downloadkey",
+    "quickicon/eos",
+    "quickicon/extensionupdate",
+    "quickicon/joomlaupdate",
+    "quickicon/overridecheck",
+    "quickicon/phpversioncheck",
+    "quickicon/privacycheck",
+    "sampledata/blog",
+    "sampledata/multilang",
+    "sampledata/testing",
+    "schemaorg/article",
+    "schemaorg/blogposting",
+    "schemaorg/book",
+    "schemaorg/custom",
+    "schemaorg/event",
+    "schemaorg/jobposting",
+    "schemaorg/organization",
+    "schemaorg/person",
+    "schemaorg/recipe",
+    "search/categories",
+    "search/contacts",
+    "search/content",
+    "search/newsfeeds",
+    "search/tags",
+    "system/accessibility",
+    "system/actionlogs",
+    "system/cache",
+    "system/debug",
+    "system/fields",
+    "system/guidedtours",
+    "system/highlight",
+    "system/httpheaders",
+    "system/jooa11y",
+    "system/languagecode",
+    "system/languagefilter",
+    "system/log",
+    "system/logout",
+    "system/p3p",
+    "system/privacyconsent",
+    "system/redirect",
+    "system/remember",
+    "system/schedulerunner",
+    "system/schemaorg",
+    "system/sef",
+    "system/shortcut",
+    "system/skipto",
+    "system/stats",
+    "system/tasknotification",
+    "system/updatenotification",
+    "system/webauthn",
+    "task/checkfiles",
+    "task/deleteactionlogs",
+    "task/globalcheckin",
+    "task/privacyconsent",
+    "task/requests",
+    "task/rotatelogs",
+    "task/sessiongc",
+    "task/sitestatus",
+    "task/updatenotification",
+    "templates/beez3",
+    "templates/cassiopeia",
+    "templates/cassiopeia_extended",
+    "templates/protostar",
+    "templates/system",
+    "twofactorauth/totp",
+    "twofactorauth/yubikey",
+    "user/contactcreator",
+    "user/joomla",
+    "user/profile",
+    "user/terms",
+    "user/token",
+    "webservices/banners",
+    "webservices/config",
+    "webservices/contact",
+    "webservices/content",
+    "webservices/installer",
+    "webservices/joomlaupdate",
+    "webservices/languages",
+    "webservices/media",
+    "webservices/menus",
+    "webservices/messages",
+    "webservices/modules",
+    "webservices/newsfeeds",
+    "webservices/plugins",
+    "webservices/privacy",
+    "webservices/redirect",
+    "webservices/tags",
+    "webservices/templates",
+    "webservices/users",
+    "workflow/featuring",
+    "workflow/notification",
+    "workflow/publishing"
+  ]
+}

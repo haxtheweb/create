@@ -1,0 +1,341 @@
+{
+  "platform": "joomla",
+  "from": "https://watchful.net/?p=930 (the top 22 of 2020; share is the percentage of the sites Watchful looks after that had it) and the first page of https://extensions.joomla.org/browse/most-reviewed on 31 December 2026, with four well known ones added by hand. Joomla publishes no install counts.",
+  "aliases": {
+    "akeeba": "akeebabackup",
+    "akeeba-backup": "akeebabackup",
+    "acymailing": "acym",
+    "engagebox": "rstbox",
+    "shackforms": "foxcontact",
+    "jsitemap": "jmap",
+    "allvideos": "jw_allvideos",
+    "chronoforms5": "chronoforms",
+    "chronoforms6": "chronoforms",
+    "chronoforms7": "chronoforms",
+    "chronoforms8": "chronoforms",
+    "breezingforms_lite": "breezingforms",
+    "dj-imageslider": "djimageslider"
+  },
+  "plugins": [
+    {
+      "id": "jce",
+      "name": "JCE",
+      "share": 83.69,
+      "does": "A better text editor",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": []
+    },
+    {
+      "id": "widgetkit",
+      "name": "Widgetkit",
+      "share": 83.45,
+      "does": "Slideshows, galleries, maps and other widgets",
+      "verdict": "core",
+      "uses": ["core:editor", "element:a11y-carousel"],
+      "missing": []
+    },
+    {
+      "id": "akeebabackup",
+      "name": "Akeeba Backup",
+      "share": 74.55,
+      "does": "Scheduled backups and moving a site",
+      "verdict": "partial",
+      "uses": ["core:site-copy"],
+      "missing": ["scheduled-backup"]
+    },
+    {
+      "id": "admintools",
+      "name": "Admin Tools",
+      "share": 41.92,
+      "does": "Firewall and sign-in protection",
+      "verdict": "partial",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "Sign-in protection is core. A firewall belongs to the web host."
+    },
+    {
+      "id": "rsform",
+      "name": "RSForm! Pro",
+      "share": 31.92,
+      "does": "Form builder",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "sppagebuilder",
+      "name": "SP Page Builder",
+      "share": 21.4,
+      "does": "Page building",
+      "verdict": "core",
+      "uses": ["core:editor", "core:templates"],
+      "missing": [],
+      "note": "Its content comes over with hax blueprint, not as a plugin."
+    },
+    {
+      "id": "cachecleaner",
+      "name": "Cache Cleaner",
+      "share": 19.21,
+      "does": "A button that empties the cache",
+      "verdict": "core",
+      "uses": ["core:page-cache"],
+      "missing": []
+    },
+    {
+      "id": "rsfirewall",
+      "name": "RSFirewall!",
+      "share": 17.78,
+      "does": "Firewall and sign-in protection",
+      "verdict": "partial",
+      "uses": ["core:sign-in"],
+      "missing": [],
+      "note": "Sign-in protection is core. A firewall belongs to the web host."
+    },
+    {
+      "id": "breezingforms",
+      "name": "BreezingForms",
+      "share": 15.77,
+      "does": "Form builder",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "jmap",
+      "name": "JSitemap",
+      "share": 14.79,
+      "does": "Sitemap, titles and search figures",
+      "verdict": "partial",
+      "uses": ["core:sitemap", "core:seo"],
+      "missing": ["search-console"]
+    },
+    {
+      "id": "advancedmodules",
+      "name": "Advanced Module Manager",
+      "share": 14.66,
+      "does": "Rules for where and when a module shows",
+      "verdict": "partial",
+      "uses": ["core:regions"],
+      "missing": [],
+      "note": "Regions can be kept to some pages, not to some times or people."
+    },
+    {
+      "id": "chronoforms",
+      "name": "ChronoForms",
+      "share": 14.55,
+      "does": "Form builder",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "modulesanywhere",
+      "name": "Modules Anywhere",
+      "share": 14.39,
+      "does": "A module in the text of a page",
+      "verdict": "core",
+      "uses": ["core:editor"],
+      "missing": [],
+      "note": "Any block goes anywhere on a page."
+    },
+    {
+      "id": "jchoptimize",
+      "name": "JCH Optimize",
+      "share": 13.24,
+      "does": "Joins and shrinks scripts, styles and pictures",
+      "verdict": "none",
+      "uses": ["core:page-cache", "core:image-variants"],
+      "missing": [],
+      "note": "HAX loads only the elements a page uses."
+    },
+    {
+      "id": "osmap",
+      "name": "OSMap",
+      "share": 12.93,
+      "does": "Sitemap",
+      "verdict": "core",
+      "uses": ["core:sitemap"],
+      "missing": []
+    },
+    {
+      "id": "acym",
+      "name": "AcyMailing",
+      "share": 11.27,
+      "does": "Newsletters",
+      "verdict": "gap",
+      "uses": ["plugin:forms"],
+      "missing": ["newsletter"],
+      "note": "Forms can collect addresses; nothing sends to them."
+    },
+    {
+      "id": "sh404sef",
+      "name": "sh404SEF",
+      "share": 10.5,
+      "does": "Page addresses, redirects and titles",
+      "verdict": "core",
+      "uses": ["core:outline", "core:redirects", "core:seo"],
+      "missing": []
+    },
+    {
+      "id": "jw_allvideos",
+      "name": "AllVideos",
+      "share": 9.16,
+      "does": "Video and audio in the text",
+      "verdict": "core",
+      "uses": ["core:editor", "element:video-player"],
+      "missing": []
+    },
+    {
+      "id": "djimageslider",
+      "name": "DJ-ImageSlider",
+      "share": 9.01,
+      "does": "Slideshows",
+      "verdict": "core",
+      "uses": ["core:editor", "element:a11y-carousel"],
+      "missing": []
+    },
+    {
+      "id": "addtomenu",
+      "name": "Add to Menu",
+      "share": 8.59,
+      "does": "A button that puts a page in a menu",
+      "verdict": "none",
+      "uses": ["core:outline"],
+      "missing": [],
+      "note": "Every page is in the page tree already."
+    },
+    {
+      "id": "k2",
+      "name": "K2",
+      "share": 8.48,
+      "does": "Pages with extra fields, tags and comments",
+      "verdict": "partial",
+      "uses": ["core:outline", "core:tags", "plugin:comments"],
+      "missing": ["custom-fields", "custom-types"],
+      "note": "What a site built with it is the thing to port: each category's fields become a plugin's entity."
+    },
+    {
+      "id": "zoo",
+      "name": "ZOO",
+      "share": 8.26,
+      "does": "Content types with fields of their own",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["custom-fields", "custom-types"],
+      "note": "What a site built with it is the thing to port: each app becomes a plugin's entity."
+    },
+    {
+      "id": "convertforms",
+      "name": "Convert Forms",
+      "does": "Form builder",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic", "form-payments"]
+    },
+    {
+      "id": "eventbooking",
+      "name": "Events Booking",
+      "does": "Events with paid sign-up",
+      "verdict": "partial",
+      "uses": ["plugin:events", "plugin:forms"],
+      "missing": ["form-payments"]
+    },
+    {
+      "id": "rstbox",
+      "name": "EngageBox",
+      "does": "Popups",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["popups"]
+    },
+    {
+      "id": "jevents",
+      "name": "JEvents",
+      "does": "Events calendar",
+      "verdict": "plugin",
+      "uses": ["plugin:events"],
+      "missing": []
+    },
+    {
+      "id": "contactenhanced",
+      "name": "Contact Enhanced",
+      "does": "Contact forms",
+      "verdict": "partial",
+      "uses": ["plugin:forms"],
+      "missing": ["form-logic"]
+    },
+    {
+      "id": "easyblog",
+      "name": "EasyBlog",
+      "does": "Blog with comments and feeds",
+      "verdict": "plugin",
+      "uses": ["core:outline", "core:tags", "plugin:comments", "plugin:feeds"],
+      "missing": []
+    },
+    {
+      "id": "phocagallery",
+      "name": "Phoca Gallery",
+      "does": "Picture galleries",
+      "verdict": "core",
+      "uses": ["core:files", "element:image-gallery"],
+      "missing": []
+    },
+    {
+      "id": "falang",
+      "name": "FaLang",
+      "does": "Pages in several languages",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["multilingual"]
+    },
+    {
+      "id": "eshop",
+      "name": "EShop",
+      "does": "Online shop",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "foxcontact",
+      "name": "Shack Forms",
+      "does": "Contact forms",
+      "verdict": "plugin",
+      "uses": ["plugin:forms"],
+      "missing": []
+    },
+    {
+      "id": "kunena",
+      "name": "Kunena",
+      "does": "Forums",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["forum"]
+    },
+    {
+      "id": "jcomments",
+      "name": "JComments",
+      "does": "Comments",
+      "verdict": "plugin",
+      "uses": ["plugin:comments", "plugin:spam-guard"],
+      "missing": []
+    },
+    {
+      "id": "virtuemart",
+      "name": "VirtueMart",
+      "does": "Online shop",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    },
+    {
+      "id": "hikashop",
+      "name": "HikaShop",
+      "does": "Online shop",
+      "verdict": "gap",
+      "uses": [],
+      "missing": ["commerce", "payments"]
+    }
+  ]
+}

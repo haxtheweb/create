@@ -1,0 +1,136 @@
+
+  private static function isA($type, $v) {
+    switch ($type) {
+      case 'string': return is_string($v) && mb_strlen($v, 'UTF-8') <= self::MAX;
+      case 'integer': return is_int($v) || (is_float($v) && floor($v) === $v && abs($v) <= 9007199254740991);
+      case 'number': return is_int($v) || (is_float($v) && is_finite($v));
+      default: return is_bool($v);
+    }
+  }
+  private static function answer($status, $error) { return ['status' => $status, 'body' => ['error' => $error]]; }
+  private static function uuidOf($v) { return is_string($v) ? $v : ''; }
+  private static function newUuid() {
+    $b = random_bytes(16);
+    $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+    $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+  }
+
+  /** Every record of a kind, by title: plain string order, so both runtimes list the same way. */
+  private static function all($ctx, $kind) {
+    $all = array_values($ctx->entities->list($kind));
+    $by = function ($r) { return ($r['title'] ?? '') . "\n" . $r['uuid']; };
+    usort($all, function ($a, $b) use ($by) { return strcmp($by($a), $by($b)); });
+    return $all;
+  }
+  private static function one($ctx, $kind, $req) {
+    return $ctx->entities->get($kind, self::uuidOf($req['params']['uuid'] ?? null)) ?: self::answer(404, 'No such record');
+  }
+  /** The declared fields of what was sent put on a record, or the reason they cannot be. */
+  private static function filled($kind, $record, $body) {
+    foreach (self::KINDS[$kind] as $field => $type) {
+      if (!array_key_exists($field, $body)) { continue; }
+      $v = $body[$field];
+      if (!self::isA($type, $v)) { return ['error' => "$field is not valid"]; }
+      // 2.0 is the integer 2 in both languages
+      $record[$field] = is_string($v) ? trim($v) : (is_float($v) && floor($v) === $v ? (int) $v : $v);
+    }
+    return ($record['title'] ?? '') === '' ? ['error' => 'title is needed'] : ['record' => $record];
+  }
+  /** A field left out stays as it was. */
+  private static function save($ctx, $kind, $req) {
+    $body = is_array($req['body'] ?? null) ? $req['body'] : [];
+    $uuid = self::uuidOf($body['uuid'] ?? null);
+    $was = $uuid !== '' ? $ctx->entities->get($kind, $uuid) : null;
+    if ($uuid !== '' && !$was) { return self::answer(404, 'No such record'); }
+    $made = self::filled($kind, array_merge($was ?: [], ['uuid' => $uuid !== '' ? $uuid : self::newUuid()]), $body);
+    if (isset($made['error'])) { return self::answer(422, $made['error']); }
+    $r = $ctx->entities->save($kind, $made['record']);
+    return !empty($r['veto']) ? self::answer($r['veto']['status'] ?? 409, $r['veto']['message']) : $r['record'];
+  }
+  private static function remove($ctx, $kind, $req) {
+    $uuid = self::uuidOf($req['params']['uuid'] ?? null);
+    if ($uuid === '' || !$ctx->entities->get($kind, $uuid)) { return self::answer(404, 'No such record'); }
+    $r = $ctx->entities->delete($kind, $uuid);
+    return !empty($r['veto']) ? self::answer($r['veto']['status'] ?? 409, $r['veto']['message']) : ['deleted' => true];
+  }
+
+  /** A whole number from a query, held between two others. */
+  private static function between($v, $low, $high, $usual) { return min($high, max($low, (is_numeric($v) ? (int) $v : 0) ?: $usual)); }
+  private static function screen($ctx, $req) {
+    $q = $req['query'] ?? [];
+    $kind = is_string($q['kind'] ?? null) && isset(self::KINDS[$q['kind']]) ? $q['kind'] : '';
+    $all = [];
+    foreach ($kind !== '' ? [$kind] : array_keys(self::KINDS) as $k) {
+      foreach (self::all($ctx, $k) as $r) { $all[] = ['id' => "$k:{$r['uuid']}", 'title' => $r['title'], 'kind' => self::LABELS[$k]]; }
+    }
+    $size = self::between($q['pageSize'] ?? null, 1, 100, 25);
+    $page = self::between($q['page'] ?? null, 1, max(1, (int) ceil(count($all) / $size)), 1);
+    return [
+      'title' => self::TITLE,
+      'query' => ['kind' => $kind, 'page' => $page, 'pageSize' => $size],
+      'blocks' => [
+        ['type' => 'filters', 'fields' => [['property' => 'kind', 'title' => 'Kind', 'inputMethod' => 'select', 'options' => array_merge(['' => 'Every kind'], self::LABELS)]], 'values' => ['kind' => $kind]],
+        [
+          'type' => 'table',
+          'caption' => 'Records',
+          'rowKey' => 'id',
+          'select' => true,
+          'empty' => 'Nothing here yet.',
+          'columns' => [['key' => 'title', 'label' => 'Title'], ['key' => 'kind', 'label' => 'Kind']],
+          'rows' => array_slice($all, ($page - 1) * $size, $size),
+          'paging' => ['page' => $page, 'pageSize' => $size, 'total' => count($all), 'pageSizes' => [25, 50, 100]],
+        ],
+        [
+          'type' => 'actions',
+          'items' => [
+            ['id' => 'import', 'label' => 'Bring in records', 'icon' => 'icons:file-upload', 'operation' => self::OPERATION . 'Import', 'file' => ['accept' => ['.json'], 'maxBytes' => self::FILE_BYTES, 'tooBig' => 'That file is over 5 MB. hax port records writes smaller ones.']],
+            ['id' => 'delete', 'label' => 'Delete records', 'icon' => 'icons:delete', 'variant' => 'danger', 'operation' => self::OPERATION . 'Remove', 'selection' => 'required', 'confirm' => "Delete the checked records? They can't be brought back."],
+          ],
+        ],
+      ],
+    ];
+  }
+  // Every save rewrites the store, and many PHP hosts stop a request at 30 seconds, so this
+  // stops first and says what is left. The same file can be brought in again to carry on.
+  private const LONG_ENOUGH = 15000;
+  private static function bringIn($ctx, $req) {
+    $began = $ctx->now();
+    $text = $req['body']['file']['text'] ?? null;
+    $sent = is_string($text) ? json_decode($text, true) : null;
+    if (!is_array($sent) || ($sent['plugin'] ?? null) !== $ctx->plugin['id'] || !is_array($sent['records'] ?? null)) { return self::answer(422, "That is not a file of this plugin's records"); }
+    $added = 0;
+    $there = 0;
+    $left = 0;
+    $refused = [];
+    foreach (array_keys(self::KINDS) as $kind) {
+      $known = array_fill_keys(array_column($ctx->entities->list($kind), 'uuid'), true);
+      $given = $sent['records'][$kind] ?? [];
+      foreach (is_array($given) ? $given : [] as $one) {
+        $one = is_array($one) ? $one : [];
+        $uuid = strtolower(self::uuidOf($one['uuid'] ?? null));
+        if (isset($known[$uuid])) { $there++; continue; }
+        if ($ctx->now() - $began > self::LONG_ENOUGH) { $left++; continue; }
+        $made = preg_match(self::UUID, $uuid) ? self::filled($kind, ['uuid' => $uuid], $one) : ['error' => 'uuid is not valid'];
+        $error = $made['error'] ?? ($ctx->entities->save($kind, $made['record'])['veto']['message'] ?? null);
+        if ($error !== null) {
+          $refused[] = ['uuid' => $uuid, 'title' => is_string($one['title'] ?? null) ? mb_substr($one['title'], 0, 200, 'UTF-8') : '', 'error' => $error];
+          continue;
+        }
+        $added++;
+        $known[$uuid] = true;
+      }
+    }
+    $failed = count($refused);
+    return ['added' => $added, 'there' => $there, 'left' => $left, 'refused' => array_slice($refused, 0, 100), 'message' => "Added $added. $there were here already" . ($failed ? ", $failed could not be added" : '') . '.' . ($left ? " $left are left: bring in the same file again to carry on." : '')];
+  }
+  private static function removeMany($ctx, $req) {
+    $ids = is_array($req['body']['ids'] ?? null) ? $req['body']['ids'] : [];
+    $deleted = 0;
+    foreach ($ids as $id) {
+      $parts = explode(':', is_string($id) ? $id : '');
+      if (count($parts) < 2 || !isset(self::KINDS[$parts[0]]) || $parts[1] === '' || !$ctx->entities->get($parts[0], $parts[1])) { continue; }
+      if (empty($ctx->entities->delete($parts[0], $parts[1])['veto'])) { $deleted++; }
+    }
+    return ['deleted' => $deleted, 'message' => "Deleted $deleted"];
+  }

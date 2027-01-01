@@ -208,13 +208,19 @@ function columnsIn(text, from) {
   }
   const fields = [];
   for (const part of parts) {
-    const [name, type] = part.trim().replace(/`/g, "").split(/\s+/);
+    const [name, type] = part
+      .trim()
+      // `name`TEXT is as good to MySQL as `name` TEXT
+      .replace(/`([^`]*)`/g, "$1 ")
+      .split(/\s+/);
     if (
       !type ||
       !/^[a-z]\w*$/i.test(name) ||
-      /^(?:primary|unique|key|index|constraint|fulltext|foreign|spatial|check)$/i.test(
-        name,
-      )
+      // in quotes it is a name: Joomla keeps the rest of an article in `fulltext`
+      (!/^\s*[`"]/.test(part) &&
+        /^(?:primary|unique|key|index|constraint|fulltext|foreign|spatial|check)$/i.test(
+          name,
+        ))
     )
       continue;
     const known = COLUMN_TYPES.find(([test]) => test.test(type));
@@ -233,6 +239,16 @@ function isPublic(arg) {
       arg[i + 2].t === "w" &&
       arg[i + 2].v.toLowerCase() === "true",
   );
+}
+
+/** The type an array of arguments gives a value, when it is one a HAX field has. */
+function typeIn(arg) {
+  const list = arg || [];
+  const at = list.findIndex((token) => token.t === "s" && token.v === "type");
+  const type = at < 0 ? null : list[at + 2];
+  return type && /^(?:integer|number|boolean)$/.test(type.v)
+    ? type.v
+    : "string";
 }
 
 export const listOf = (counted) =>
@@ -339,13 +355,17 @@ export function scanPlugin(dir, { isPlatforms = () => false } = {}) {
             name: said[0],
             source: "postType",
             public: isPublic(args[1]),
-            fields: [],
+            // every post has these; a type that shows no editor keeps them empty
+            fields: [
+              { name: "post_content", as: "content", type: "string" },
+              { name: "post_date_gmt", as: "date", type: "string" },
+            ],
           });
         const of =
           kind === "field" && /^register_(?:post_)?meta$/.test(name)
             ? wordsOf(args[0], constantOf)
             : null;
-        if (of && said.length) fields.push([of, said[0]]);
+        if (of && said.length) fields.push([of, said[0], typeIn(args[2])]);
       } else if (Object.hasOwn(NEEDS, name)) needs.add(NEEDS[name]);
     }
     for (const token of tokens)
@@ -361,14 +381,14 @@ export function scanPlugin(dir, { isPlatforms = () => false } = {}) {
         }
   }
 
-  for (const [of, name] of fields) {
+  for (const [of, name, type] of fields) {
     const record = content.get(of);
     if (
       record &&
       !name.includes("*") &&
       !record.fields.some((f) => f.name === name)
     )
-      record.fields.push({ name, type: "string" });
+      record.fields.push({ name, type });
   }
 
   // "*_saved" would claim half the hooks there are, so a pattern has to start with a name
