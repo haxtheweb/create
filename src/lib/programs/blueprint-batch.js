@@ -27,6 +27,8 @@ const SITE_TIME = 45 * MINUTE;
 const PAGE_TIME = 45 * 1000;
 const WIDE = 1280;
 const TALL = 3600;
+// an old page has to be longer than this for its length to say something
+const SHORT = 1200;
 
 /** The addresses in a list: a seed file, a JSON array, or text with one on each line (# starts a comment). */
 export function readList(file) {
@@ -107,6 +109,49 @@ export function pagesToShow(pages) {
   ];
 }
 
+/** How often a sentence is cut in two by a button that was a link in it: what is after the button goes on from before. */
+export function cutSentences(items) {
+  return items.reduce(
+    (n, i) =>
+      n +
+      (
+        i.content.match(
+          /<\/simple-cta>\s*<p(?:\s[^>]*)?>\s*(?:[,.;:)]|[a-z]+\s)/g,
+        ) || []
+      ).length,
+    0,
+  );
+}
+
+/** The pages that came out far longer than the old ones: something folded away there is open here, or is not content. */
+export function farLonger(shots) {
+  return shots.filter(
+    (s) =>
+      s.height &&
+      s.old &&
+      // a page as low as the window is a refusal, or scrolls inside itself
+      s.old.height >= SHORT &&
+      s.height > s.old.height * 4,
+  );
+}
+
+/** What a site has less of than after the run before this one. */
+export function worse(r) {
+  const was = r.was;
+  if (!was || !was.ok) return [];
+  const taller = (r.shots || []).filter((s) => {
+    const old = (was.shots || []).find((x) => x.slug === s.slug);
+    return old && old.height && s.height > old.height * 2;
+  });
+  return [
+    // a shorter menu is often the better one; one that is gone is not
+    was.menu > 1 && r.menu < 2 && `menu ${was.menu} to ${r.menu}`,
+    r.pages < was.pages * 0.9 && `pages ${was.pages} to ${r.pages}`,
+    r.words < was.words * 0.9 && `words ${was.words} to ${r.words}`,
+    taller.length && `twice as long: ${taller.map((s) => s.slug).join(", ")}`,
+  ].filter(Boolean);
+}
+
 /** What a site's run came to, in the few numbers that say whether to look at it. */
 export function summaryOf(site, data) {
   const c = data.converted;
@@ -138,6 +183,7 @@ export function summaryOf(site, data) {
     menu: c.items.filter((i) => !i.parent && !(i.metadata || {}).hideInMenu)
       .length,
     footer: Boolean(c.footer),
+    cut: cutSentences(c.items),
     notes,
   };
 }
@@ -146,7 +192,11 @@ export function summaryOf(site, data) {
 export function troubles(r) {
   if (!r.ok) return ["failed"];
   const shots = r.shots || [];
+  const long = farLonger(shots);
   return [
+    ...worse(r).map((x) => `worse than last time: ${x}`),
+    long.length && `far longer: ${long.map((s) => s.slug).join(", ")}`,
+    r.cut && `${r.cut} sentences cut by a button`,
     r.needsBrowser && "needs a browser",
     r.pages < 2 && "one page",
     r.under95.length && `words lost on ${r.under95.length}`,
@@ -454,8 +504,15 @@ export async function runBatch(listFile, cwd, options = {}, seams = {}) {
   };
   // forgotten before anything starts, so that a redo that is stopped goes on with the plain command
   if (options.redo)
-    for (const s of sites)
-      fs.rmSync(at("results", `${s.name}.json`), { force: true });
+    for (const s of sites) {
+      const file = at("results", `${s.name}.json`);
+      const old = read(file);
+      if (!old) continue;
+      // what it is compared with; one run back is enough
+      delete old.was;
+      write(at("results", `${s.name}.last.json`), JSON.stringify(old));
+      fs.rmSync(file, { force: true });
+    }
   // a site that failed is tried again: what was wrong is often gone by then
   const waiting = sites.filter(
     (s) => !(read(at("results", `${s.name}.json`)) || {}).ok,
@@ -532,6 +589,8 @@ export async function runBatch(listFile, cwd, options = {}, seams = {}) {
     } catch (e) {
       row = { ...site, ok: false, error: e.message };
     }
+    const was = read(at("results", `${site.name}.last.json`));
+    if (was) row.was = was;
     row.minutes = +((Date.now() - began) / MINUTE).toFixed(1);
     write(
       at("results", `${site.name}.json`),

@@ -9,7 +9,10 @@ import {
   reportPage,
   runBatch,
   siteName,
+  cutSentences,
+  farLonger,
   troubles,
+  worse,
 } from "../../dist/lib/programs/blueprint-batch.js";
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), "hax-batch-"));
@@ -135,4 +138,86 @@ test("batch: the report shows what a site says as text", () => {
     ]).map((p) => p.slug),
     ["home", "b", "a"],
   );
+});
+
+test("batch: a sentence cut by a button, a page far longer than the old one, and what came out worse", async () => {
+  assert.equal(
+    cutSentences([
+      {
+        content:
+          '<p>See the CIA</p><simple-cta label="Room"></simple-cta><p slot="col-1">.</p><p>Next</p>',
+      },
+      {
+        content:
+          '<p>See our</p>\n<simple-cta label="Careers"></simple-cta>\n<p>page for more</p>',
+      },
+      // a button under a line, and a paragraph after it, are three things
+      {
+        content:
+          '<p>Open to all</p><simple-cta label="Go"></simple-cta><p>We are open</p>',
+      },
+    ]),
+    2,
+  );
+  const shot = (slug, height, old) => ({ slug, height, old: { height: old } });
+  assert.deepEqual(
+    farLonger([
+      shot("a", 90000, 2600),
+      shot("b", 5000, 2600),
+      shot("refused", 20000, 900),
+      { slug: "none", height: 9000 },
+    ]).map((s) => s.slug),
+    ["a"],
+  );
+  const row = {
+    ok: true,
+    menu: 0,
+    pages: 40,
+    words: 80,
+    shots: [shot("a", 9000, 5000)],
+    was: {
+      ok: true,
+      menu: 11,
+      pages: 40,
+      words: 100,
+      shots: [shot("a", 4000, 5000)],
+    },
+  };
+  assert.deepEqual(worse(row), [
+    "menu 11 to 0",
+    "words 100 to 80",
+    "twice as long: a",
+  ]);
+  assert.deepEqual(worse({ ...row, was: undefined }), []);
+  assert.deepEqual(worse({ ...row, was: { ok: false } }), []);
+
+  const dir = folder();
+  fs.writeFileSync(path.join(dir, "list.txt"), "a.example");
+  let text = "one two three four";
+  const seams = {
+    say: () => {},
+    run: async (args) => {
+      const now = converted("https://a.example");
+      now.converted.items[0].content = `<p>${text}</p>`;
+      fs.writeFileSync(args[args.indexOf("--out") + 1], JSON.stringify(now));
+    },
+  };
+  await runBatch("list.txt", dir, { shots: false }, seams);
+  text = "one";
+  const { data } = await runBatch(
+    "list.txt",
+    dir,
+    { shots: false, redo: true },
+    seams,
+  );
+  assert.match(troubles(data.sites[0]).join(), /worse than last time: words/);
+  // only the run before is kept, not all of them
+  await runBatch("list.txt", dir, { shots: false, redo: true }, seams);
+  const last = JSON.parse(
+    fs.readFileSync(
+      path.join(dir, "blueprint-batch", "results", "a-example.last.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(last.was, undefined);
 });
