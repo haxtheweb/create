@@ -221,9 +221,6 @@
       "title": "Forms that take a payment",
       "issue": "https://github.com/haxtheweb/issues/issues/2090"
     },
-    "form-logic": {
-      "title": "Forms with steps, conditions and calculations"
-    },
     "forum": {
       "title": "Discussion forums"
     },

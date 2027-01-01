@@ -61,7 +61,7 @@
       "does": "Form builder",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "sppagebuilder",
@@ -99,7 +99,7 @@
       "does": "Form builder",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "jmap",
@@ -127,7 +127,7 @@
       "does": "Form builder",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "modulesanywhere",
@@ -231,7 +231,7 @@
       "does": "Form builder",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "eventbooking",
@@ -261,9 +261,9 @@
       "id": "contactenhanced",
       "name": "Contact Enhanced",
       "does": "Contact forms",
-      "verdict": "partial",
+      "verdict": "plugin",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic"]
+      "missing": []
     },
     {
       "id": "easyblog",

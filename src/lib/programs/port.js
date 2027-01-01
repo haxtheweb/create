@@ -335,6 +335,7 @@ const LEFT_WORDS = {
   lost: "portToLost",
   empty: "portToEmpty",
   questions: "portToQuestions",
+  conditions: "portToConditions",
 };
 /** Write what an old site kept as files a plugin HAX has already takes in on its own screen. */
 async function recordsInto(target, options, cwd) {
