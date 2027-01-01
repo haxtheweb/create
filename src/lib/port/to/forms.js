@@ -827,11 +827,14 @@ function webformWhen(e) {
 }
 /** A computed field that only does sums: "{{ data.a * data.b }}", with the questions as {a}. "" for any other. */
 function sumIn(e) {
-  const m = /^\s*\{\{((?:\s|data\.\w+|[-+*/().]|\d)+)\}\}\s*$/.exec(
-    String(e["#template"] ?? e["#value"] ?? ""),
-  );
-  return m && m[1].includes("data.") && e["#display_on"] !== "none"
-    ? m[1].trim().replace(/data\.(\w+)/g, "{$1}")
+  const said = String(e["#template"] ?? e["#value"] ?? "").trim();
+  if (!said.startsWith("{{") || !said.endsWith("}}")) return "";
+  const inside = said.slice(2, -2).trim();
+  const rest = inside.replace(/\bdata\.\w+/g, "");
+  return rest !== inside &&
+    /^[-+*/().\d\s]*$/.test(rest) &&
+    e["#display_on"] !== "none"
+    ? inside.replace(/\bdata\.(\w+)/g, "{$1}")
     : "";
 }
 function elementsIn(elements, left, out = [], depth = 0, box = undefined) {
