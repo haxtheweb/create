@@ -388,6 +388,7 @@
   "cliNameDashRule": "名前には `-` を 1 つ以上含め、先頭または末尾には置けません。",
   "cliNameInRegistry": "この名前は HAX 向けに公開された wc-registry に既に Web コンポーネントとして存在します。",
   "cliNameSyntax": "名前は {example} の形式にする必要があります",
+  "siteHereInTheWay": "これらはすでにこのフォルダーにあるため、サイトは作成されませんでした: {names}",
   "cliPathExists": "{path} は既に存在します。プロジェクト名を変更してください",
   "cliNameRequiredPeriod": "名前は必須です（Enter で既定値を使用）。",
   "cliOrgPrompt": "組織:",

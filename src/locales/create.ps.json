@@ -388,6 +388,7 @@
   "cliNameDashRule": "نوم باید لږ تر لږه یو `-` ولري او نوم پرې پیل یا پای ته ونه رسېږي.",
   "cliNameInRegistry": "دا نوم لا دمخه د HAX لپاره خپور شوي wc-registry کې یوه web component ده.",
   "cliNameSyntax": "نوم باید د {example} جوړښت تعقیب کړي",
+  "siteHereInTheWay": "دا لا دمخه په دې پوښۍ کې شته، نو سایټ جوړ نه شو: {names}",
   "cliPathExists": "{path} شتون لري، دا پروژه بل نوم ورکړئ",
   "cliNameRequiredPeriod": "نوم اړین دی (Enter ډیفالټ مني).",
   "cliOrgPrompt": "سازمان:",

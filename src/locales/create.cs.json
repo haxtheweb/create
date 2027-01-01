@@ -388,6 +388,7 @@
   "cliNameDashRule": "Název musí obsahovat alespoň jednu `-`, která nesmí být na začátku ani na konci.",
   "cliNameInRegistry": "Tento název už má webová komponenta ve wc-registry publikovaném pro HAX.",
   "cliNameSyntax": "Název musí mít tvar {example}",
+  "siteHereInTheWay": "Toto už v této složce je, takže web nebyl vytvořen: {names}",
   "cliPathExists": "{path} existuje, přejmenujte tento projekt",
   "cliNameRequiredPeriod": "Název je povinný (Enter přijme výchozí).",
   "cliOrgPrompt": "Organizace:",

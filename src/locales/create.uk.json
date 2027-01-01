@@ -388,6 +388,7 @@
   "cliNameDashRule": "Назва має містити принаймні один `-`, але не на початку чи в кінці.",
   "cliNameInRegistry": "Веб-компонент із такою назвою вже є в опублікованому для HAX wc-registry.",
   "cliNameSyntax": "Назва має відповідати формату {example}",
+  "siteHereInTheWay": "Це вже є в цій папці, тому сайт не створено: {names}",
   "cliPathExists": "{path} існує, перейменуйте цей проєкт",
   "cliNameRequiredPeriod": "Назва обов'язкова (Enter — значення за замовчуванням).",
   "cliOrgPrompt": "Організація:",

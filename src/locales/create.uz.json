@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nomda kamida bitta `-` boʻlishi va u nomning boshida yoki oxirida turmasligi kerak.",
   "cliNameInRegistry": "Bu nom HAX uchun nashr etilgan wc-registry da allaqachon veb komponent sifatida mavjud.",
   "cliNameSyntax": "Nom {example} sintaksisiga mos boʻlishi kerak",
+  "siteHereInTheWay": "Bular allaqachon shu jildda bor, shuning uchun sayt yaratilmadi: {names}",
   "cliPathExists": "{path} mavjud, loyiha nomini oʻzgartiring",
   "cliNameRequiredPeriod": "Nom kiritilishi shart (Enter standart qiymatni qabul qiladi).",
   "cliOrgPrompt": "Tashkilot:",

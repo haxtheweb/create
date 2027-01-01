@@ -388,6 +388,7 @@
   "cliNameDashRule": "השם חייב לכלול לפחות `-` אחד, ואסור שיופיע בתחילת השם או בסופו.",
   "cliNameInRegistry": "השם כבר משמש רכיב web ב-wc-registry שפורסם עבור HAX.",
   "cliNameSyntax": "השם חייב להיות בתחביר {example}",
+  "siteHereInTheWay": "אלה כבר נמצאים בתיקייה הזו, ולכן לא נוצר אתר: {names}",
   "cliPathExists": "{path} קיים, שנו את שם הפרויקט",
   "cliNameRequiredPeriod": "נדרש שם (Enter מקבל את ברירת המחדל).",
   "cliOrgPrompt": "ארגון:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "ناں وچ گھٹ توں گھٹ اک `-` ہونا چاہیدا اے تے ایہ ناں دے شروع یا اخیر وچ نئیں ہونا چاہیدا۔",
   "cliNameInRegistry": "ایہ ناں پہلے ای HAX لئی شائع wc-registry وچ اک ویب کمپوننٹ اے۔",
   "cliNameSyntax": "ناں {example} والے طریقے نال ہونا چاہیدا اے",
+  "siteHereInTheWay": "ایہ پہلاں ای ایس فولڈر وچ نیں، ایس لئی کوئی سائٹ نئیں بنی: {names}",
   "cliPathExists": "{path} موجود اے، ایس پروجیکٹ دا ناں بدلو",
   "cliNameRequiredPeriod": "ناں لازمی اے (Enter ڈیفالٹ منن لیندا اے)۔",
   "cliOrgPrompt": "ادارہ:",

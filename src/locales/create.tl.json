@@ -388,6 +388,7 @@
   "cliNameDashRule": "Dapat may kahit isang `-` ang pangalan at hindi ito dapat nasa simula o dulo.",
   "cliNameInRegistry": "Web component na sa wc-registry na inilathala para sa HAX ang pangalang ito.",
   "cliNameSyntax": "Dapat sundin ng pangalan ang syntax na {example}",
+  "siteHereInTheWay": "Nasa folder na ito na ang mga ito, kaya walang site na ginawa: {names}",
   "cliPathExists": "Umiiral na ang {path}, palitan ang pangalan ng project na ito",
   "cliNameRequiredPeriod": "Kailangan ang pangalan (Enter para tanggapin ang default).",
   "cliOrgPrompt": "Organisasyon:",

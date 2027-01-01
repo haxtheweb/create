@@ -388,6 +388,7 @@
   "cliNameDashRule": "L-isem irid ikun fih mill-inqas `-` wieħed u ma jistax jibda jew jispiċċa bih.",
   "cliNameInRegistry": "L-isem diġà huwa web component fil-wc-registry ippubblikat għal HAX.",
   "cliNameSyntax": "L-isem irid isegwi s-sintassi {example}",
+  "siteHereInTheWay": "Dawn diġà jinsabu f'dan il-folder, għalhekk ma nħoloq l-ebda sit: {names}",
   "cliPathExists": "{path} jeżisti, ibdel l-isem ta' dan il-proġett",
   "cliNameRequiredPeriod": "L-isem huwa meħtieġ (Enter jaċċetta d-default).",
   "cliOrgPrompt": "Organizzazzjoni:",

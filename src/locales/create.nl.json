@@ -388,6 +388,7 @@
   "cliNameDashRule": "Naam moet minstens één `-` bevatten, niet aan het begin of einde.",
   "cliNameInRegistry": "Naam is al een webcomponent in de gepubliceerde wc-registry van HAX.",
   "cliNameSyntax": "Naam moet de syntaxis {example} volgen",
+  "siteHereInTheWay": "Deze staan al in deze map, dus er is geen site gemaakt: {names}",
   "cliPathExists": "{path} bestaat al, geef dit project een andere naam",
   "cliNameRequiredPeriod": "Naam is verplicht (Enter accepteert standaard).",
   "cliOrgPrompt": "Organisatie:",

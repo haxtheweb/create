@@ -388,6 +388,7 @@
   "cliNameDashRule": "Імя павінна змяшчаць хаця б адзін `-`, які не стаіць у пачатку ці ў канцы.",
   "cliNameInRegistry": "Такое імя ўжо мае вэб-кампанент у wc-registry, апублікаваным для HAX.",
   "cliNameSyntax": "Імя павінна адпавядаць сінтаксісу {example}",
+  "siteHereInTheWay": "Гэта ўжо ёсць у гэтай папцы, таму сайт не створаны: {names}",
   "cliPathExists": "{path} існуе, перайменуйце гэты праект",
   "cliNameRequiredPeriod": "Імя абавязковае (Enter — значэнне па змаўчанні).",
   "cliOrgPrompt": "Арганізацыя:",

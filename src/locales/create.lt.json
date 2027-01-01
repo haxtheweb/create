@@ -388,6 +388,7 @@
   "cliNameDashRule": "Pavadinime turi būti bent vienas `-`, ir jis negali būti pradžioje ar pabaigoje.",
   "cliNameInRegistry": "Toks pavadinimas jau yra HAX paskelbtame wc-registry žiniatinklio komponentas.",
   "cliNameSyntax": "Pavadinimas turi atitikti sintaksę {example}",
+  "siteHereInTheWay": "Tai jau yra šiame aplanke, todėl svetainė nesukurta: {names}",
   "cliPathExists": "{path} jau yra, pervadinkite projektą",
   "cliNameRequiredPeriod": "Pavadinimas privalomas (Enter – numatytasis).",
   "cliOrgPrompt": "Organizacija:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "名称必须至少包含一个 `-`，且不能以其开头或结尾。",
   "cliNameInRegistry": "该名称已是 HAX 发布的 wc-registry 中的 Web 组件。",
   "cliNameSyntax": "名称必须遵循 {example} 语法",
+  "siteHereInTheWay": "这些已在此文件夹中，因此未创建网站：{names}",
   "cliPathExists": "{path} 已存在，请重命名此项目",
   "cliNameRequiredPeriod": "名称为必填项（按 Enter 接受默认值）。",
   "cliOrgPrompt": "组织：",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Emri duhet të përmbajë të paktën një `-` dhe nuk duhet të fillojë apo mbarojë me të.",
   "cliNameInRegistry": "Emri është tashmë një komponent uebi në wc-registry të publikuar për HAX.",
   "cliNameSyntax": "Emri duhet të ndjekë sintaksën {example}",
+  "siteHereInTheWay": "Këto janë tashmë në këtë dosje, prandaj nuk u krijua asnjë sajt: {names}",
   "cliPathExists": "{path} ekziston, riemërtojeni këtë projekt",
   "cliNameRequiredPeriod": "Emri është i detyrueshëm (Enter pranon parazgjedhjen).",
   "cliOrgPrompt": "Organizata:",

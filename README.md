@@ -42,6 +42,7 @@ hax start
   - if in a monorepo root, will place in correct location / inherit settings
 - `hax site mysite --y` - create a new HAXsite (HAXcms, single site)
   - in scripts and agents use `hax site mysite --y --no-i` so nothing prompts or launches a dev server (implied automatically when there is no TTY or `CI` is set)
+- `hax site . --y` - create the HAXsite in the folder you are in, such as a repository you just cloned. The folder's name becomes the site's, or give one with `--name`. A `README`, `LICENSE`, `.gitignore` and `.git` already there are kept; anything else in the way stops it, with nothing changed
 - `hax site mysite --skeleton-machine-name clean-one --y` - create a new HAXsite from an installed skeleton template
   - a Kit (skeleton) that asks questions takes its answers with `--choice id=value`, for example `--choice team=Biology --choice pages=news,people`; interactive runs ask any you leave out, scripted runs use each question's default (https://github.com/haxtheweb/issues/issues/3434)
   - a Kit that names plugins turns them on; pick with `--kit-plugins comments,quick-poll` or `--kit-plugins none`. Interactive runs show them as a checklist, scripted runs turn on all of them, and any that can't be turned on are listed with the reason (https://github.com/haxtheweb/issues/issues/3521)

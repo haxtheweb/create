@@ -388,6 +388,7 @@
   "cliNameDashRule": "Dzina liyenera kukhala ndi `-` imodzi kapena kuposa ndipo isayambe kapena kutha dzina.",
   "cliNameInRegistry": "Dzinali ndi web component kale mu wc-registry yosindikizidwa ya HAX.",
   "cliNameSyntax": "Dzina liyenera kutsatira kalembedwe ka {example}",
+  "siteHereInTheWay": "Izi zilipo kale mu chikwatu ichi, choncho palibe tsamba lomwe linapangidwa: {names}",
   "cliPathExists": "{path} ilipo, sinthani dzina la pulojekitiyi",
   "cliNameRequiredPeriod": "Dzina likufunika (Enter imavomereza lokhazikika).",
   "cliOrgPrompt": "Bungwe:",

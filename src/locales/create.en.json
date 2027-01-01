@@ -388,6 +388,7 @@
   "cliNameDashRule": "Name must include at least one `-` and must not start or end name.",
   "cliNameInRegistry": "Name is already a web component in the wc-registry published for HAX.",
   "cliNameSyntax": "Name must follow the syntax {example}",
+  "siteHereInTheWay": "These are already in this folder, so no site was made: {names}",
   "cliPathExists": "{path} exists, rename this project",
   "cliNameRequiredPeriod": "Name is required (Enter accepts default).",
   "cliOrgPrompt": "Organization:",

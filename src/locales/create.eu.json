@@ -388,6 +388,7 @@
   "cliNameDashRule": "Izenak gutxienez `-` bat izan behar du, eta ezin du izena hasi edo amaitu.",
   "cliNameInRegistry": "Izena jada web osagai bat da HAXerako argitaratutako wc-registry-an.",
   "cliNameSyntax": "Izenak {example} sintaxia jarraitu behar du",
+  "siteHereInTheWay": "Hauek dagoeneko karpeta honetan daude, beraz ez da gunerik sortu: {names}",
   "cliPathExists": "{path} badago, aldatu proiektu honen izena",
   "cliNameRequiredPeriod": "Izena beharrezkoa da (Enter-ek lehenetsia onartzen du).",
   "cliOrgPrompt": "Erakundea:",

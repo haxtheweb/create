@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nama mesti mengandungi sekurang-kurangnya satu `-` dan tidak boleh bermula atau berakhir dengannya.",
   "cliNameInRegistry": "Nama sudah digunakan oleh komponen web dalam wc-registry yang diterbitkan untuk HAX.",
   "cliNameSyntax": "Nama mesti mengikut sintaks {example}",
+  "siteHereInTheWay": "Ini sudah ada dalam folder ini, jadi tiada laman dibuat: {names}",
   "cliPathExists": "{path} wujud, namakan semula projek ini",
   "cliNameRequiredPeriod": "Nama diperlukan (Enter menerima lalai).",
   "cliOrgPrompt": "Organisasi:",

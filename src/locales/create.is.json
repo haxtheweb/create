@@ -388,6 +388,7 @@
   "cliNameDashRule": "Heiti verður að innihalda a.m.k. eitt `-` sem má hvorki vera fremst né aftast.",
   "cliNameInRegistry": "Heitið er þegar vefíhlutur í wc-registry sem gefin er út fyrir HAX.",
   "cliNameSyntax": "Heiti verður að fylgja sniðinu {example}",
+  "siteHereInTheWay": "Þetta er þegar í þessari möppu, svo enginn vefur var búinn til: {names}",
   "cliPathExists": "{path} er til, endurnefndu þetta verkefni",
   "cliNameRequiredPeriod": "Heiti er nauðsynlegt (Enter samþykkir sjálfgefið).",
   "cliOrgPrompt": "Fyrirtæki:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Divê nav herî kêm yek `-` hebe û nav pê dest pê neke û bi dawî neyê.",
   "cliNameInRegistry": "Ev nav jixwe komponenteke webê ye di wc-registry ya ji bo HAX weşandî de.",
   "cliNameSyntax": "Divê nav li gorî hevoksaziya {example} be",
+  "siteHereInTheWay": "Ev jixwe di vê peldankê de ne, lewma tu malper nehat çêkirin: {names}",
   "cliPathExists": "{path} heye, navê vê projeyê biguherîne",
   "cliNameRequiredPeriod": "Nav pêwîst e (Enter ya standard qebûl dike).",
   "cliOrgPrompt": "Rêxistin:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Pono ka inoa i hoʻokahi `-` ma ka liʻiliʻi, ʻaʻole ma ka hoʻomaka a i ʻole ka hope.",
   "cliNameInRegistry": "He ʻāpana pūnaewele kēia inoa ma ka wc-registry i paʻi ʻia no HAX.",
   "cliNameSyntax": "Pono ka inoa e hahai i ke ʻano {example}",
+  "siteHereInTheWay": "Aia kēia mau mea i loko o kēia waihona, no laila ʻaʻohe kahua i hana ʻia: {names}",
   "cliPathExists": "Aia ʻo {path}, e kapa hou i kēia papahana",
   "cliNameRequiredPeriod": "Pono ka inoa (ʻae ʻo Enter i ka paʻamau).",
   "cliOrgPrompt": "Hui:",

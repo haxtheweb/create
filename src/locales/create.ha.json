@@ -388,6 +388,7 @@
   "cliNameDashRule": "Dole ne suna ya ƙunshi aƙalla `-` ɗaya kuma kada ya fara ko ƙare suna.",
   "cliNameInRegistry": "Sunan ya riga ya zama web component a cikin wc-registry da aka wallafa don HAX.",
   "cliNameSyntax": "Dole ne suna ya bi tsarin {example}",
+  "siteHereInTheWay": "Waɗannan suna cikin wannan babban fayil, don haka ba a ƙirƙiri shafi ba: {names}",
   "cliPathExists": "{path} ya riga ya kasance, sake wa wannan aikin suna",
   "cliNameRequiredPeriod": "Ana buƙatar suna (Enter yana karɓar tsoho).",
   "cliOrgPrompt": "Ƙungiya:",

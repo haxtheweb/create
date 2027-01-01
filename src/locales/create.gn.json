@@ -388,6 +388,7 @@
   "cliNameDashRule": "Téra oguerekovaʼerã peteĩ `-` sa'ive ha ndoñepyrũ ni opaivaʼerã hese.",
   "cliNameInRegistry": "Ko téra ha'éma web component wc-registry HAX-pegua ojeherakuãvape.",
   "cliNameSyntax": "Téra ohapykuehovaʼerã sintaxis {example}",
+  "siteHereInTheWay": "Ko'ãva oĩma ko karpétape, upévare ndojejapói tenda: {names}",
   "cliPathExists": "{path} oĩma, emoambue ko tembiapo réra",
   "cliNameRequiredPeriod": "Téra tekotevẽ (Enter omoneĩ ypykue).",
   "cliOrgPrompt": "Atyguasu:",

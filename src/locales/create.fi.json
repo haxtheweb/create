@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nimessä on oltava vähintään yksi `-`, eikä nimi saa alkaa tai päättyä siihen.",
   "cliNameInRegistry": "Nimi on jo HAXille julkaistun wc-registryn web-komponentti.",
   "cliNameSyntax": "Nimen on noudatettava muotoa {example}",
+  "siteHereInTheWay": "Nämä ovat jo tässä kansiossa, joten sivustoa ei luotu: {names}",
   "cliPathExists": "{path} on olemassa, nimeä projekti uudelleen",
   "cliNameRequiredPeriod": "Nimi vaaditaan (Enter hyväksyy oletuksen).",
   "cliOrgPrompt": "Organisaatio:",

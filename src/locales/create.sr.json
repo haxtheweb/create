@@ -388,6 +388,7 @@
   "cliNameDashRule": "Име мора садржати бар једну `-`, која не сме бити на почетку ни на крају.",
   "cliNameInRegistry": "Име већ постоји као веб компонента у wc-registry објављеном за HAX.",
   "cliNameSyntax": "Име мора пратити облик {example}",
+  "siteHereInTheWay": "Ово је већ у овој фасцикли, па сајт није направљен: {names}",
   "cliPathExists": "{path} постоји, преименујте овај пројекат",
   "cliNameRequiredPeriod": "Име је обавезно (Enter прихвата подразумевано).",
   "cliOrgPrompt": "Организација:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "يجب أن يحتوي الاسم على `-` واحدة على الأقل وألا يبدأ بها أو ينتهي بها.",
   "cliNameInRegistry": "الاسم مستخدم بالفعل لمكوّن ويب في wc-registry المنشور لـ HAX.",
   "cliNameSyntax": "يجب أن يتبع الاسم الصيغة {example}",
+  "siteHereInTheWay": "هذه موجودة بالفعل في هذا المجلد، لذلك لم يُنشأ أي موقع: {names}",
   "cliPathExists": "{path} موجود، أعد تسمية هذا المشروع",
   "cliNameRequiredPeriod": "الاسم مطلوب (Enter يقبل القيمة الافتراضية).",
   "cliOrgPrompt": "المؤسسة:",

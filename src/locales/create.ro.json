@@ -388,6 +388,7 @@
   "cliNameDashRule": "Numele trebuie să conțină cel puțin un `-`, care nu poate fi la început sau la sfârșit.",
   "cliNameInRegistry": "Numele este deja o componentă web în wc-registry publicat pentru HAX.",
   "cliNameSyntax": "Numele trebuie să respecte sintaxa {example}",
+  "siteHereInTheWay": "Acestea sunt deja în acest dosar, așa că nu s-a creat niciun site: {names}",
   "cliPathExists": "{path} există, redenumiți acest proiect",
   "cliNameRequiredPeriod": "Numele este obligatoriu (Enter acceptă valoarea implicită).",
   "cliOrgPrompt": "Organizație:",

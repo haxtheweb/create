@@ -388,6 +388,7 @@
   "cliNameDashRule": "Sutiqa huk `-` nisqatapas apanan, manataq sutita qallarinanchu tukunanchu.",
   "cliNameInRegistry": "Kay sutiqa HAX nisqapaq wc-registry nisqapi web componenteñam.",
   "cliNameSyntax": "Sutiqa {example} hina kanan",
+  "siteHereInTheWay": "Kaykunaqa kay carpetapi ña kachkanku, chayrayku mana sitio ruwakurqanchu: {names}",
   "cliPathExists": "{path} kanñam, kay ruwayta huk sutiwan suticha",
   "cliNameRequiredPeriod": "Suti kananmi (Enter ñawpaq kaqta chaskin).",
   "cliOrgPrompt": "Organizacion:",
