@@ -1590,6 +1590,7 @@
   "portToLost": "{count} submissions left out: their form or their date is gone",
   "portToEmpty": "{count} forms left out: they have no questions HAX can ask",
   "portToQuestions": "{count} questions left out: a form has at most 60",
+  "portToConditions": "{count} questions or pages are asked of everyone now: when they were shown could not be said in HAX. Look at Show for each",
   "portToKinds": "parts of forms HAX does not have: {kinds}",
   "portToEventsNext": "To bring them in: turn on Events for a site and set its time zone, then choose Import a schedule on its screen. You see every event before anything is kept. Events that are over are left out unless you ask for them.",
   "portToFormsNext": "To bring them in: turn on Forms for a site, open its screen and choose Import. Then put each form on its page."

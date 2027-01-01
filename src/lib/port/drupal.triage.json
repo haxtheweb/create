@@ -48,8 +48,8 @@
       "does": "Form builder",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic", "form-payments"],
-      "note": "Contact, sign-up and survey forms are covered. Steps, conditions and calculations are not."
+      "missing": ["form-payments"],
+      "note": "Contact, sign-up and survey forms are covered, with pages, conditions and sums. Uploading files and text made from templates are not."
     },
     {
       "id": "field_group",

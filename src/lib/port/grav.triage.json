@@ -17,8 +17,8 @@
       "does": "Forms",
       "verdict": "partial",
       "uses": ["plugin:forms"],
-      "missing": ["form-logic"],
-      "note": "Contact and survey forms are covered. Fields that depend on others are not."
+      "missing": [],
+      "note": "Contact and survey forms are covered, with pages and conditions. Uploading files is not."
     },
     {
       "id": "login",

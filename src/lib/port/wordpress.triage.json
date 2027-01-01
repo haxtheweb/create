@@ -750,7 +750,7 @@
       "does": "Form builder, surveys and quizzes",
       "verdict": "partial",
       "uses": ["plugin:forms", "plugin:quiz"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "fluent-smtp",
@@ -899,7 +899,7 @@
       "does": "Form builder, polls and quizzes",
       "verdict": "partial",
       "uses": ["plugin:forms", "plugin:quick-poll", "plugin:quiz"],
-      "missing": ["form-logic", "form-payments"]
+      "missing": ["form-payments"]
     },
     {
       "id": "coming-soon",

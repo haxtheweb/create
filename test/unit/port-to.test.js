@@ -894,3 +894,249 @@ test("the command writes what each screen takes, and says what it can't", async 
   assert.equal(none.ok, false);
   await assert.rejects(run("a.sql", { to: "shop" }), /events, forms/);
 });
+
+test("WPForms: pages, and when a question is shown", async () => {
+  const rule = (field, operator, value) => ({ field, operator, value });
+  const shown = (type, ...groups) => ({
+    conditional_logic: "1",
+    conditional_type: type,
+    conditionals: groups,
+  });
+  const form = {
+    settings: { form_title: "Camp" },
+    fields: {
+      9: { id: "9", type: "pagebreak", position: "top", title: "You" },
+      1: {
+        id: "1",
+        type: "radio",
+        label: "Stay?",
+        choices: { 1: { label: "Yes" }, 2: { label: "No" } },
+      },
+      2: { id: "2", type: "pagebreak", title: "Nights" },
+      3: {
+        id: "3",
+        type: "number",
+        label: "How many",
+        required: "1",
+        ...shown("show", [rule("1", "==", "1")]),
+      },
+      4: {
+        id: "4",
+        type: "text",
+        label: "Why",
+        ...shown("hide", [rule("1", "==", "2")], [rule("3", "e", "")]),
+      },
+      5: {
+        id: "5",
+        type: "text",
+        label: "Lost",
+        required: "1",
+        ...shown("show", [rule("4", "c", "x")]),
+      },
+      6: {
+        id: "6",
+        type: "text",
+        label: "Mixed",
+        ...shown(
+          "show",
+          [rule("1", "==", "1"), rule("3", ">", "2")],
+          [rule("4", "!e", "")],
+        ),
+      },
+      7: {
+        id: "7",
+        type: "text",
+        label: "Empty rule",
+        ...shown("show", [rule("", "==", "")]),
+      },
+      8: { id: "8", type: "pagebreak", position: "bottom" },
+    },
+  };
+  const [r] = await readInto(
+    "forms",
+    dump(
+      wordpress([
+        {
+          ID: 1,
+          post_type: "wpforms",
+          post_status: "publish",
+          post_title: "Camp",
+          post_content: JSON.stringify(form).replace(
+            /"fields":\{(.*),("9":\{[^}]*\})\}\}$/,
+            '"fields":{$2,$1}}',
+          ),
+        },
+      ]),
+    ),
+  );
+  const { fields } = r.records.form[0];
+  assert.deepEqual(
+    fields.map((f) => [f.type, f.label, f.showWhen]),
+    [
+      ["step", "You", undefined],
+      ["radio", "Stay?", undefined],
+      ["step", "Nights", undefined],
+      [
+        "number",
+        "How many",
+        { match: "all", rules: [{ field: "f2", test: "is", value: "Yes" }] },
+      ],
+      [
+        "text",
+        "Why",
+        {
+          match: "all",
+          rules: [
+            { field: "f2", test: "not", value: "No" },
+            { field: "f4", test: "filled" },
+          ],
+        },
+      ],
+      ["text", "Lost", undefined],
+      [
+        "text",
+        "Mixed",
+        {
+          match: "any",
+          rules: [
+            {
+              match: "all",
+              rules: [
+                { field: "f2", test: "is", value: "Yes" },
+                { field: "f4", test: "above", value: "2" },
+              ],
+            },
+            { field: "f5", test: "filled" },
+          ],
+        },
+      ],
+      ["text", "Empty rule", undefined],
+    ],
+  );
+  // asked of everyone now, so nobody has to answer it
+  assert.equal(fields[5].required, false);
+  assert.equal(r.left.conditions, 1);
+});
+
+test("Webform: wizard pages, #states and sums", async () => {
+  const input = (name) => `:input[name="${name}"]`;
+  const elements = {
+    name: { "#type": "textfield", "#title": "Your name", "#required": true },
+    stay: {
+      "#type": "radios",
+      "#title": "Stay",
+      "#options": { y: "Yes", n: "No" },
+    },
+    likes: {
+      "#type": "checkboxes",
+      "#title": "Likes",
+      "#options": { a: "Art", b: "Bees" },
+    },
+    page: {
+      "#type": "webform_wizard_page",
+      "#title": "Your stay",
+      "#states": { visible: { [input("stay")]: { value: "y" } } },
+      mail: { "#type": "email", "#title": "Email", "#required": true },
+      room: {
+        "#type": "select",
+        "#title": "Room",
+        "#options": { 10: "Shared", 25.5: "Own" },
+      },
+      nights: { "#type": "number", "#title": "Nights" },
+      box: {
+        "#type": "webform_section",
+        "#states": {
+          visible: [
+            { [input("likes[a]")]: { checked: true } },
+            "or",
+            { [input("nights")]: { value: { greater: 3 } } },
+          ],
+        },
+        why: {
+          "#type": "textfield",
+          "#title": "Why",
+          "#states": { invisible: { [input("room")]: { value: "10" } } },
+        },
+      },
+      total: {
+        "#type": "webform_computed_twig",
+        "#title": "Total",
+        "#template": "{{ data.room * data.nights }}",
+      },
+      words: {
+        "#type": "webform_computed_twig",
+        "#title": "Words",
+        "#template": "{% if data.room %}x{% endif %}",
+      },
+    },
+    empty: {
+      "#type": "webform_wizard_page",
+      "#title": "Nothing",
+      note: { "#type": "webform_markup" },
+    },
+    p: {
+      "#type": "textfield",
+      "#title": "Pattern",
+      "#states": {
+        visible: { [input("stay")]: { value: { pattern: "y|z" } } },
+      },
+    },
+    c: {
+      "#type": "textfield",
+      "#title": "Both",
+      "#states": {
+        visible: {
+          [input("likes[b]")]: { unchecked: true },
+          [input("nights")]: { value: { less_equal: 5 } },
+        },
+      },
+    },
+    x: {
+      "#type": "textfield",
+      "#title": "Gone",
+      "#required": true,
+      "#states": { visible: { [input("map")]: { value: "1" } } },
+    },
+  };
+  const [r] = await readInto("forms", dump(drupal(JSON.stringify(elements))));
+  const [form] = r.records.form;
+  // the address is only asked of those who stay, so the form can't ask everyone for it
+  assert.equal(form.from, "anonymous");
+  const by = Object.fromEntries(form.fields.map((f) => [f.label, f]));
+  const name = (label) => by[label].name;
+  const all = (...rules) => ({ match: "all", rules });
+  const any = (...rules) => ({ match: "any", rules });
+  const is = (label, value) => ({ field: name(label), test: "is", value });
+  assert.deepEqual(by["Your stay"].showWhen, all(is("Stay", "Yes")));
+  assert.equal(by["Your stay"].type, "step");
+  assert.equal(by.Email.showWhen, undefined);
+  assert.deepEqual(
+    by.Why.showWhen,
+    all(
+      any(is("Likes: Art", "true"), {
+        field: name("Nights"),
+        test: "above",
+        value: "3",
+      }),
+      { field: name("Room"), test: "not", value: "Shared" },
+    ),
+  );
+  assert.equal(by.Total.formula, `{${name("Room")}} * {${name("Nights")}}`);
+  assert.deepEqual(by.Room.worth, [10, 25.5]);
+  assert.deepEqual(by.Pattern.showWhen, all(is("Stay", "Yes")));
+  assert.deepEqual(
+    by.Both.showWhen,
+    all(
+      is("Likes: Bees", "false"),
+      any(
+        { field: name("Nights"), test: "below", value: "5" },
+        is("Nights", "5"),
+      ),
+    ),
+  );
+  assert.equal(by.Gone.showWhen, undefined);
+  assert.equal(by.Gone.required, false);
+  assert.ok(!by.Nothing && !by.Words);
+  assert.equal(r.left.conditions, 1);
+  assert.equal(r.left.kinds.get("webform_computed_twig"), 1);
+});
