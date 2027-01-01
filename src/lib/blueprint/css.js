@@ -21,6 +21,7 @@ const KEPT = new Set([
   "background-repeat",
   "background-size",
   "border-radius",
+  "column-count",
   "display",
   "flex-basis",
   "flex-direction",
@@ -222,7 +223,7 @@ export function readDeclarations(text) {
     if (name.startsWith("--") || KEPT.has(name)) add(name, value, important);
     else if (name === "background") {
       add("background-color", `bg(${value})`, important);
-      const picture = /url\([^)]*\)/i.exec(value);
+      const picture = /url\((?:\\.|[^)\\])*\)/i.exec(value);
       add("background-image", picture ? picture[0] : "none", important);
       if (/\/\s*cover\b/.test(value))
         add("background-size", "cover", important);
@@ -279,11 +280,11 @@ export function readStylesheet(css, base) {
   // a picture's address is counted from the stylesheet it is named in
   if (base)
     text = text.replace(
-      /url\(\s*(["']?)([^"')\s]+)\1\s*\)/gi,
+      /url\(\s*(["']?)((?:\\.|[^"')\s\\])+)\1\s*\)/gi,
       (all, _, address) => {
         if (/^(data:|#)/i.test(address)) return all;
         try {
-          return `url("${new URL(address, base).href}")`;
+          return `url("${new URL(address.replace(/\\(.)/g, "$1"), base).href}")`;
         } catch {
           return all;
         }

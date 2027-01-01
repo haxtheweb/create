@@ -687,6 +687,20 @@ function logoOf(all, inBody, page) {
   const home = new URL(at).origin;
   let best = null;
   let bestScore = 1;
+  // a logo drawn in the page itself is not a file; the first picture after it is not the logo either
+  const leadsHome = all.find(
+    (x) =>
+      x.tag === "a" &&
+      attr(x, "href") === "/" &&
+      !inBody.has(x) &&
+      find(x, (y) => y.tag === "svg" || y.tag === "img").length,
+  );
+  if (
+    leadsHome &&
+    inHead(leadsHome) &&
+    !find(leadsHome, (y) => y.tag === "img").length
+  )
+    bestScore = 2;
   for (const n of all.filter(
     (x) => x.tag === "img" && (!inBody.has(x) || inHead(x)),
   )) {

@@ -2902,3 +2902,131 @@ test("selectors tie elements the way CSS does", () => {
   assert.deepEqual(picks("p.x ~ p"), ["2"]);
   assert.deepEqual(picks("p ~ h2"), []);
 });
+
+test("convert: a link in a sentence stays in it, however it is drawn", () => {
+  const css = ".b{background-color:#003366;color:#fff;display:inline-block}";
+  const link = '<a class="b" href="/known">Reading Room</a>';
+  const inText = converted(
+    `<p>Before you ask, look for it in the ${link}.</p>`,
+    { css },
+  ).html;
+  assert.ok(!inText.includes("simple-cta"));
+  assert.match(inText, /in the <a [^>]*>Reading Room<\/a>\./);
+  assert.match(
+    converted(`<p>${PROSE}</p><p>${link}</p>`, { css }).html,
+    /<simple-cta label="Reading Room"/,
+  );
+});
+
+test("columns: never more than four in a grid, and lists the browser pours into columns", () => {
+  const css = (n) => `.row{display:flex}.col{width:${100 / n}%}`;
+  const grids = (n) =>
+    [
+      ...converted(
+        `<div class="row">${`<div class="col"><p>${PROSE}</p></div>`.repeat(n)}</div>`,
+        { css: css(n) },
+      ).html.matchAll(/<grid-plate layout="([^"]+)"/g),
+    ].map((m) => m[1]);
+  assert.deepEqual(grids(4), ["1-1-1-1"]);
+  assert.deepEqual(grids(5), ["1-1-1", "1-1-1"]);
+  assert.deepEqual(grids(6), ["1-1-1", "1-1-1"]);
+  const { html } = converted(
+    `<p>${PROSE}</p><ul class="l">${Array.from({ length: 10 }, (_, i) => `<li>Item ${i}</li>`).join("")}</ul>`,
+    { css: ".l{column-count:3}" },
+  );
+  assert.match(
+    html,
+    /<grid-plate layout="1-1-1"><ul slot="col-1"><li>Item 0<\/li>(<li>Item \d<\/li>){3}<\/ul><ul slot="col-2">/,
+  );
+});
+
+test("pictures: a filler over a painted tile, an address with brackets, and several laid on each other", () => {
+  const css =
+    ".row{display:flex}.col{width:50%}.h{height:600px;background-image:url(/a%20\\(1\\).webp),radial-gradient(#000,#111);background-size:cover,auto;background-repeat:no-repeat,repeat}";
+  const tiles = converted(
+    `<div class="row">${["x", "y"].map((n) => `<div class="col"><div style="background-image:url(/${n}.jpg)"><img src="/transparent_filler.png" alt="Blank Filler"></div><h2>${n}</h2></div>`).join("")}</div>`,
+    { css },
+  ).html;
+  assert.match(tiles, /source="[^"]*\/x\.jpg"/);
+  assert.ok(!tiles.includes("filler"));
+  const long = `<section class="h"><h2>Homes</h2>${Array.from({ length: 12 }, (_, i) => `<p>${i} ${PROSE}</p>`).join("")}</section>`;
+  // too much to stand on the picture: the title does, the rest is under it
+  assert.match(
+    converted(long, { css }).html,
+    /^<ddd-hero source="https:\/\/a\.example\/a%20\(1\)\.webp"[^>]* heading="Homes"[^>]*><\/ddd-hero>\s*<p>/,
+  );
+});
+
+test("leftovers: SharePoint's own lists become lists of links, its picture library goes, a table of content stays", () => {
+  const table = (heads, cells) =>
+    converted(
+      `<p>${PROSE}</p><table class="ms-listviewtable"><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr><tr>${cells.map((c) => `<td>${c}</td>`).join("")}</tr></table>`,
+    ).html;
+  const list = table(
+    ["Title", "WebsiteLink", "Description", "SlideOrder"],
+    [
+      '<a href="/_layouts/15/listform.aspx?ID=2">Parks</a>',
+      '<a href="https://parks.example/">parks.example</a>',
+      "Trails & lakes",
+      "7",
+    ],
+  );
+  assert.doesNotMatch(list, /<table|_layouts|7/);
+  assert.match(
+    list,
+    /<li><a href="https:\/\/parks\.example\/">Parks<\/a><br>Trails &amp; lakes<\/li>/,
+  );
+  assert.doesNotMatch(
+    table(["Name", "Picture Size"], ["slide1", "10 x 20"]),
+    /<table|slide1/,
+  );
+  assert.match(table(["Meeting date", "Title"], ["a", "b"]), /<table/);
+});
+
+test("accordions: a question in a paragraph, named the way FAQs are", () => {
+  const one = (x) =>
+    `<div class="faq_item_wrapper"><div class="faq_question"><p>${x}</p></div><div class="faq_answer"><p>${PROSE}</p></div></div>`;
+  assert.equal(
+    converted(one("Breakfast") + one("Lunch")).html.match(/<a11y-collapse /g)
+      .length,
+    2,
+  );
+});
+
+test("design: a logo drawn in the page is not replaced by the next picture", () => {
+  const read = (logo) => {
+    const root = parseHtml(
+      `<body><header><a href="/">${logo}</a><a href="/news"><img src="/thumb.jpg" alt="News"></a></header><main><p>${PROSE}</p></main></body>`,
+    );
+    return readDesign([
+      {
+        page: { url: "https://a.example/", root },
+        blueprint: { body: "main" },
+        styleOf: cascade([]),
+      },
+    ]);
+  };
+  assert.equal(read("<svg></svg>").logo, undefined);
+  assert.equal(
+    read('<img src="/logo.png" alt="A">').logo.src,
+    "https://a.example/logo.png",
+  );
+});
+
+test("tables: a list with nothing in it is left out, and one with rows is kept", () => {
+  const head =
+    "<thead><tr><th>Location</th><th>Start Time</th><th>Title</th></tr></thead>";
+  const convert = (rows) =>
+    converted(`<p>${PROSE}</p><table>${head}${rows}</table>`).html;
+  assert.doesNotMatch(convert(""), /<table/);
+  assert.match(
+    converted(
+      `<p>${PROSE}</p><table><thead><tr><th><a href="https://b.example/">Book a visit</a></th><th>Call us</th></tr></thead></table>`,
+    ).html,
+    /Book a visit/,
+  );
+  assert.match(
+    convert("<tbody><tr><td>Hall</td><td>Noon</td><td>Fair</td></tr></tbody>"),
+    /<table[\s\S]*Hall/,
+  );
+});
