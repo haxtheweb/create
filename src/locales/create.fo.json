@@ -388,6 +388,7 @@
   "cliNameDashRule": "Navnið má innihalda í minsta lagi eitt `-`, sum ikki má byrja ella enda navnið.",
   "cliNameInRegistry": "Navnið er longu ein web component í wc-registry, sum er útgivið fyri HAX.",
   "cliNameSyntax": "Navnið má fylgja syntaksinum {example}",
+  "siteHereInTheWay": "Hesi eru longu í hesi mappuni, so eingin síða varð gjørd: {names}",
   "cliPathExists": "{path} finst, gev verkætlanini nýtt navn",
   "cliNameRequiredPeriod": "Navn er kravt (Enter góðtekur sjálvvirði).",
   "cliOrgPrompt": "Felagsskapur:",

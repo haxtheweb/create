@@ -388,6 +388,7 @@
   "cliNameDashRule": "ስሙ ቢያንስ አንድ `-` ማካተት አለበት፤ በእሱም መጀመር ወይም መጨረስ የለበትም።",
   "cliNameInRegistry": "ስሙ ለHAX በታተመው wc-registry ውስጥ ያለ የድር ክፍል ነው።",
   "cliNameSyntax": "ስሙ {example} የሚለውን አገባብ መከተል አለበት",
+  "siteHereInTheWay": "እነዚህ በዚህ አቃፊ ውስጥ አስቀድመው አሉ፣ ስለዚህ ምንም ድረ-ገጽ አልተፈጠረም፦ {names}",
   "cliPathExists": "{path} አለ፣ ይህን ፕሮጀክት እንደገና ይሰይሙ",
   "cliNameRequiredPeriod": "ስም ያስፈልጋል (Enter ነባሪውን ይቀበላል)።",
   "cliOrgPrompt": "ድርጅት፦",

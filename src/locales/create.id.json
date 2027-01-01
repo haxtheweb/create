@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nama harus mengandung setidaknya satu `-` dan tidak boleh diawali atau diakhiri dengannya.",
   "cliNameInRegistry": "Nama sudah dipakai web component di wc-registry yang dipublikasikan untuk HAX.",
   "cliNameSyntax": "Nama harus mengikuti sintaks {example}",
+  "siteHereInTheWay": "Ini sudah ada di folder ini, jadi tidak ada situs yang dibuat: {names}",
   "cliPathExists": "{path} sudah ada, ganti nama proyek ini",
   "cliNameRequiredPeriod": "Nama wajib diisi (Enter untuk default).",
   "cliOrgPrompt": "Organisasi:",

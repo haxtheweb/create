@@ -388,6 +388,7 @@
   "cliNameDashRule": "Ad en az bir `-` içermeli ve bununla başlamamalı ya da bitmemelidir.",
   "cliNameInRegistry": "Bu ad, HAX için yayımlanan wc-registry'de zaten bir web bileşeni.",
   "cliNameSyntax": "Ad {example} söz dizimine uymalıdır",
+  "siteHereInTheWay": "Bunlar zaten bu klasörde olduğu için site oluşturulmadı: {names}",
   "cliPathExists": "{path} mevcut, bu projeyi yeniden adlandırın",
   "cliNameRequiredPeriod": "Ad gerekli (Enter varsayılanı kabul eder).",
   "cliOrgPrompt": "Kuruluş:",

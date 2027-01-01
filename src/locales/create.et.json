@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nimi peab sisaldama vähemalt ühte `-` ning see ei tohi olla nime alguses ega lõpus.",
   "cliNameInRegistry": "See nimi on juba HAX-i jaoks avaldatud wc-registry veebikomponent.",
   "cliNameSyntax": "Nimi peab järgima süntaksit {example}",
+  "siteHereInTheWay": "Need on selles kaustas juba olemas, seega saiti ei loodud: {names}",
   "cliPathExists": "{path} on olemas, nimetage see projekt ümber",
   "cliNameRequiredPeriod": "Nimi on kohustuslik (Enter võtab vaikeväärtuse).",
   "cliOrgPrompt": "Organisatsioon:",

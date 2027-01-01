@@ -388,6 +388,7 @@
   "cliNameDashRule": "Den Numm muss mindestens een `-` enthalen an däerf net domat ufänken oder ophalen.",
   "cliNameInRegistry": "Den Numm ass schonn e Web Component an der fir HAX publizéierter wc-registry.",
   "cliNameSyntax": "Den Numm muss der Syntax {example} entspriechen",
+  "siteHereInTheWay": "Dës sinn schonn an dësem Dossier, dofir gouf keng Site gemaach: {names}",
   "cliPathExists": "{path} gëtt et schonn, benennt dëse Projet ëm",
   "cliNameRequiredPeriod": "Numm ass obligatoresch (Enter iwwerhëlt de Standard).",
   "cliOrgPrompt": "Organisatioun:",

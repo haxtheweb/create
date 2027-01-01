@@ -388,6 +388,7 @@
   "cliNameDashRule": "Igama kufuneka libe nobuncinane i-`-` enye kwaye ingaqali okanye iphele igama.",
   "cliNameInRegistry": "Igama sele lilicandelo lewebhu kwi-wc-registry epapashelwe i-HAX.",
   "cliNameSyntax": "Igama kufuneka lilandele isintaksi {example}",
+  "siteHereInTheWay": "Ezi sele zikule folda, ngoko akukho sayithi yenziweyo: {names}",
   "cliPathExists": "{path} ikhona, thiya ngokutsha le projekthi",
   "cliNameRequiredPeriod": "Igama liyafuneka (u-Enter wamkela engagqibekanga).",
   "cliOrgPrompt": "Umbutho:",

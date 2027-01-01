@@ -388,6 +388,7 @@
   "cliNameDashRule": "Нэр дор хаяж нэг `-` агуулах ба түүгээр эхлэх, төгсөх ёсгүй.",
   "cliNameInRegistry": "Энэ нэр HAX-д нийтлэгдсэн wc-registry-д вэб компонент болж бүртгэгдсэн байна.",
   "cliNameSyntax": "Нэр {example} хэлбэртэй байх ёстой",
+  "siteHereInTheWay": "Эдгээр нь энэ хавтсанд аль хэдийн байгаа тул сайт үүсгээгүй: {names}",
   "cliPathExists": "{path} байна, энэ төслийн нэрийг өөрчилнө үү",
   "cliNameRequiredPeriod": "Нэр шаардлагатай (Enter дарвал анхдагчийг авна).",
   "cliOrgPrompt": "Байгууллага:",

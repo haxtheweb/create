@@ -76,6 +76,7 @@ import {
   renameSiteFolder,
   noticeLines,
 } from "../site-rename.js";
+import { finishHere } from "../site-here.js";
 import {
   validateSite,
   parseRebuildTargets,
@@ -8623,6 +8624,13 @@ export async function siteProcess(commandRun, project, port = "3000") {
       `${project.path}/${project.name}/.vercelignore`,
     );
   }
+  // `hax site .`: from its hidden folder into this one. What follows (an
+  // alias, the server, the closing note) is about the folder it is in now
+  if (commandRun.here) {
+    finishHere(commandRun.here, path.join(project.path, project.name));
+    project.path = path.dirname(commandRun.here.folder);
+    project.name = path.basename(commandRun.here.folder);
+  }
   // options for install, git and other extras
   // can't launch if we didn't install first so launch implies installation
   await offerSiteAlias(commandRun, project);
@@ -8677,7 +8685,10 @@ ${color.underline(color.cyan(`http://localhost:${port}`))}
     }
   } else if (!commandRun.options.quiet) {
     // `hax serve` is the dev server; `hax start` inside a site only shows its status
-    let nextSteps = `cd ${project.path}/${project.name} && hax serve`;
+    let nextSteps =
+      commandRun.here && commandRun.here.folder === process.cwd()
+        ? "hax serve"
+        : `cd ${project.path}/${project.name} && hax serve`;
     p.note(t("siteReadyToGo", { name: project.name }));
     p.outro(nextSteps);
   }

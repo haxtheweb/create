@@ -388,6 +388,7 @@
   "cliNameDashRule": "Caithfidh `-` amháin ar a laghad a bheith san ainm, ach ní ag a thús ná ag a dheireadh.",
   "cliNameInRegistry": "Is comhpháirt ghréasáin é an t-ainm seo cheana sa wc-registry a foilsíodh do HAX.",
   "cliNameSyntax": "Caithfidh an t-ainm an chomhréir {example} a leanúint",
+  "siteHereInTheWay": "Tá siad seo san fhillteán seo cheana, mar sin níor cruthaíodh aon suíomh: {names}",
   "cliPathExists": "Tá {path} ann, athainmnigh an tionscadal seo",
   "cliNameRequiredPeriod": "Tá ainm riachtanach (glacann Enter leis an réamhshocrú).",
   "cliOrgPrompt": "Eagraíocht:",

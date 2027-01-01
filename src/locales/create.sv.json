@@ -388,6 +388,7 @@
   "cliNameDashRule": "Namnet måste innehålla minst ett `-` och får inte börja eller sluta med det.",
   "cliNameInRegistry": "Namnet används redan av en webbkomponent i wc-registry som publicerats för HAX.",
   "cliNameSyntax": "Namnet måste följa syntaxen {example}",
+  "siteHereInTheWay": "De här finns redan i mappen, så ingen webbplats skapades: {names}",
   "cliPathExists": "{path} finns redan, byt namn på projektet",
   "cliNameRequiredPeriod": "Namn krävs (Enter godtar standardvärdet).",
   "cliOrgPrompt": "Organisation:",

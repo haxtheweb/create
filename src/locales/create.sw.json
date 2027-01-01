@@ -388,6 +388,7 @@
   "cliNameDashRule": "Jina lazima liwe na angalau `-` moja, na lisianze wala kuishia nalo.",
   "cliNameInRegistry": "Jina tayari ni web component katika wc-registry iliyochapishwa kwa HAX.",
   "cliNameSyntax": "Jina lazima lifuate muundo {example}",
+  "siteHereInTheWay": "Hivi tayari viko kwenye folda hii, kwa hivyo hakuna tovuti iliyoundwa: {names}",
   "cliPathExists": "{path} ipo, badilisha jina la mradi huu",
   "cliNameRequiredPeriod": "Jina linahitajika (Enter inakubali chaguo-msingi).",
   "cliOrgPrompt": "Shirika:",

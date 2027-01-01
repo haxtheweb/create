@@ -231,3 +231,30 @@ test(
     }
   },
 );
+
+// haxtheweb/issues#2910: the site at the root of a repository just cloned
+test("hax site . makes the site in the folder you are in", opts, () => {
+  const parentDir = fs.mkdtempSync(path.join(os.tmpdir(), "hax-here-"));
+  const here = path.join(parentDir, "My Course");
+  try {
+    fs.mkdirSync(here);
+    fs.writeFileSync(path.join(here, "README.md"), "mine");
+    const made = hax(env, ["site", ".", ...SITE_FLAGS], here);
+    assert.equal(made.status, 0, made.stderr);
+    assert.deepEqual(fs.readdirSync(parentDir), ["My Course"]);
+    assert.equal(readSite(here).metadata.site.name, "my-course");
+    assert.equal(fs.readFileSync(path.join(here, "README.md"), "utf8"), "mine");
+    assert.equal(
+      fs.readdirSync(here).some((name) => name.startsWith(".hax-new-")),
+      false,
+    );
+
+    const before = listTree(here);
+    const again = hax(env, ["site", ".", ...SITE_FLAGS], here);
+    assert.equal(again.status, 1);
+    assert.match(again.stderr, /site\.json/);
+    assert.deepEqual(listTree(here), before);
+  } finally {
+    fs.rmSync(parentDir, { recursive: true, force: true });
+  }
+});

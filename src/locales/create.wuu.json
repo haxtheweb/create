@@ -388,6 +388,7 @@
   "cliNameDashRule": "名字里至少要有一个 `-`，而且勿好放勒开头或者结尾。",
   "cliNameInRegistry": "搿个名字已经是 HAX 发布个 wc-registry 里个 web component 了。",
   "cliNameSyntax": "名字要照 {example} 格式",
+  "siteHereInTheWay": "迭些已经垃拉搿个文件夹里向，所以呒没创建网站：{names}",
   "cliPathExists": "{path} 已经有了，请帮搿个项目换个名字",
   "cliNameRequiredPeriod": "名字一定要填（揿 Enter 用默认值）。",
   "cliOrgPrompt": "组织：",

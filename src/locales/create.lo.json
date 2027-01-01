@@ -388,6 +388,7 @@
   "cliNameDashRule": "ຊື່ຕ້ອງມີ `-` ຢ່າງໜ້ອຍໜຶ່ງອັນ ແລະ ຕ້ອງບໍ່ຢູ່ຕົ້ນ ຫຼື ທ້າຍຊື່.",
   "cliNameInRegistry": "ຊື່ນີ້ເປັນເວັບຄອມໂພເນັນໃນ wc-registry ທີ່ເຜີຍແຜ່ສຳລັບ HAX ແລ້ວ.",
   "cliNameSyntax": "ຊື່ຕ້ອງເປັນຮູບແບບ {example}",
+  "siteHereInTheWay": "ສິ່ງເຫຼົ່ານີ້ມີຢູ່ໃນໂຟນເດີນີ້ແລ້ວ, ສະນັ້ນບໍ່ໄດ້ສ້າງເວັບໄຊ: {names}",
   "cliPathExists": "{path} ມີຢູ່ແລ້ວ, ກະລຸນາປ່ຽນຊື່ໂປຣເຈັກນີ້",
   "cliNameRequiredPeriod": "ຕ້ອງລະບຸຊື່ (Enter ເພື່ອໃຊ້ຄ່າເລີ່ມຕົ້ນ).",
   "cliOrgPrompt": "ອົງກອນ:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "නමේ අවම වශයෙන් එක් `-` ක් තිබිය යුතු අතර නම එයින් ආරම්භ හෝ අවසන් නොවිය යුතුය.",
   "cliNameInRegistry": "HAX සඳහා ප්‍රකාශිත wc-registry හි මෙම නම දැනටමත් වෙබ් සංරචකයකි.",
   "cliNameSyntax": "නම {example} වාක්‍ය රීතිය අනුගමනය කළ යුතුය",
+  "siteHereInTheWay": "මේවා දැනටමත් මෙම ෆෝල්ඩරයේ ඇත, එබැවින් වෙබ් අඩවියක් සෑදුවේ නැත: {names}",
   "cliPathExists": "{path} පවතී, මෙම ව්‍යාපෘතිය නැවත නම් කරන්න",
   "cliNameRequiredPeriod": "නම අවශ්‍යයි (Enter පෙරනිමිය පිළිගනී).",
   "cliOrgPrompt": "සංවිධානය:",

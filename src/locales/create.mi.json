@@ -388,6 +388,7 @@
   "cliNameDashRule": "Me whai te ingoa i te kotahi `-` neke atu, ā, kaua e tīmata, e mutu rānei te ingoa ki taua tohu.",
   "cliNameInRegistry": "He wāhanga tukutuku kē tēnei ingoa i te wc-registry kua whakaputaina mō HAX.",
   "cliNameSyntax": "Me whai te ingoa i te wetereo {example}",
+  "siteHereInTheWay": "Kei tēnei kōpaki kē ēnei, nō reira kāore he pae i hangaia: {names}",
   "cliPathExists": "Kei te tīari kē a {path}, whakaingoatia anōtia tēnei kaupapa",
   "cliNameRequiredPeriod": "Me whai ingoa (pēhia Enter mō te taunoa).",
   "cliOrgPrompt": "Whakahaere:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Orúkọ gbọ́dọ̀ ní `-` kan ó kéré tán, kò sì gbọ́dọ̀ bẹ̀rẹ̀ tàbí parí orúkọ.",
   "cliNameInRegistry": "Orúkọ yìí ti jẹ́ web component nínú wc-registry tí a tẹ̀jáde fún HAX.",
   "cliNameSyntax": "Orúkọ gbọ́dọ̀ tẹ̀lé ìlànà {example}",
+  "siteHereInTheWay": "Àwọn wọ̀nyí ti wà nínú fódà yìí, nítorí náà a kò ṣẹ̀dá ojúlé kankan: {names}",
   "cliPathExists": "{path} ti wà, yí orúkọ iṣẹ́ yìí padà",
   "cliNameRequiredPeriod": "A nílò orúkọ (Enter gba àìyípadà).",
   "cliOrgPrompt": "Àjọ:",

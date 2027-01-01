@@ -388,6 +388,7 @@
   "cliNameDashRule": "Namme moat op syn minst ien `-` befetsje dy't net oan it begjin of ein stiet.",
   "cliNameInRegistry": "Namme is al in webkomponint yn it wc-registry publisearre foar HAX.",
   "cliNameSyntax": "Namme moat de syntaksis {example} folgje",
+  "siteHereInTheWay": "Dizze steane al yn dizze map, dus is der gjin side makke: {names}",
   "cliPathExists": "{path} bestiet, jou dit projekt in oare namme",
   "cliNameRequiredPeriod": "Namme is ferplicht (Enter akseptearret standert).",
   "cliOrgPrompt": "Organisaasje:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Atda iň bolmanda bir `-` bolmaly we ol adyň başynda ýa-da ahyrynda bolmaly däl.",
   "cliNameInRegistry": "Bu at HAX üçin çap edilen wc-registry-de eýýäm web komponent hökmünde bar.",
   "cliNameSyntax": "At {example} sintaksisine eýermeli",
+  "siteHereInTheWay": "Bular eýýäm bu bukjada bar, şonuň üçin saýt döredilmedi: {names}",
   "cliPathExists": "{path} bar, bu taslamanyň adyny üýtgediň",
   "cliNameRequiredPeriod": "At hökmany (Enter deslapky bahany kabul edýär).",
   "cliOrgPrompt": "Gurama:",

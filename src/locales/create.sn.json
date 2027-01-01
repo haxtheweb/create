@@ -388,6 +388,7 @@
   "cliNameDashRule": "Zita rinofanira kuva ne`-` imwe zvishoma uye haifanire kutanga kana kupedzisa zita.",
   "cliNameInRegistry": "Zita iri ratova web component muwc-registry yakabudiswa yeHAX.",
   "cliNameSyntax": "Zita rinofanira kutevera chimiro {example}",
+  "siteHereInTheWay": "Izvi zvatova mufolda iyi, saka hapana saiti yakagadzirwa: {names}",
   "cliPathExists": "{path} iripo, chinja zita repurojekiti iyi",
   "cliNameRequiredPeriod": "Zita rinodiwa (Enter inogamuchira rakatarwa).",
   "cliOrgPrompt": "Sangano:",

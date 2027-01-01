@@ -388,6 +388,7 @@
   "cliNameDashRule": "အမည်တွင် `-` အနည်းဆုံး တစ်ခု ပါရမည်ဖြစ်ပြီး အမည်၏ အစ သို့မဟုတ် အဆုံးတွင် မရှိရပါ။",
   "cliNameInRegistry": "ဤအမည်သည် HAX အတွက် ထုတ်ဝေထားသော wc-registry တွင် web component တစ်ခု ရှိပြီးသား ဖြစ်သည်။",
   "cliNameSyntax": "အမည်သည် {example} syntax ကို လိုက်နာရမည်",
+  "siteHereInTheWay": "ဤအရာများသည် ဤဖိုင်တွဲတွင် ရှိပြီးဖြစ်သောကြောင့် ဆိုက်ကို မဖန်တီးခဲ့ပါ။ {names}",
   "cliPathExists": "{path} ရှိပြီးသား ဖြစ်သည်၊ ဤ project ကို အမည်ပြောင်းပါ",
   "cliNameRequiredPeriod": "အမည် လိုအပ်သည် (Enter နှိပ်လျှင် default ကို လက်ခံမည်)။",
   "cliOrgPrompt": "Organization:",

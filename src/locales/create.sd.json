@@ -388,6 +388,7 @@
   "cliNameDashRule": "نالي ۾ گهٽ ۾ گهٽ هڪ `-` هجڻ گهرجي ۽ اهو نالي جي شروع يا آخر ۾ نه هجي.",
   "cliNameInRegistry": "هي نالو HAX لاءِ شايع ٿيل wc-registry ۾ اڳ ۾ ئي هڪ ويب ڪمپوننٽ آهي.",
   "cliNameSyntax": "نالو {example} جي نحو مطابق هجڻ گهرجي",
+  "siteHereInTheWay": "اهي اڳ ۾ ئي هن فولڊر ۾ آهن، تنهنڪري ڪا به سائيٽ نه ٺاهي وئي: {names}",
   "cliPathExists": "{path} موجود آهي، هن پروجيڪٽ جو نالو بدلايو",
   "cliNameRequiredPeriod": "نالو گهربل آهي (Enter ڊفالٽ قبول ڪري ٿو).",
   "cliOrgPrompt": "تنظيم:",

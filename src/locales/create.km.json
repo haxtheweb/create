@@ -388,6 +388,7 @@
   "cliNameDashRule": "ឈ្មោះត្រូវតែមាន `-` យ៉ាងហោចណាស់មួយ ហើយមិនត្រូវចាប់ផ្តើម ឬបញ្ចប់ឈ្មោះដោយវាទេ។",
   "cliNameInRegistry": "ឈ្មោះនេះជា web component ក្នុង wc-registry ដែលបានបោះពុម្ពសម្រាប់ HAX រួចហើយ។",
   "cliNameSyntax": "ឈ្មោះត្រូវតែធ្វើតាមទម្រង់ {example}",
+  "siteHereInTheWay": "ទាំងនេះមាននៅក្នុងថតនេះរួចហើយ ដូច្នេះមិនបានបង្កើតគេហទំព័រទេ៖ {names}",
   "cliPathExists": "{path} មានរួចហើយ សូមប្តូរឈ្មោះគម្រោងនេះ",
   "cliNameRequiredPeriod": "ត្រូវការឈ្មោះ (Enter ទទួលយកលំនាំដើម)។",
   "cliOrgPrompt": "អង្គការ:",

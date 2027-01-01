@@ -388,6 +388,7 @@
   "cliNameDashRule": "Naam moet ten minste een `-` bevat en mag nie daarmee begin of eindig nie.",
   "cliNameInRegistry": "Naam is reeds 'n webkomponent in die wc-registry wat vir HAX gepubliseer is.",
   "cliNameSyntax": "Naam moet die sintaksis {example} volg",
+  "siteHereInTheWay": "Dit is reeds in hierdie gids, so geen werf is gemaak nie: {names}",
   "cliPathExists": "{path} bestaan, hernoem hierdie projek",
   "cliNameRequiredPeriod": "Naam word vereis (Enter aanvaar verstek).",
   "cliOrgPrompt": "Organisasie:",

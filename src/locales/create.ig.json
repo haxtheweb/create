@@ -388,6 +388,7 @@
   "cliNameDashRule": "Aha ga-enwe opekata mpe otu `-` ma ọ gaghị amalite ma ọ bụ mechie aha.",
   "cliNameInRegistry": "Aha a bụbu web component na wc-registry e bipụtara maka HAX.",
   "cliNameSyntax": "Aha ga-agbaso usoro {example}",
+  "siteHereInTheWay": "Ndị a adịlarị na folda a, ya mere emebeghị saịtị ọ bụla: {names}",
   "cliPathExists": "{path} dị adị, gụgharịa ọrụ a aha ọzọ",
   "cliNameRequiredPeriod": "Achọrọ aha (Enter na-anabata nke ndabara).",
   "cliOrgPrompt": "Nzukọ:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nosaukumā jābūt vismaz vienai `-`, un tā nedrīkst būt nosaukuma sākumā vai beigās.",
   "cliNameInRegistry": "Šāds tīmekļa komponents jau ir HAX publicētajā wc-registry.",
   "cliNameSyntax": "Nosaukumam jāatbilst sintaksei {example}",
+  "siteHereInTheWay": "Tas jau ir šajā mapē, tāpēc vietne netika izveidota: {names}",
   "cliPathExists": "{path} jau eksistē, pārdēvējiet šo projektu",
   "cliNameRequiredPeriod": "Nosaukums ir obligāts (Enter pieņem noklusējumu).",
   "cliOrgPrompt": "Organizācija:",

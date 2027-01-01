@@ -388,6 +388,7 @@
   "cliNameDashRule": "U nome deve cuntene almenu un `-` è ùn deve micca principià nè finisce cù ellu.",
   "cliNameInRegistry": "U nome hè digià un cumpunente web in u wc-registry publicatu per HAX.",
   "cliNameSyntax": "U nome deve seguità a sintassa {example}",
+  "siteHereInTheWay": "Quessi sò digià in stu cartulare, dunque ùn hè statu creatu nisun situ: {names}",
   "cliPathExists": "{path} esiste, cambiate u nome di stu prugettu",
   "cliNameRequiredPeriod": "U nome hè ubligatoriu (Entrée accetta u valore predefinitu).",
   "cliOrgPrompt": "Urganizazione:",

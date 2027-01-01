@@ -388,6 +388,7 @@
   "cliNameDashRule": "Jeneng kudu ngandhut paling ora siji `-` lan ora entuk ana ing wiwitan utawa pungkasan jeneng.",
   "cliNameInRegistry": "Jeneng iki wis dadi web component ing wc-registry sing diterbitake kanggo HAX.",
   "cliNameSyntax": "Jeneng kudu manut sintaks {example}",
+  "siteHereInTheWay": "Iki wis ana ing folder iki, mula ora ana situs sing digawe: {names}",
   "cliPathExists": "{path} wis ana, ganti jeneng proyek iki",
   "cliNameRequiredPeriod": "Jeneng kudu diisi (Enter nampa default).",
   "cliOrgPrompt": "Organisasi:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Ном бояд ақаллан як `-` дошта бошад ва бо он оғоз ё анҷом наёбад.",
   "cliNameInRegistry": "Ин ном аллакай ҷузъи веб дар wc-registry-и нашршудаи HAX аст.",
   "cliNameSyntax": "Ном бояд ба синтаксиси {example} мувофиқ бошад",
+  "siteHereInTheWay": "Инҳо аллакай дар ин ҷузвдон ҳастанд, бинобар ин сомона сохта нашуд: {names}",
   "cliPathExists": "{path} мавҷуд аст, номи лоиҳаро иваз кунед",
   "cliNameRequiredPeriod": "Ном ҳатмист (Enter пешфарзро қабул мекунад).",
   "cliOrgPrompt": "Ташкилот:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Magacu waa inuu ku jiraa ugu yaraan hal `-` oo aan ku bilaabmin kuna dhammaan.",
   "cliNameInRegistry": "Magacan horey ayuu u ahaa web component ku jira wc-registry ee HAX loo daabacay.",
   "cliNameSyntax": "Magacu waa inuu raacaa qaabka {example}",
+  "siteHereInTheWay": "Kuwani waxay horey ugu jiraan galkan, markaa bog lama samayn: {names}",
   "cliPathExists": "{path} wuu jiraa, mashruucan magac kale u bixi",
   "cliNameRequiredPeriod": "Magaca waa loo baahan yahay (Enter wuxuu aqbalaa kan caadiga ah).",
   "cliOrgPrompt": "Urur:",

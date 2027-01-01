@@ -388,6 +388,7 @@
   "cliNameDashRule": "नाममा कम्तीमा एउटा `-` हुनुपर्छ र यो नामको सुरु वा अन्त्यमा हुनु हुँदैन।",
   "cliNameInRegistry": "यो नाम HAX का लागि प्रकाशित wc-registry मा पहिले नै वेब कम्पोनेन्ट हो।",
   "cliNameSyntax": "नाम {example} ढाँचामा हुनुपर्छ",
+  "siteHereInTheWay": "यी पहिले नै यो फोल्डरमा छन्, त्यसैले कुनै साइट बनाइएन: {names}",
   "cliPathExists": "{path} अवस्थित छ, यो परियोजनाको नाम बदल्नुहोस्",
   "cliNameRequiredPeriod": "नाम आवश्यक छ (Enter ले पूर्वनिर्धारित स्वीकार गर्छ)।",
   "cliOrgPrompt": "संगठन:",

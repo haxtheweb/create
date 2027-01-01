@@ -388,6 +388,7 @@
   "cliNameDashRule": "Nomo devas enhavi almenaŭ unu `-` kaj ĝi ne rajtas komenci aŭ fini la nomon.",
   "cliNameInRegistry": "Nomo jam estas TTT-komponanto en la wc-registry publikigita por HAX.",
   "cliNameSyntax": "Nomo devas sekvi la sintakson {example}",
+  "siteHereInTheWay": "Ĉi tiuj jam estas en ĉi tiu dosierujo, do neniu retejo estis kreita: {names}",
   "cliPathExists": "{path} ekzistas, renomu ĉi tiun projekton",
   "cliNameRequiredPeriod": "Nomo estas deviga (Enigo akceptas la defaŭlton).",
   "cliOrgPrompt": "Organizaĵo:",

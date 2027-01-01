@@ -123,6 +123,7 @@ const INVOCATION_CWD = process.cwd();
 
 import packageJson from "../package.json" with { type: "json" };
 import { declareCliClient } from "./lib/cli-client.js";
+import { startHere } from "./lib/site-here.js";
 
 // the client HAXcms traces name for this CLI (spec/06, Traces)
 declareCliClient(packageJson.version);
@@ -1310,6 +1311,17 @@ async function main() {
         );
       }
     }
+    // `hax site .`: the site is made in this folder (or the one --path names),
+    // and siteProcess moves it there once it is whole
+    if (commandRun.command === "site" && commandRun.arguments.action === ".") {
+      commandRun.here = startHere(
+        commandRun.options.path || process.cwd(),
+        commandRun.options.name,
+        path.join(haxcmsLib.HAXCMS.boilerplatePath, "site"),
+      );
+      commandRun.arguments.action = commandRun.here.name;
+      commandRun.options.path = commandRun.here.stage;
+    }
   } catch (e) {
     program.error(color.red(e.message));
   }
@@ -2398,7 +2410,15 @@ async function main() {
             if (!commandRun.options.path) {
               commandRun.options.path = project.path;
             }
-            await siteProcess(commandRun, project);
+            try {
+              await siteProcess(commandRun, project);
+            } catch (e) {
+              if (!commandRun.here) {
+                throw e;
+              }
+              // `hax site .` that could not finish left the folder as it was
+              program.error(color.red(e.message));
+            }
             break;
           case "webcomponent":
             await webcomponentProcess(commandRun, project);

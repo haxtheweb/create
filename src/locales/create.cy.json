@@ -388,6 +388,7 @@
   "cliNameDashRule": "Rhaid i'r enw gynnwys o leiaf un `-` ac ni ddylai ddechrau na gorffen yr enw.",
   "cliNameInRegistry": "Mae'r enw eisoes yn gydran we yn y wc-registry a gyhoeddwyd ar gyfer HAX.",
   "cliNameSyntax": "Rhaid i'r enw ddilyn y gystrawen {example}",
+  "siteHereInTheWay": "Mae'r rhain eisoes yn y ffolder hwn, felly ni wnaed gwefan: {names}",
   "cliPathExists": "Mae {path} yn bodoli, ailenwch y prosiect hwn",
   "cliNameRequiredPeriod": "Mae angen enw (mae Enter yn derbyn y rhagosodiad).",
   "cliOrgPrompt": "Sefydliad:",

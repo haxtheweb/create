@@ -388,6 +388,7 @@
   "cliNameDashRule": "Naziv mora sadržavati barem jednu `-` i ne smije njome počinjati ni završavati.",
   "cliNameInRegistry": "Naziv je već web komponenta u wc-registry objavljenom za HAX.",
   "cliNameSyntax": "Naziv mora pratiti sintaksu {example}",
+  "siteHereInTheWay": "Ovo je već u ovoj fascikli, pa stranica nije napravljena: {names}",
   "cliPathExists": "{path} postoji, preimenujte ovaj projekat",
   "cliNameRequiredPeriod": "Naziv je obavezan (Enter prihvata zadani).",
   "cliOrgPrompt": "Organizacija:",

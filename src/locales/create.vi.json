@@ -388,6 +388,7 @@
   "cliNameDashRule": "Tên phải có ít nhất một `-` và không được bắt đầu hay kết thúc bằng nó.",
   "cliNameInRegistry": "Tên này đã là một web component trong wc-registry được phát hành cho HAX.",
   "cliNameSyntax": "Tên phải theo cú pháp {example}",
+  "siteHereInTheWay": "Những mục này đã có trong thư mục này nên không tạo trang web nào: {names}",
   "cliPathExists": "{path} đã tồn tại, hãy đổi tên dự án này",
   "cliNameRequiredPeriod": "Cần nhập tên (Enter để dùng mặc định).",
   "cliOrgPrompt": "Tổ chức:",

@@ -388,6 +388,7 @@
   "cliNameDashRule": "Maqaan yoo xiqqaate `-` tokko qabaachuu qaba, maqaas ittiin jalqabuu ykn xumuruu hin qabu.",
   "cliNameInRegistry": "Maqaan kun duraanuu qaama weebii wc-registry HAX'f maxxanfame keessa jira.",
   "cliNameSyntax": "Maqaan caasaa {example} hordofuu qaba",
+  "siteHereInTheWay": "Kunneen duraan galmee kana keessa jiru, kanaaf marsariitiin hin uumamne: {names}",
   "cliPathExists": "{path} jira, pirojekticha maqaa jijjiiri",
   "cliNameRequiredPeriod": "Maqaan barbaachisaa dha (Enter kan durtii fudhata).",
   "cliOrgPrompt": "Dhaabbata:",
