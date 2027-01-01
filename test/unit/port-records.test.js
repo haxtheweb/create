@@ -5,6 +5,8 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as zlib from "node:zlib";
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import {
   readRows,
   statementsIn,
@@ -310,6 +312,82 @@ test("scaffold finds the fields the records show, and records fills the plugin's
   if (process.platform !== "win32")
     assert.equal(fs.statSync(out.data.files[0]).mode & 0o777, 0o600);
   assert.match(out.lines.join("\n"), /2 left out[\s\S]*Visitors will/);
+
+  // what it made brings them in: 450 in three lists, or one by one where a HAXcms has no saveMany; one that is
+  // refused is named, and the rest are added
+  const kind = port.kinds[0].entity;
+  const records = Array.from({ length: 450 }, (_, i) => ({
+    uuid: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    title: `Tide ${i}`,
+  }));
+  const sent = JSON.stringify({
+    plugin: "tides",
+    records: { [kind]: [...records, { uuid: "x", title: "Bad" }] },
+  });
+  const expected = { added: 449, there: 0, left: 0, refused: 2 };
+  const { default: made } = await import(
+    pathToFileURL(path.join(dir, "made/src/nodejs/index.js")).href
+  );
+  for (const many of [true, false]) {
+    const held = new Map();
+    const calls = [];
+    const one = (r) => {
+      if (r.title === "Tide 7")
+        return { record: null, veto: { message: "no" } };
+      held.set(r.uuid, r);
+      return { record: r };
+    };
+    const ctx = {
+      plugin: { id: "tides" },
+      now: () => 0,
+      entities: {
+        list: async () => [...held.values()],
+        save: async (_, r) => (calls.push(1), one(r)),
+        ...(many && {
+          saveMany: async (_, list) => (calls.push(list.length), list.map(one)),
+        }),
+      },
+    };
+    const req = { body: { file: { text: sent } } };
+    const first = await made.operations.tidesImport(ctx, req);
+    assert.deepEqual(
+      { ...first, refused: first.refused.length, message: undefined },
+      { ...expected, message: undefined },
+    );
+    assert.ok(
+      first.refused.some((r) => r.title === "Tide 7" && r.error === "no"),
+    );
+    assert.equal(calls.join(), many ? "200,200,50" : Array(450).fill(1).join());
+    const again = await made.operations.tidesImport(ctx, req);
+    assert.deepEqual([again.added, again.there], [0, 449]);
+  }
+  fs.writeFileSync(path.join(dir, "sent.json"), sent);
+  fs.writeFileSync(
+    path.join(dir, "run.php"),
+    `<?php
+require __DIR__ . '/made/src/php/Plugin.php';
+class One {
+  public $held = []; public $calls = [];
+  public function list($k) { return array_values($this->held); }
+  protected function one($r) { if ($r['title'] === 'Tide 7') { return ['record' => null, 'veto' => ['message' => 'no']]; } $this->held[$r['uuid']] = $r; return ['record' => $r]; }
+  public function save($k, $r) { $this->calls[] = 1; return $this->one($r); }
+}
+class Many extends One { public function saveMany($k, $list) { $this->calls[] = count($list); return array_map([$this, 'one'], $list); } }
+$out = [];
+foreach ([new Many(), new One()] as $entities) {
+  $ctx = new class($entities) { public $plugin = ['id' => 'tides']; public $entities; function __construct($e) { $this->entities = $e; } function now() { return 0; } };
+  $r = (new TidesPlugin())->tidesImport($ctx, ['body' => ['file' => ['text' => file_get_contents(__DIR__ . '/sent.json')]]]);
+  $out[] = ['added' => $r['added'], 'there' => $r['there'], 'left' => $r['left'], 'refused' => count($r['refused']), 'calls' => count($entities->calls)];
+}
+echo json_encode($out);
+`,
+  );
+  const php = spawnSync("php", [path.join(dir, "run.php")]);
+  if (!php.error)
+    assert.deepEqual(JSON.parse(String(php.stdout)), [
+      { ...expected, calls: 3 },
+      { ...expected, calls: 450 },
+    ]);
 
   const no = (args, why) => assert.rejects(run(...args), why);
   await no(["records", undefined], /Give the dump/);
