@@ -91,9 +91,25 @@
       ],
     ];
   }
-  // Every save rewrites the store, and many PHP hosts stop a request at 30 seconds, so this
-  // stops first and says what is left. The same file can be brought in again to carry on.
+  // Records are saved a list at a time, each list with one write of the store. Many PHP hosts stop a
+  // request at 30 seconds, so this stops first and says what is left. The same file can be brought in again to carry on.
   private const LONG_ENOUGH = 15000;
+  // A HAXcms from before saveMany saves them one by one.
+  private static function atOnce($ctx) { return method_exists($ctx->entities, 'saveMany') ? 200 : 1; }
+  private static function saveAll($ctx, $kind, $records) {
+    return self::atOnce($ctx) > 1 ? $ctx->entities->saveMany($kind, $records) : [$ctx->entities->save($kind, $records[0])];
+  }
+  private static function refusal($given, $uuid, $error) {
+    return ['uuid' => $uuid, 'title' => is_string($given['title'] ?? null) ? mb_substr($given['title'], 0, 200, 'UTF-8') : '', 'error' => $error];
+  }
+  /** Saves a list of ['given', 'record'] and answers the refusals. */
+  private static function saveList($ctx, $kind, $list) {
+    $refused = [];
+    foreach ($list ? self::saveAll($ctx, $kind, array_column($list, 'record')) : [] as $i => $r) {
+      if (!empty($r['veto'])) { $refused[] = self::refusal($list[$i]['given'], $list[$i]['record']['uuid'], $r['veto']['message']); }
+    }
+    return $refused;
+  }
   private static function bringIn($ctx, $req) {
     $began = $ctx->now();
     $text = $req['body']['file']['text'] ?? null;
@@ -106,20 +122,25 @@
     foreach (array_keys(self::KINDS) as $kind) {
       $known = array_fill_keys(array_column($ctx->entities->list($kind), 'uuid'), true);
       $given = $sent['records'][$kind] ?? [];
+      $waiting = [];
       foreach (is_array($given) ? $given : [] as $one) {
         $one = is_array($one) ? $one : [];
         $uuid = strtolower(self::uuidOf($one['uuid'] ?? null));
         if (isset($known[$uuid])) { $there++; continue; }
         if ($ctx->now() - $began > self::LONG_ENOUGH) { $left++; continue; }
         $made = preg_match(self::UUID, $uuid) ? self::filled($kind, ['uuid' => $uuid], $one) : ['error' => 'uuid is not valid'];
-        $error = $made['error'] ?? ($ctx->entities->save($kind, $made['record'])['veto']['message'] ?? null);
-        if ($error !== null) {
-          $refused[] = ['uuid' => $uuid, 'title' => is_string($one['title'] ?? null) ? mb_substr($one['title'], 0, 200, 'UTF-8') : '', 'error' => $error];
-          continue;
-        }
-        $added++;
+        if (isset($made['error'])) { $refused[] = self::refusal($one, $uuid, $made['error']); continue; }
         $known[$uuid] = true;
+        $waiting[] = ['given' => $one, 'record' => $made['record']];
+        if (count($waiting) < self::atOnce($ctx)) { continue; }
+        $no = self::saveList($ctx, $kind, $waiting);
+        $added += count($waiting) - count($no);
+        $refused = array_merge($refused, $no);
+        $waiting = [];
       }
+      $no = self::saveList($ctx, $kind, $waiting);
+      $added += count($waiting) - count($no);
+      $refused = array_merge($refused, $no);
     }
     $failed = count($refused);
     return ['added' => $added, 'there' => $there, 'left' => $left, 'refused' => array_slice($refused, 0, 100), 'message' => "Added $added. $there were here already" . ($failed ? ", $failed could not be added" : '') . '.' . ($left ? " $left are left: bring in the same file again to carry on." : '')];

@@ -79,9 +79,12 @@ async function screen(ctx, req) {
     ],
   };
 }
-// Every save rewrites the store, and many PHP hosts stop a request at 30 seconds, so this
-// stops first and says what is left. The same file can be brought in again to carry on.
+// Records are saved a list at a time, each list with one write of the store. Many PHP hosts stop a
+// request at 30 seconds, so this stops first and says what is left. The same file can be brought in again to carry on.
 const LONG_ENOUGH = 15000;
+// A HAXcms from before saveMany saves them one by one.
+const atOnce = (ctx) => (ctx.entities.saveMany ? 200 : 1);
+const saveAll = async (ctx, kind, records) => (ctx.entities.saveMany ? ctx.entities.saveMany(kind, records) : [await ctx.entities.save(kind, records[0])]);
 async function bringIn(ctx, req) {
   const began = ctx.now();
   let sent;
@@ -95,8 +98,18 @@ async function bringIn(ctx, req) {
   let there = 0;
   let left = 0;
   const refused = [];
+  const refuse = (given, uuid, error) => refused.push({ uuid, title: typeof given?.title === "string" ? [...given.title].slice(0, 200).join("") : "", error });
   for (const kind of Object.keys(KINDS)) {
     const known = new Set((await ctx.entities.list(kind)).map((r) => r.uuid));
+    let waiting = [];
+    const saveWaiting = async () => {
+      const list = waiting;
+      waiting = [];
+      for (const [i, r] of (list.length ? await saveAll(ctx, kind, list.map((w) => w.record)) : []).entries()) {
+        if (r.veto) refuse(list[i].given, list[i].record.uuid, r.veto.message);
+        else added++;
+      }
+    };
     for (const given of Array.isArray(sent.records[kind]) ? sent.records[kind] : []) {
       const uuid = uuidOf(given?.uuid).toLowerCase();
       if (known.has(uuid)) {
@@ -108,14 +121,15 @@ async function bringIn(ctx, req) {
         continue;
       }
       const made = UUID.test(uuid) ? filled(kind, { uuid }, given) : { error: "uuid is not valid" };
-      const error = made.error ?? (await ctx.entities.save(kind, made.record)).veto?.message;
-      if (error !== undefined) {
-        refused.push({ uuid, title: typeof given?.title === "string" ? [...given.title].slice(0, 200).join("") : "", error });
+      if (made.error) {
+        refuse(given, uuid, made.error);
         continue;
       }
-      added++;
       known.add(uuid);
+      waiting.push({ given, record: made.record });
+      if (waiting.length === atOnce(ctx)) await saveWaiting();
     }
+    await saveWaiting();
   }
   const failed = refused.length;
   return { added, there, left, refused: refused.slice(0, 100), message: `Added ${added}. ${there} were here already${failed ? `, ${failed} could not be added` : ""}.${left ? ` ${left} are left: bring in the same file again to carry on.` : ""}` };
