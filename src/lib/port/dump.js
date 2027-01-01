@@ -329,6 +329,19 @@ function postIn(item) {
   const meta = [];
   for (const part of item.split("<wp:postmeta>").slice(1))
     meta.push([heldBy(part, "wp:meta_key"), heldBy(part, "wp:meta_value")]);
+  const terms = [];
+  for (const part of item.split("<category ").slice(1)) {
+    const said = part.slice(0, part.indexOf("</category>"));
+    const open = said.indexOf(">");
+    const [, taxonomy] = /domain="([^"]*)"/.exec(said.slice(0, open)) || [];
+    const [, slug] = /nicename="([^"]*)"/.exec(said.slice(0, open)) || [];
+    if (taxonomy)
+      terms.push({
+        taxonomy,
+        slug,
+        name: heldBy(`<t>${said.slice(open + 1)}</t>`, "t"),
+      });
+  }
   return {
     ID: Number(heldBy(item, "wp:post_id")),
     post_type: heldBy(item, "wp:post_type"),
@@ -337,6 +350,8 @@ function postIn(item) {
     post_title: heldBy(item, "title"),
     post_content: heldBy(item, "content:encoded"),
     post_date_gmt: heldBy(item, "wp:post_date_gmt"),
+    post_name: heldBy(item, "wp:post_name"),
+    terms,
     meta,
   };
 }

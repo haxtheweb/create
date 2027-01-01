@@ -274,7 +274,7 @@ in that site from anywhere, and
 use the alias's rsync target (or its root)
 .PP
 .B port
-[scan <folder>|scaffold <folder>|records <dump>|lookup <name>|gaps] [\-\-platform wordpress|drupal|joomla|grav] [\-\-id <id>] [\-\-into <folder>] [\-\-content <names>] [\-\-anyway] [\-\-records <dump>] [\-\-plugin <folder>] [\-\-format json] [\-\-out <file>] \- Work out what WordPress plugins, Drupal modules, Joomla extensions and Grav plugins come to in HAX. No model is called and nothing of a plugin is run.
+[scan <folder>|scaffold <folder>|records <dump>|lookup <name>|gaps] [\-\-platform wordpress|drupal|joomla|grav] [\-\-id <id>] [\-\-into <folder>] [\-\-content <names>] [\-\-anyway] [\-\-records <dump>] [\-\-plugin <folder>] [\-\-to events|forms] [\-\-format json] [\-\-out <file>] \- Work out what WordPress plugins, Drupal modules, Joomla extensions and Grav plugins come to in HAX. No model is called and nothing of a plugin is run.
 .B scan
 reads one plugin or a folder of them: whether HAX does the same already, what each thing it adds becomes in a HAX plugin, and which hooks are left for a person or a model.
 .B scaffold
@@ -285,6 +285,9 @@ is given.
 reads a dump of the old site's database, a WordPress export or a Grav site's Flex data, and writes the records as files the new plugin's own screen takes in (\-\-plugin says which one). Drafts and links to people are left out. Give scaffold the same dump with
 .B \-\-records
 to find fields that only the records show.
+With
+.B \-\-to
+events or forms they go to a plugin HAX has already instead of a new one, from The Events Calendar, JEvents, Contact Form 7, WPForms or Webform.
 .B lookup
 says from a name or a list of names whether each is needed.
 .B gaps

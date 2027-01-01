@@ -17,6 +17,7 @@ import {
   portOf,
   scaffoldPort,
 } from "../port/scaffold.js";
+import { INTO, intoFor, readInto } from "../port/to/index.js";
 import { partsOf, recordsFrom, withFieldsSeen } from "../port/records.js";
 import { writeScaffold } from "./plugin.js";
 
@@ -117,6 +118,8 @@ export function pluginLines(r, platform, { brief = false } = {}) {
     `${plain(r.name)}${r.version ? ` ${plain(r.version)}` : ""} (${plain(r.slug)})`,
     ...(r.triage ? triageLines(r.triage) : [`  ${t("portNotListed")}`]),
   ];
+  const into = r.triage && intoFor(r.platform, r.triage.id);
+  if (into) lines.push(`  ${t("portToHint", { plugin: into })}`);
   if (brief && r.triage && DONE.has(r.triage.verdict)) return lines;
   if (r.declares.length) {
     lines.push("", `  ${t("portDeclares")}`);
@@ -313,8 +316,111 @@ async function reading(file, read) {
 }
 
 /** Write what an old site kept as files the new plugin's screen takes in. */
+/** Write a file only whoever runs this may read: an old site's records can be about people. */
+function writePrivate(file, text) {
+  fs.rmSync(file, { force: true });
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  return file;
+}
+
+/** What was left behind, in words. */
+const LEFT_WORDS = {
+  hidden: "portRecordsHidden",
+  noDate: "portToNoDate",
+  categories: "portToCategories",
+  long: "portToLong",
+  apart: "portToApart",
+  places: "portToPlaces",
+  spam: "portToSpam",
+  lost: "portToLost",
+  empty: "portToEmpty",
+  questions: "portToQuestions",
+};
+/** Write what an old site kept as files a plugin HAX has already takes in on its own screen. */
+async function recordsInto(target, options, cwd) {
+  const plugin = options.to;
+  if (!Object.hasOwn(INTO, plugin))
+    throw new PortError(
+      t("portToUnknown", { plugin, plugins: Object.keys(INTO).join(", ") }),
+    );
+  const found = await reading(path.resolve(cwd, target), (file) =>
+    readInto(plugin, file),
+  );
+  const into = path.resolve(cwd, options.into || ".");
+  fs.mkdirSync(into, { recursive: true });
+  const files = [];
+  const lines = [];
+  for (const r of found) {
+    const count = r.count || {
+      forms: r.records.form.length,
+      submissions: r.records.submission.length,
+    };
+    lines.push(
+      `${r.from}: ${r.count ? t("portToEvents", count) : t("portToForms", count)}`,
+    );
+    for (const [why, n] of Object.entries(r.left))
+      if (typeof n === "number" && n)
+        lines.push(`  ${t(LEFT_WORDS[why], { count: n })}`);
+    if (r.left.kinds && r.left.kinds.size)
+      lines.push(
+        `  ${t("portToKinds", {
+          kinds: some(
+            [...r.left.kinds].map(([kind, n]) => `${kind} (${n})`),
+            8,
+          ),
+        })}`,
+      );
+    const name = found.length > 1 ? `${plugin}-${r.from}` : plugin;
+    const parts = r.files
+      ? r.files
+      : partsOf(plugin, r.records).map((part, i, all) => ({
+          name: `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}${all.length > 1 ? `-${i + 1}` : ""}.json`,
+          text: `${JSON.stringify(part)}\n`,
+        }));
+    for (const part of parts)
+      files.push(writePrivate(path.join(into, part.name), part.text));
+  }
+  const people = found.some((r) => r.records && r.records.submission.length);
+  lines.push(
+    ...(lines.length ? [""] : []),
+    ...(files.length
+      ? [
+          ...files.map((file) => t("portWrote", { file })),
+          t(plugin === "events" ? "portToEventsNext" : "portToFormsNext"),
+          ...(people ? [t("portRecordsSecret")] : []),
+        ]
+      : [
+          t("portToNone", {
+            from: Object.values(INTO[plugin])
+              .flatMap((x) => x.names)
+              .join(", "),
+          }),
+        ]),
+  );
+  return {
+    ok: files.length > 0,
+    data: {
+      plugin,
+      files,
+      report: found.map(({ from, count, left, records: made }) => ({
+        from,
+        ...(count || {
+          forms: made.form.length,
+          submissions: made.submission.length,
+        }),
+        left: {
+          ...left,
+          ...(left.kinds ? { kinds: Object.fromEntries(left.kinds) } : {}),
+        },
+      })),
+    },
+    lines,
+  };
+}
+
 async function records(target, options, cwd) {
   if (!target) throw new PortError(t("portNeedsDump"));
+  if (options.to) return recordsInto(target, options, cwd);
   const folder = path.resolve(cwd, options.plugin || ".");
   let port;
   try {
@@ -341,10 +447,7 @@ async function records(target, options, cwd) {
       into,
       `${port.plugin}-records${parts.length > 1 ? `-${i + 1}` : ""}.json`,
     );
-    // an old site's records can be about people: only whoever runs this may read them
-    fs.rmSync(file, { force: true });
-    fs.writeFileSync(file, `${JSON.stringify(part)}\n`, { mode: 0o600 });
-    return file;
+    return writePrivate(file, `${JSON.stringify(part)}\n`);
   });
   const lines = [];
   for (const r of report) {
