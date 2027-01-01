@@ -1,0 +1,258 @@
+{
+  "about": "What the ready-made blocks of another platform come to in HAX: WordPress widgets and dynamic blocks, Drupal blocks by plugin or module, Joomla modules. A * at the end fits any ending, and the longest name that fits answers. Blocks that hold words, and menus, are not here: they come along.",
+  "wordpress": {
+    "search": {
+      "do": "map",
+      "to": "part:search"
+    },
+    "navigation": {
+      "do": "map",
+      "to": "part:menu"
+    },
+    "page-list": {
+      "do": "map",
+      "to": "part:menu"
+    },
+    "pages": {
+      "do": "map",
+      "to": "part:menu"
+    },
+    "site-title": {
+      "do": "map",
+      "to": "part:title"
+    },
+    "site-logo": {
+      "do": "map",
+      "to": "part:title"
+    },
+    "site-tagline": {
+      "do": "map",
+      "to": "part:title"
+    },
+    "loginout": {
+      "do": "map",
+      "to": "core:sign-in"
+    },
+    "meta": {
+      "do": "map",
+      "to": "core:sign-in"
+    },
+    "recent-posts": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "latest-posts": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "query": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "archives": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "calendar": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "categories": {
+      "do": "review",
+      "to": "core:tags"
+    },
+    "tag-cloud": {
+      "do": "review",
+      "to": "core:tags"
+    },
+    "recent-comments": {
+      "do": "review",
+      "to": "plugin:comments"
+    },
+    "latest-comments": {
+      "do": "review",
+      "to": "plugin:comments"
+    },
+    "contact-form-7*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "wpforms*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "gravityforms*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "gform*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "ninja-forms*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "tribe*": {
+      "do": "review",
+      "to": "plugin:events"
+    },
+    "post-*": {
+      "do": "map",
+      "to": "part:content"
+    },
+    "comments*": {
+      "do": "review",
+      "to": "plugin:comments"
+    }
+  },
+  "drupal": {
+    "system-branding-block": {
+      "do": "map",
+      "to": "part:title"
+    },
+    "page-title-block": {
+      "do": "map",
+      "to": "part:title"
+    },
+    "system-breadcrumb-block": {
+      "do": "map",
+      "to": "part:breadcrumb"
+    },
+    "system-main*": {
+      "do": "map",
+      "to": "part:content"
+    },
+    "search*": {
+      "do": "map",
+      "to": "part:search"
+    },
+    "user-login*": {
+      "do": "map",
+      "to": "core:sign-in"
+    },
+    "user-online": {
+      "do": "drop"
+    },
+    "user-new": {
+      "do": "drop"
+    },
+    "system-messages-block": {
+      "do": "drop"
+    },
+    "local-tasks-block": {
+      "do": "drop"
+    },
+    "local-actions-block": {
+      "do": "drop"
+    },
+    "help*": {
+      "do": "drop"
+    },
+    "system-help": {
+      "do": "drop"
+    },
+    "system-powered*": {
+      "do": "drop"
+    },
+    "node-syndicate*": {
+      "do": "drop"
+    },
+    "shortcut*": {
+      "do": "drop"
+    },
+    "views*": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "node-recent": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "webform*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "contact*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "comment*": {
+      "do": "review",
+      "to": "plugin:comments"
+    },
+    "language*": {
+      "do": "review",
+      "to": "gap:multilingual"
+    },
+    "locale*": {
+      "do": "review",
+      "to": "gap:multilingual"
+    },
+    "commerce*": {
+      "do": "review",
+      "to": "gap:commerce"
+    }
+  },
+  "joomla": {
+    "search": {
+      "do": "map",
+      "to": "part:search"
+    },
+    "finder": {
+      "do": "map",
+      "to": "part:search"
+    },
+    "breadcrumbs": {
+      "do": "map",
+      "to": "part:breadcrumb"
+    },
+    "login": {
+      "do": "map",
+      "to": "core:sign-in"
+    },
+    "footer": {
+      "do": "drop"
+    },
+    "syndicate": {
+      "do": "drop"
+    },
+    "stats": {
+      "do": "drop"
+    },
+    "whosonline": {
+      "do": "drop"
+    },
+    "users-latest": {
+      "do": "drop"
+    },
+    "articles*": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "related-items": {
+      "do": "review",
+      "to": "plugin:views"
+    },
+    "tags*": {
+      "do": "review",
+      "to": "core:tags"
+    },
+    "languages": {
+      "do": "review",
+      "to": "gap:multilingual"
+    },
+    "convertforms": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "rsform*": {
+      "do": "review",
+      "to": "plugin:forms"
+    },
+    "jevents*": {
+      "do": "review",
+      "to": "plugin:events"
+    }
+  }
+}

@@ -40,7 +40,19 @@ const MARKS = [
   ["joomla", "extensions", "assets"],
   ["drupal", "users_field_data", "config"],
   ["drupal", "webform_component", "node"],
+  ["drupal", "block_custom", "node"],
 ];
+
+/** Which platform's database a dump is, { platform, file, tables, prefix }, or null for none of these. */
+export async function databaseIn(file) {
+  const tables = await tablesOf(file);
+  if (!tables.size) throw new Error("no tables");
+  for (const [platform, anchor, beside] of MARKS) {
+    const prefix = prefixBy(tables, anchor, beside);
+    if (prefix !== null) return { platform, file, tables, prefix };
+  }
+  return null;
+}
 
 /** Read what a file has for a HAX plugin. Empty when it has nothing of the kind. */
 export async function readInto(plugin, file) {

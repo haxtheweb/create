@@ -73,6 +73,8 @@ export function placeFor({ id, title, place, part }) {
       (place === "header" && /:sidebar/.test(rule.to)))
   )
     return { do: "map", to: at };
+  // an area called "Main area" in a footer is not the page
+  if (at && rule && rule.to === "part:content") return { do: "map", to: at };
   return rule || (at ? { do: "map", to: at } : REVIEW);
 }
 /** The first rule that fits either of a thing's two names: one of them can be as little as "Width" or "menu-1". */
@@ -81,7 +83,17 @@ function eitherFor(rules, ...names) {
   const row = rules.find((r) => names.some((n) => fits(r, wordsOf(n), all)));
   return row ? answerOf(row) : REVIEW;
 }
-const menuFor = ({ id, title }) => eitherFor(THEMES.menus, title, id);
+/** Where each menu of a theme goes. A theme has a main one, so when no name says so it is the first over the page. */
+export function menusFor(menus) {
+  const all = menus.map((m) => ({
+    ...m,
+    ...eitherFor(THEMES.menus, m.title, m.id),
+  }));
+  const top = all.findIndex((m) => m.to === "region:header");
+  if (top >= 0 && !all.some((m) => m.to === "part:menu"))
+    all[top] = { ...menus[top], do: "map", to: "part:menu" };
+  return all;
+}
 function choiceFor({ key, label, type }) {
   const kind = Object.keys(THEMES.byType).find((k) =>
     String(type || "")
@@ -156,7 +168,7 @@ export function portTheme(dir, platform) {
   if (!theme) return null;
   const answer = (list, rule) => list.map((x) => ({ ...x, ...rule(x) }));
   const regions = answer(theme.regions, placeFor);
-  const menus = answer(theme.menus, menuFor);
+  const menus = menusFor(theme.menus);
   const settings = answer(theme.settings, choiceFor);
   const layouts = answer(theme.layouts, layoutFor);
   const used = new Set(

@@ -109,7 +109,7 @@ async function defaultFetcher(url) {
 // a file larger than this is left where it is and listed
 const FILE_MB = 25;
 const LOGO_BYTES = 256 * 1024;
-async function defaultFileFetcher(url) {
+export async function defaultFileFetcher(url) {
   const r = await safeFetch(url, {
     headers: { "User-Agent": `${AGENT}/1.0 (+https://haxtheweb.org)` },
     maxBytes: FILE_MB * 1024 * 1024,
@@ -466,23 +466,36 @@ const runCli = (args, cwd) =>
           : resolve(stdout),
     );
   });
-/** Something for one of a site's regions, saved where the region editor finds it. HAXcms cleans it as it does a page. */
-async function saveRegion(dir, region, content) {
+export const FOOTER_RECORD = "blueprint-footer";
+/** A site's region records: `list()` and `put(record)`, kept and cleaned as HAXcms keeps them. */
+export async function regionStore(dir) {
   const site = await haxcmsLib.systemStructureContext(dir);
   const definition = new EntityRegistry(site).getDefinition("region");
-  await new JosIndexStorage(definition, { site }).put(
-    {
-      id: "blueprint-footer",
-      title: t("blueprintFooter"),
-      order: 0,
-      metadata: { region, visibility: "everywhere", page: null },
-      content,
-    },
-    { scope: "site" },
-  );
+  const storage = new JosIndexStorage(definition, { site });
+  return {
+    list: () =>
+      storage.list({ scope: "site" }).map((record) => ({
+        id: record.get("id"),
+        order: record.get("order") || 0,
+        metadata: record.get("metadata") || {},
+      })),
+    put: (record) => storage.put(record, { scope: "site" }),
+  };
+}
+/** Something for one of a site's regions, saved where the region editor finds it. HAXcms cleans it as it does a page. */
+async function saveRegion(dir, region, content) {
+  await (
+    await regionStore(dir)
+  ).put({
+    id: FOOTER_RECORD,
+    title: t("blueprintFooter"),
+    order: 0,
+    metadata: { region, visibility: "everywhere", page: null },
+    content,
+  });
 }
 /** Files saved the way the editor saves an upload: checked, cleaned, named so none is written over, and in the site's list. */
-async function fileSaver(dir) {
+export async function fileSaver(dir) {
   const site = await haxcmsLib.systemStructureContext(dir);
   const root = stageRemote.getBulkImportStagingRoot();
   let n = 0;
