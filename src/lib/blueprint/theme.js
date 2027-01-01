@@ -11,7 +11,21 @@ const COLORS =
     " ",
   );
 const HEX = /^#[0-9a-f]{6}$/;
-const FACE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,60}$/u;
+/** What every theme made here says it is, which is how one is told from code somebody wrote. */
+export const MADE =
+  "a HAX theme matched to the site its content came from by `hax blueprint`.";
+// every region a HAX theme can have, top to bottom
+export const REGIONS = [
+  "header",
+  "sidebarFirst",
+  "sidebarSecond",
+  "contentTop",
+  "contentBottom",
+  "footerPrimary",
+  "footerSecondary",
+];
+export const WIDTHS = [480, 1920];
+export const FACE = /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,60}$/u;
 
 /** The mode in which words of a colour are the usual ones. */
 const modeOf = (ink) =>
@@ -41,11 +55,30 @@ export function checkDesign(given) {
   const bands = given.bands || [];
   if (!Array.isArray(bands) || !bands.every((c) => HEX.test(c)))
     bad("bands", bands);
+  const regions = given.regions || [];
+  if (!Array.isArray(regions) || !regions.every((x) => REGIONS.includes(x)))
+    bad("regions", regions);
+  const settings = {};
+  for (const [name, value] of Object.entries(given.settings || {})) {
+    const right = {
+      stickyHeader: (v) => typeof v === "boolean",
+      contentWidth: (v) =>
+        Number.isInteger(v) && v >= WIDTHS[0] && v <= WIDTHS[1],
+      footerText: (v) => typeof v === "string" && v.length <= 300,
+    };
+    if (!Object.hasOwn(right, name) || !right[name](value))
+      bad(`settings.${name}`, value);
+    settings[name] = value;
+  }
   const design = {
     bands: [...new Set(bands)].slice(0, 24),
     colors,
     fonts,
     menu: given.menu === "side" ? "side" : "top",
+    ...(regions.length
+      ? { regions: REGIONS.filter((x) => regions.includes(x)) }
+      : {}),
+    ...(Object.keys(settings).length ? { settings } : {}),
     uppercaseHeadings: Boolean(given.uppercaseHeadings),
   };
   if (
@@ -86,6 +119,44 @@ const quoted = (s) =>
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
 
+/** The settings a theme made from a design has: with a menu at the side there is no header to keep in view. */
+const settingsOf = ({ menu, settings = {} }) =>
+  Object.fromEntries(
+    Object.entries(settings).filter(
+      ([name]) => name !== "stickyHeader" || menu !== "side",
+    ),
+  );
+const FORM = {
+  stickyHeader: {
+    title: "Keep the header in view",
+    description: "On a wide screen it stays at the top as the page moves.",
+    inputMethod: "boolean",
+  },
+  contentWidth: {
+    title: "Width of the page",
+    description: "In pixels, from 480 to 1920. A small screen is never wider.",
+    inputMethod: "number",
+  },
+  footerText: {
+    title: "Line at the foot of every page",
+    description: "A copyright line, for one.",
+    inputMethod: "textfield",
+  },
+};
+/**
+ * The form an editor sees under Appearance for a theme made from this design, and what it starts with:
+ * { form, defaults }, or null when the design has no settings.
+ */
+export function settingsFor(given) {
+  const defaults = settingsOf(checkDesign(given));
+  const names = Object.keys(FORM).filter((n) => Object.hasOwn(defaults, n));
+  if (!names.length) return null;
+  return {
+    form: { configure: names.map((n) => ({ property: n, ...FORM[n] })) },
+    defaults: Object.fromEntries(names.map((n) => [n, defaults[n]])),
+  };
+}
+
 /**
  * The source of the theme, a module that is its own build: it imports nothing but HAX. `name` is the element's name,
  * ending in -theme.
@@ -103,7 +174,10 @@ export function themeFor(
     menu,
     logo,
     uppercaseHeadings,
+    regions = [],
+    settings: asked,
   } = checkDesign(given);
+  const settings = settingsOf({ menu, settings: asked });
   const background = c.background || "#ffffff";
   const text = readableOn(background, c.text);
   const on = (fill, words) => readableOn(fill, words, c.brand, text);
@@ -140,6 +214,11 @@ export function themeFor(
     .map((x) => x.charAt(0).toUpperCase() + x.slice(1))
     .join("");
   const side = menu === "side";
+  const hasSettings = Object.keys(settings).length > 0;
+  const sticky = Object.hasOwn(settings, "stickyHeader");
+  const has = (region) => regions.includes(region);
+  const region = (x) => `<site-region name="${x}"></site-region>`;
+  const sides = ["sidebarFirst", "sidebarSecond"].filter(has);
   const Base = side ? "HomageSidebarTheme" : "HomageColumnTheme";
   const variables = [
     [
@@ -153,7 +232,7 @@ export function themeFor(
     ],
     ["--homage-font-body", face("body")],
     ["--homage-font-heading", face("heading")],
-    ["--homage-column-width", "1200px"],
+    ["--homage-column-width", `${settings.contentWidth || 1200}px`],
     ["--homage-header-bg", header],
     ["--homage-header-text", onHeader],
     ["--matched-nav-bg", nav],
@@ -169,9 +248,10 @@ export function themeFor(
       : []),
   ];
   return `/**
- * ${className}: a HAX theme matched to the site its content came from by \`hax blueprint\`.
+ * ${className}: ${MADE}
  * The values below are that site's design. Change them here, in custom/src and custom/build alike, or change the
  * design file and make the theme again.
+ * @element ${name}
  */
 import { html, css } from "@haxtheweb/haxcms-elements/lib/core/HAXCMSLitElementTheme.js";
 import { ${Base} } from "@haxtheweb/papermod-theme/lib/${Base}.js";
@@ -185,13 +265,33 @@ import { store } from "@haxtheweb/haxcms-elements/lib/core/haxcms-site-store.js"
   }
 
 const LOGO = ${logo ? quoted(logo.src) : '""'};
-const LOGO_ALT = ${logo ? quoted(logo.alt) : '""'};
+const LOGO_ALT = ${logo ? quoted(logo.alt) : '""'};${
+    hasSettings
+      ? `
+// what each setting is until somebody changes it
+const SETTINGS = {${Object.entries(settings)
+          .map(
+            ([k, v]) => `\n  ${k}: ${typeof v === "string" ? quoted(v) : v},`,
+          )
+          .join("")}
+};`
+      : ""
+  }
 
 class ${className} extends ${Base} {
   static get tag() {
     return "${name}";
   }
-
+${
+  hasSettings
+    ? `
+  // the form for these is in custom/settings.schema.json, and its values are saved with the site
+  static get hasThemeSettings() {
+    return true;
+  }
+`
+    : ""
+}
   constructor() {
     super();
     this.listVariant = "grid";
@@ -252,11 +352,51 @@ ${
   }
 
 `
-}  // content is outside the theme's own styles, so what the design says about it is set for the page
+}${
+    hasSettings
+      ? `  willUpdate(changed) {
+    super.willUpdate(changed);
+    if (!this.hasUpdated || changed.has("themeSettings")) {
+      const set = { ...SETTINGS, ...this.themeSettings };${
+        Object.hasOwn(settings, "stickyHeader")
+          ? `
+      this.stickyHeader = set.stickyHeader === true;`
+          : ""
+      }${
+        Object.hasOwn(settings, "contentWidth")
+          ? `
+      const width = Number(set.contentWidth);
+      this.style.setProperty(
+        "--homage-column-width",
+        \`\${width >= ${WIDTHS[0]} && width <= ${WIDTHS[1]} ? width : SETTINGS.contentWidth}px\`,
+      );`
+          : ""
+      }${
+        Object.hasOwn(settings, "footerText")
+          ? `
+      this._footerText = String(set.footerText || "");`
+          : ""
+      }
+    }
+  }
+
+`
+      : ""
+  }  // content is outside the theme's own styles, so what the design says about it is set for the page
   HAXCMSGlobalStyleSheetContent() {
     return [
       ...super.HAXCMSGlobalStyleSheetContent(),
-      css\`
+      css\`${
+        sticky
+          ? `
+        /* what is jumped to is not under the header */
+        @media (min-width: 900px) and (min-height: 600px) {
+          html:has(${name}[sticky-header]) {
+            scroll-padding-top: 200px;
+          }
+        }`
+          : ""
+      }
         ${name} {
           --ddd-font-primary: ${face("body")};
           --ddd-font-secondary: ${face("heading")};
@@ -420,7 +560,152 @@ ${
         .bar {
           justify-content: space-between;
         }
-        .foot {
+${
+  sticky
+    ? `        :host([sticky-header]) .header {
+          position: static;
+        }
+        /* on a small screen it would cover too much of the page */
+        @media (min-width: 900px) and (min-height: 600px) {
+          :host([sticky-header]) header {
+            position: sticky;
+            top: var(--homage-top);
+            z-index: 2;
+          }
+        }
+`
+    : ""
+}${
+    has("header") && !side
+      ? `        .above {
+          color: var(--homage-header-text);
+          background-color: var(--homage-header-bg);
+          color-scheme: ${modeOf(onHeader)};
+          font-size: var(--ddd-font-size-4xs);
+          text-align: end;
+        }
+        .above site-region:not([empty]) {
+          display: block;
+          padding: var(--ddd-spacing-2) 0;
+        }
+`
+      : ""
+  }${
+    sides.length && !side
+      ? `        /* what counts is the room the page has, which a setting can make small on a wide screen too */
+        main.inner {
+          container-type: inline-size;
+        }
+        .columns {
+          display: flex;
+          align-items: flex-start;
+          gap: var(--ddd-spacing-10);
+        }
+        .columns .page {
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .columns .side {
+          flex: 0 0 260px;
+          min-width: 0;
+          box-sizing: border-box;
+        }
+        /* before the page for the eye, after it for a keyboard and a small screen: the page comes first */
+        .columns .first {
+          order: -1;
+        }
+        /* nothing in it and nobody here to put something there: no column */
+        .columns .side:has(site-region[empty]:not([available])) {
+          display: none;
+        }
+        @container (max-width: 940px) {
+          .columns {
+            display: block;
+          }
+          .columns .side {
+            margin-top: var(--ddd-spacing-8);
+          }
+        }
+`
+      : ""
+  }${
+    sides.length && side
+      ? `        .sidebar site-region {
+          color: inherit;
+          color-scheme: ${modeOf(onNav)};
+        }
+        .sidebar site-region :is(p, li, a, h2, h3, h4) {
+          color: inherit;
+        }
+        .sidebar site-region :is(p, li, a) {
+          font-size: var(--ddd-font-size-4xs);
+        }
+        /* on a small screen they fold away with the menu, so the page is the first thing there */
+        @media (max-width: 900px) {
+          :host(:not([menu-open])) .sidebar site-region {
+            display: none;
+          }
+        }
+`
+      : ""
+  }${
+    regions.length
+      ? `        /* words in a region are the site's own: links and headings look as they do on its pages */
+        main site-region a {
+          color: light-dark(${link || text}, var(--ddd-theme-default-linkLight));
+        }
+        main site-region :is(h2, h3, h4) {
+          color: light-dark(${heading}, var(--ddd-theme-default-white));
+          font-family: var(--homage-font-heading);
+        }
+        /* a link among other words is told by more than its colour */
+        site-region[name] .site-region-wrapper p a[href] {
+          text-decoration: underline;
+        }
+        :is(.side, .sidebar, footer) site-region :is(h2, h3, h4) {
+          margin-top: 0;
+          font-size: var(--ddd-font-size-s);
+        }
+        :is(footer, footer ~ *) :is(p, li, a),
+        .foot-text {
+          font-size: var(--ddd-font-size-4xs);
+        }
+`
+      : ""
+  }${
+    has("header")
+      ? `        /* a list over the page is a row of links, with room enough to press each */
+        site-region[name="header"] :is(p, ul, li) {
+          margin: 0;
+          padding: 0;
+        }
+        site-region[name="header"] :is(p, li, a) {
+          font-size: var(--ddd-font-size-4xs);
+        }
+        site-region[name="header"] ul {
+          display: flex;
+          flex-flow: row wrap;
+          ${side ? "" : "justify-content: flex-end;\n          "}gap: var(--ddd-spacing-1) var(--ddd-spacing-4);
+          list-style: none;
+        }
+        site-region[name="header"] li::before,
+        site-region[name="header"] li::marker {
+          content: none;
+        }
+        site-region[name="header"] li a {
+          display: inline-block;
+          padding: var(--ddd-spacing-1) 0;
+        }${
+          side
+            ? ""
+            : `
+        .above site-region a {
+          color: inherit;
+        }`
+        }
+`
+      : ""
+  }        .foot {
           margin-top: var(--ddd-spacing-12);
           padding: var(--ddd-spacing-10) 0;
           color: var(--matched-footer-text);
@@ -483,14 +768,70 @@ ${
         ></site-title>\`;
   }
 ${
-  side
-    ? ""
-    : `
+  has("contentTop") || has("contentBottom")
+    ? `
+  renderContent() {
+    return html\`
+      ${has("contentTop") ? `${region("contentTop")}\n      ` : ""}\${super.renderContent()}${has("contentBottom") ? `\n      ${region("contentBottom")}` : ""}
+    \`;
+  }
+`
+    : ""
+}${
+    has("footerSecondary") || Object.hasOwn(settings, "footerText")
+      ? `
+  renderFooter() {
+    return html\`
+      \${super.renderFooter()}${has("footerSecondary") ? `\n      ${region("footerSecondary")}` : ""}${
+        Object.hasOwn(settings, "footerText")
+          ? `
+      \${this._footerText
+        ? html\`<p class="foot-text">\${this._footerText}</p>\`
+        : ""}`
+          : ""
+      }
+    \`;
+  }
+`
+      : ""
+  }${
+    side && has("header")
+      ? `
+  renderPageHead() {
+    return html\`
+      ${region("header")}
+      \${super.renderPageHead()}
+    \`;
+  }
+`
+      : ""
+  }${
+    side && sides.length
+      ? `
+  renderTools() {
+    return html\`
+      ${sides.map(region).join("\n      ")}
+      \${super.renderTools()}
+    \`;
+  }
+`
+      : ""
+  }${
+    side
+      ? ""
+      : `
   render() {
     return html\`
       <a class="skip-link" href="#contentcontainer">\${this.t.skipToContent}</a>
       <div id="haxcms-theme-top"></div>
-      <header part="header">
+      <header part="header">${
+        has("header")
+          ? `
+        <div class="above">
+          <div class="inner">${region("header")}</div>
+        </div>`
+          : ""
+      }
         <div class="header">
           <div class="inner bar">\${this.renderIdentity()} \${this.renderTools()}</div>
         </div>
@@ -501,8 +842,24 @@ ${
         </div>
       </header>
       <main class="inner haxcms-reading-page">
-        \${this.renderPageHead()} \${this.renderContent()}
-        \${this.renderPageFoot()}
+${
+  sides.length
+    ? `        <div class="columns">
+          <div class="page">
+            \${this.renderPageHead()} \${this.renderContent()}
+            \${this.renderPageFoot()}
+          </div>${sides
+            .map(
+              (x) => `
+          <div class="side ${x === "sidebarFirst" ? "first" : "second"}">
+            ${region(x)}
+          </div>`,
+            )
+            .join("")}
+        </div>`
+    : `        \${this.renderPageHead()} \${this.renderContent()}
+        \${this.renderPageFoot()}`
+}
       </main>
       <div class="foot">
         <div class="inner">${hasFooter ? "" : "${this.siteTitle} "}\${this.renderFooter()}</div>
@@ -510,7 +867,7 @@ ${
     \`;
   }
 `
-}}
+  }}
 globalThis.customElements.define(${className}.tag, ${className});
 export { ${className} };
 `;

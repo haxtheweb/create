@@ -34,7 +34,8 @@ import {
 import { convertSite } from "../blueprint/convert.js";
 import { cascade } from "../blueprint/css.js";
 import { closingOf, readDesign } from "../blueprint/design.js";
-import { checkDesign, themeFor } from "../blueprint/theme.js";
+import { installTheme } from "../blueprint/install.js";
+import { checkDesign } from "../blueprint/theme.js";
 import {
   bringFiles,
   filesIn,
@@ -614,25 +615,13 @@ export async function makeSite({
   if (title) manifest.title = title;
   if (!theme) {
     const name = `custom-${site}-theme`;
-    const source = themeFor(design, name, {
-      footer: Boolean(footer),
-      frontTitle,
-    });
-    const custom = path.join(dir, "custom");
-    fs.mkdirSync(path.join(custom, "build"), { recursive: true });
-    fs.mkdirSync(path.join(custom, "src"), { recursive: true });
-    fs.writeFileSync(path.join(custom, "src", `${name}.js`), source);
-    fs.appendFileSync(
-      path.join(custom, "src", "custom.js"),
-      `\nimport "./${name}.js";\n`,
-    );
-    // it imports nothing that needs bundling, so there is nothing to install before it works
-    fs.writeFileSync(path.join(custom, "build", "custom.es6.js"), source);
     manifest.metadata.theme = {
       ...manifest.metadata.theme,
-      element: name,
-      path: "./custom/build/custom.es6.js",
-      name: site,
+      ...installTheme(dir, design, name, {
+        title: site,
+        footer: Boolean(footer),
+        frontTitle,
+      }),
     };
   }
   fs.writeFileSync(siteFile, `${JSON.stringify(manifest, null, 2)}\n`);

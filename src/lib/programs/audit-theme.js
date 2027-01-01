@@ -1,3 +1,4 @@
+import { REGIONS } from "../blueprint/theme.js";
 import * as p from "@clack/prompts";
 import {
   existsSync,
@@ -26,15 +27,7 @@ import { t } from "../i18n.js";
 
 // region names the Appearance > Regions dialog can assign
 // (haxcms-site-store.js regionData / haxcms-appearance-admin-dialog.js)
-export const THEME_REGION_NAMES = [
-  "header",
-  "sidebarFirst",
-  "sidebarSecond",
-  "contentTop",
-  "contentBottom",
-  "footerPrimary",
-  "footerSecondary",
-];
+export const THEME_REGION_NAMES = REGIONS;
 
 // theme-discovery.js silently drops these categories
 export const BANNED_THEME_CATEGORIES = ["Blank", "Personal", "Module"];
