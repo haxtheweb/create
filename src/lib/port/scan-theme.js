@@ -62,15 +62,14 @@ const inWords = (id) => {
     .trim();
   return s.charAt(0).toUpperCase() + s.slice(1);
 };
-const short = (v) =>
-  [
-    ...String(v ?? "")
-      .replace(/<[^<>]*>/g, "")
-      .replace(/\s+/g, " ")
-      .trim(),
-  ]
-    .slice(0, 200)
+/** Words without the markup around them, on one line and no longer than a name is. */
+const short = (v) => {
+  const words = String(v ?? "")
+    .split("<")
+    .map((part, i) => (i ? part.slice(part.indexOf(">") + 1) : part))
     .join("");
+  return [...words.replace(/\s+/g, " ").trim()].slice(0, 200).join("");
+};
 
 // ---- PHP values ----
 
@@ -623,7 +622,7 @@ function infoIn(dir) {
       if (key === "__proto__") continue;
       if (inside === undefined) said[key] = value;
       else if (isObject(said[key]))
-        said[key][inside.replace("]", "").trim()] = value;
+        said[key][inside.split("]")[0].trim()] = value;
     }
     if (said.engine || Object.keys(said.regions).length || said["base theme"])
       return [n.slice(0, -5), said, true];
