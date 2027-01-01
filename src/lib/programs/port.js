@@ -19,10 +19,21 @@ import {
 } from "../port/scaffold.js";
 import { INTO, intoFor, readInto } from "../port/to/index.js";
 import { partsOf, recordsFrom, withFieldsSeen } from "../port/records.js";
+import { portTheme, wordsFor, withTheme } from "../port/theme.js";
+import { themeIn } from "../port/scan-theme.js";
+import { hasOwnCode, installTheme } from "../blueprint/install.js";
+import { designLines, readDesignFile } from "./blueprint.js";
 import { writeScaffold } from "./plugin.js";
 
 export class PortError extends Error {}
-export const PORT_ACTIONS = ["scan", "lookup", "gaps", "scaffold", "records"];
+export const PORT_ACTIONS = [
+  "scan",
+  "lookup",
+  "gaps",
+  "scaffold",
+  "records",
+  "theme",
+];
 
 const ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
@@ -152,6 +163,134 @@ export function pluginLines(r, platform, { brief = false } = {}) {
       lines.push(`    ${t("portMore", { count: r.left.length - 10 })}`);
   }
   return lines;
+}
+
+const THEME_LISTS = {
+  regions: "portThemeRegions",
+  menus: "portThemeMenus",
+  settings: "portThemeSettings",
+  layouts: "portThemeLayouts",
+};
+const nameOf = (x) => x.title || x.label || x.id || x.key;
+/** One theme's report in words: where each of its places, menus and settings goes, what goes nowhere and what is left. */
+export function themeLines(theme) {
+  const lines = [
+    `${plain(theme.name)}${theme.version ? ` ${plain(theme.version)}` : ""} (${plain(theme.slug)})`,
+  ];
+  if (theme.missing)
+    lines.push(`  ${t("portThemeNoParent", { parent: plain(theme.missing) })}`);
+  if (theme.near.length)
+    lines.push(`  ${t("portThemeNear", { themes: theme.near.join(", ") })}`);
+  for (const [list, title] of Object.entries(THEME_LISTS)) {
+    if (!theme[list].length) continue;
+    lines.push("", `  ${t(title, { count: theme[list].length })}`);
+    const went = new Map();
+    for (const x of theme[list]) {
+      const to = x.do === "map" ? x.to : x.do;
+      went.set(to, [...(went.get(to) || []), x]);
+    }
+    for (const [to, all] of went) {
+      if (to === "drop" || to === "review") continue;
+      const words = wordsFor(to);
+      lines.push(
+        `    ${some(all.map(nameOf), 6)} -> ${to.slice(to.indexOf(":") + 1)}${words ? `  ${words}` : ""}`,
+      );
+    }
+    if (went.has("drop"))
+      lines.push(
+        `    ${t("portThemeDrop", { names: some(went.get("drop").map(nameOf), 6) })}`,
+      );
+    for (const x of went.get("review") || [])
+      lines.push(
+        `    ${t("portThemeReview", { name: plain(nameOf(x)) })}${x.to ? `  ${wordsFor(x.to)}` : ""}`,
+      );
+  }
+  const { regions, settings } = theme.unknown;
+  if (regions + settings)
+    lines.push("", `  ${t("portThemeUnknown", { count: regions + settings })}`);
+  return lines;
+}
+const leftIn = (theme) =>
+  Object.keys(THEME_LISTS).flatMap((l) =>
+    theme[l].filter((x) => x.do === "review"),
+  );
+/** Many themes: how much of each is answered, and what is left of it. */
+function themesLines(themes) {
+  return themes.map((theme) => {
+    const all = Object.keys(THEME_LISTS).reduce(
+      (n, l) => n + theme[l].length,
+      0,
+    );
+    const left = leftIn(theme);
+    return `${plain(theme.name)}: ${t("portThemeBrief", { count: all - left.length, all })}${left.length ? `  ${some(left.map(nameOf))}` : ""}`;
+  });
+}
+/** The themes in a folder: the one it is, or the ones in it. */
+function themesIn(at, asked) {
+  const dirs = themeIn(at, asked)
+    ? [at]
+    : fs
+        .readdirSync(at, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+        .map((e) => path.join(at, e.name))
+        .sort((a, b) => (a < b ? -1 : 1));
+  return dirs.map((dir) => portTheme(dir, asked)).filter(Boolean);
+}
+
+/** Put a theme's structure in a design file, in a HAX site, or both. */
+function theme(at, options, cwd) {
+  const [found, ...more] = themesIn(at, options.platform);
+  if (!found) throw new PortError(t("portNoTheme", { folder: at }));
+  if (more.length) throw new PortError(t("portThemeOneOnly", { folder: at }));
+  const file = options.design ? path.resolve(cwd, options.design) : "";
+  let given = null;
+  if (file)
+    try {
+      given = readDesignFile(file);
+    } catch (e) {
+      throw new PortError(e.message);
+    }
+  const design = withTheme(given, found);
+  const lines = themeLines(found);
+  const data = { platform: found.platform, theme: found, design };
+  // before anything is written, so that a refusal leaves both as they were
+  const dir = options.into ? path.resolve(cwd, options.into) : "";
+  const siteFile = path.join(dir, "site.json");
+  if (dir) {
+    if (!fs.existsSync(siteFile))
+      throw new PortError(t("portThemeNoSite", { folder: dir }));
+    if (hasOwnCode(dir) && !options.anyway)
+      throw new PortError(t("portThemeOwnCode", { folder: dir }));
+  }
+  if (file) {
+    fs.writeFileSync(file, `${JSON.stringify(design, null, 2)}\n`);
+    data.file = file;
+  }
+  lines.push(...designLines(design, file, false));
+  if (dir) {
+    const manifest = JSON.parse(fs.readFileSync(siteFile, "utf8"));
+    const name = `custom-${
+      path
+        .basename(dir)
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "site"
+    }-theme`;
+    const was = (manifest.metadata || {}).theme || {};
+    manifest.metadata = {
+      ...manifest.metadata,
+      theme: {
+        ...(was.variables ? { variables: was.variables } : {}),
+        ...(was.regions ? { regions: was.regions } : {}),
+        ...installTheme(dir, design, name, { title: manifest.title }),
+      },
+    };
+    fs.writeFileSync(siteFile, `${JSON.stringify(manifest, null, 2)}\n`);
+    Object.assign(data, { site: dir, element: name });
+    lines.push("", t("portThemeInstalled", { name, folder: dir }));
+  } else if (file) lines.push("", t("portThemeNext", { file }));
+  else lines.push("", t("portThemeHow"));
+  return { ok: true, data, lines };
 }
 
 /** How a list of plugins comes out: a line for each verdict, then what is missing, the most wanted first. */
@@ -516,12 +655,25 @@ export async function runPort(commandRun, cwd) {
     );
 
   if (action === "records") return records(target, options, cwd);
-  if (action === "scan" || action === "scaffold") {
+  if (["scan", "scaffold", "theme"].includes(action)) {
     if (!target) throw new PortError(t("portNeedsFolder"));
     const at = path.resolve(cwd, target);
     if (!fs.existsSync(at) || !fs.statSync(at).isDirectory())
       throw new PortError(t("portNoFolder", { folder: at }));
+    if (action === "theme") return theme(at, options, cwd);
     const { name, folders } = foldersIn(at, options.platform);
+    if (action === "scan" && folders.every((d) => themeIn(d))) {
+      const themes = themesIn(at, options.platform);
+      if (themes.length)
+        return {
+          ok: true,
+          data: { platform: themes[0].platform, themes },
+          lines:
+            themes.length > 1
+              ? themesLines(themes)
+              : [...themeLines(themes[0]), "", t("portThemeHow")],
+        };
+    }
     if (!folders.length) throw new PortError(t("portNoPlugin", { folder: at }));
     const platform = PLATFORMS[name];
     if (action === "scaffold") {

@@ -1,0 +1,954 @@
+{
+  "about": "What the places, menus and settings of another platform's theme become in HAX. Each list is read from the top and the first row that fits answers. A phrase fits whole words of the name or the label, and a * at its end fits how a word starts. `to` is a region, a part every HAX theme has, a setting a made theme keeps, a value of the design, or a name from hax.json.",
+  "parts": {
+    "header": "The header: the site's name, its menu and the theme's tools",
+    "menu": "The site's menu, made from its outline",
+    "title": "The site's name and logo",
+    "search": "Search, in the theme's tools",
+    "breadcrumb": "The breadcrumb over a page's title",
+    "content": "The page itself",
+    "pager": "Links to the page before and the page after",
+    "dark": "The switch between light and dark",
+    "toc": "The headings of a page as a list"
+  },
+  "settings": {
+    "stickyHeader": "Whether the header stays in view",
+    "contentWidth": "How wide the page's column is",
+    "footerText": "A line at the foot of every page"
+  },
+  "design": ["logo", "colors", "fonts", "menu", "uppercaseHeadings"],
+  "places": [
+    {
+      "words": ["logged in", "login", "log in", "usermenu", "user login"],
+      "do": "map",
+      "to": "core:sign-in",
+      "note": "HAX has its own way to sign in."
+    },
+    {
+      "words": ["analytics"],
+      "do": "map",
+      "to": "plugin:google-analytics"
+    },
+    {
+      "words": [
+        "debug",
+        "disabled",
+        "hidden",
+        "page top",
+        "page bottom",
+        "error*",
+        "404",
+        "403",
+        "500",
+        "coming soon",
+        "comingsoon",
+        "offline",
+        "dashboard*",
+        "pagebuilder",
+        "housekeeping",
+        "unassigned",
+        "inactive"
+      ],
+      "do": "drop",
+      "note": "Not a place a visitor sees."
+    },
+    {
+      "words": [
+        "message*",
+        "help",
+        "tabs",
+        "local tasks",
+        "local actions",
+        "action links",
+        "actions",
+        "admin*",
+        "toolbar",
+        "explore",
+        "system"
+      ],
+      "do": "drop",
+      "note": "HAX's own messages and page actions do this."
+    },
+    {
+      "words": ["search"],
+      "do": "map",
+      "to": "part:search",
+      "not": ["sidebar"]
+    },
+    {
+      "words": [
+        "offcanvas",
+        "off canvas",
+        "off canvases",
+        "canvas",
+        "drawer",
+        "mobile",
+        "hamburger",
+        "menu modal"
+      ],
+      "do": "map",
+      "to": "part:menu",
+      "note": "The menu folds by itself on a small screen."
+    },
+    {
+      "words": ["woocommerce", "shop", "cart", "product*", "checkout"],
+      "do": "review",
+      "to": "gap:commerce"
+    },
+    {
+      "words": ["breadcrumb*"],
+      "do": "map",
+      "to": "part:breadcrumb"
+    },
+    {
+      "words": ["language*", "translations"],
+      "do": "review",
+      "to": "gap:multilingual"
+    },
+    {
+      "words": [
+        "secondary menu",
+        "secondary navigation",
+        "secondary nav",
+        "utility*",
+        "user menu",
+        "account menu",
+        "top menu"
+      ],
+      "do": "map",
+      "to": "region:header",
+      "note": "HAX has one menu. A second one is a few links in this region."
+    },
+    {
+      "words": [
+        "menu",
+        "menus",
+        "nav",
+        "navbar",
+        "navigation",
+        "main navigation"
+      ],
+      "not": ["footer", "sidebar", "aside"],
+      "do": "map",
+      "to": "part:menu"
+    },
+    {
+      "words": ["logo", "title", "site branding", "branding", "site title"],
+      "do": "map",
+      "to": "part:title"
+    },
+    {
+      "words": ["comments", "comment*"],
+      "do": "map",
+      "to": "plugin:comments"
+    },
+    {
+      "words": [
+        "post meta",
+        "entry meta",
+        "loop",
+        "post",
+        "posts",
+        "post navigation",
+        "archive*",
+        "query",
+        "author"
+      ],
+      "not": ["sidebar", "footer", "aside", "widget*"],
+      "do": "drop",
+      "note": "Part of how one page or a list of pages is drawn, which a HAX theme does itself."
+    },
+    {
+      "words": [
+        "copyright",
+        "colophon",
+        "footer menu",
+        "footer bottom",
+        "footer secondary",
+        "footer lower",
+        "lower footer",
+        "sub footer",
+        "subfooter",
+        "footer bar",
+        "bottom bar",
+        "footer legal",
+        "legal",
+        "footer navigation",
+        "footer nav",
+        "below footer",
+        "credits"
+      ],
+      "do": "map",
+      "to": "region:footerSecondary"
+    },
+    {
+      "words": ["footer*", "foot", "pre footer", "above footer", "site footer"],
+      "do": "map",
+      "to": "region:footerPrimary"
+    },
+    {
+      "words": [
+        "sidebar second*",
+        "second sidebar",
+        "secondary sidebar",
+        "sidebar secondary",
+        "sidebar right",
+        "right sidebar",
+        "sidebar 2",
+        "sidebar b",
+        "right",
+        "aside second*",
+        "secondary widget*"
+      ],
+      "do": "map",
+      "to": "region:sidebarSecond"
+    },
+    {
+      "words": [
+        "sidebar*",
+        "side bar",
+        "aside*",
+        "left",
+        "widget area",
+        "primary widget*",
+        "main widget*"
+      ],
+      "do": "map",
+      "to": "region:sidebarFirst"
+    },
+    {
+      "words": [
+        "content bottom",
+        "bottom content",
+        "after content",
+        "below content",
+        "content after",
+        "content below",
+        "content suffix",
+        "postscript*",
+        "triptych*",
+        "main bottom",
+        "after entry",
+        "after post",
+        "bottom*",
+        "below main",
+        "related*"
+      ],
+      "do": "map",
+      "to": "region:contentBottom"
+    },
+    {
+      "words": [
+        "content top",
+        "top content",
+        "before content",
+        "above content",
+        "content before",
+        "content above",
+        "content prefix",
+        "main top",
+        "preface*",
+        "highlight*",
+        "featured*",
+        "feature",
+        "features",
+        "banner*",
+        "hero*",
+        "slide*",
+        "slideshow",
+        "showcase",
+        "showcases",
+        "jumbotron",
+        "front page*",
+        "frontpage*",
+        "homepage*",
+        "home",
+        "intro*",
+        "pre content",
+        "precontent",
+        "call to action",
+        "cta"
+      ],
+      "do": "map",
+      "to": "region:contentTop",
+      "note": "What only the front page shows is a record of this region on that page alone."
+    },
+    {
+      "words": [
+        "header*",
+        "top",
+        "topbar",
+        "top bar",
+        "below top",
+        "preheader",
+        "pre header",
+        "eyebrow",
+        "masthead",
+        "alert*",
+        "announcement*",
+        "above header",
+        "below header",
+        "social*",
+        "contact*"
+      ],
+      "do": "map",
+      "to": "region:header"
+    },
+    {
+      "words": [
+        "content",
+        "component",
+        "main",
+        "main content",
+        "body",
+        "page",
+        "pagecontent"
+      ],
+      "do": "map",
+      "to": "part:content"
+    }
+  ],
+  "byPlace": {
+    "header": "region:header",
+    "footer": "region:footerPrimary",
+    "aside": "region:sidebarFirst",
+    "before": "region:contentTop",
+    "after": "region:contentBottom"
+  },
+  "menus": [
+    {
+      "words": ["social*"],
+      "do": "map",
+      "to": "region:footerPrimary",
+      "note": "Links in this region."
+    },
+    {
+      "words": [
+        "legal",
+        "copyright",
+        "footer bottom",
+        "footer secondary",
+        "footer 2",
+        "sub footer",
+        "subfooter",
+        "privacy"
+      ],
+      "do": "map",
+      "to": "region:footerSecondary",
+      "note": "Links in this region."
+    },
+    {
+      "words": ["footer*", "bottom*"],
+      "do": "map",
+      "to": "region:footerPrimary",
+      "note": "Links in this region."
+    },
+    {
+      "words": [
+        "mobile*",
+        "handheld",
+        "offcanvas",
+        "off canvas",
+        "expanded",
+        "fullscreen",
+        "drawer"
+      ],
+      "do": "map",
+      "to": "part:menu",
+      "note": "The menu folds by itself on a small screen."
+    },
+    {
+      "words": ["account", "login", "logged in", "user", "member*"],
+      "do": "map",
+      "to": "core:sign-in",
+      "note": "HAX has its own way to sign in."
+    },
+    {
+      "words": [
+        "secondary",
+        "utility*",
+        "top bar",
+        "topbar",
+        "top menu",
+        "header secondary",
+        "upper",
+        "sub menu",
+        "quick links"
+      ],
+      "do": "map",
+      "to": "region:header",
+      "note": "HAX has one menu. A second one is a few links in this region."
+    },
+    {
+      "words": ["sidebar*", "side", "left", "right"],
+      "do": "map",
+      "to": "part:menu",
+      "note": "A theme with its menu at the side."
+    },
+    {
+      "words": [
+        "primary*",
+        "main*",
+        "header*",
+        "menu 1",
+        "top*",
+        "navigation",
+        "nav",
+        "site",
+        "global",
+        "desktop",
+        "left menu",
+        "right menu",
+        "split*"
+      ],
+      "do": "map",
+      "to": "part:menu"
+    }
+  ],
+  "choices": [
+    {
+      "words": ["alternative to logo"],
+      "do": "map",
+      "to": "part:title",
+      "note": "The site's name and description are in HAX's site settings."
+    },
+    {
+      "words": ["unpublished", "draft", "archived content"],
+      "do": "drop",
+      "note": "HAX shows people who edit which pages are not published."
+    },
+    {
+      "words": ["favicon", "site icon", "touch icon", "apple touch*"],
+      "do": "map",
+      "to": "core:files",
+      "note": "The site's icon is in HAX's site settings."
+    },
+    {
+      "words": [
+        "retina",
+        "mobile logo",
+        "logo mobile",
+        "logo width",
+        "logo height",
+        "logo size",
+        "logo retina",
+        "logo alt",
+        "sticky logo",
+        "logo sticky",
+        "logo inverse*"
+      ],
+      "do": "drop",
+      "note": "One logo, drawn to fit."
+    },
+    {
+      "words": ["logo*", "custom logo", "brand image"],
+      "do": "map",
+      "to": "design:logo"
+    },
+    {
+      "words": [
+        "analytics",
+        "google analytics",
+        "tag manager",
+        "tracking*",
+        "gtm",
+        "ga 4"
+      ],
+      "do": "map",
+      "to": "plugin:google-analytics"
+    },
+    {
+      "words": [
+        "custom css",
+        "custom js",
+        "css code",
+        "js code",
+        "custom code",
+        "custom script*",
+        "head code",
+        "before head",
+        "before body",
+        "after body",
+        "extra css",
+        "inline css",
+        "header code",
+        "footer code"
+      ],
+      "do": "map",
+      "to": "plugin:custom-code"
+    },
+    {
+      "words": ["cookie*", "gdpr", "consent"],
+      "do": "map",
+      "to": "core:consent"
+    },
+    {
+      "words": [
+        "font*",
+        "typograph*",
+        "typeface",
+        "heading font",
+        "body font",
+        "google font*",
+        "webfont*"
+      ],
+      "do": "map",
+      "to": "design:fonts"
+    },
+    {
+      "words": [
+        "dark",
+        "dark mode",
+        "color scheme",
+        "colour scheme",
+        "color mode"
+      ],
+      "do": "map",
+      "to": "part:dark",
+      "note": "Every HAX theme has a light and a dark side."
+    },
+    {
+      "words": [
+        "minif*",
+        "production mode",
+        "compress*",
+        "cdn",
+        "jquery",
+        "preload*",
+        "prefetch",
+        "lazy*",
+        "lazyload",
+        "cache",
+        "aggregat*",
+        "scss",
+        "less",
+        "compile*",
+        "remove css",
+        "remove js",
+        "load*",
+        "enqueue*",
+        "disable*",
+        "deprecat*",
+        "suppress*",
+        "fontawesome",
+        "font awesome",
+        "icon font",
+        "breakpoint*",
+        "developer*",
+        "debug",
+        "css file",
+        "import",
+        "export",
+        "schema",
+        "unveil",
+        "webp",
+        "defer",
+        "async",
+        "performance",
+        "version",
+        "dev mode",
+        "development",
+        "experimental",
+        "backup*"
+      ],
+      "do": "drop",
+      "note": "About how the old theme's files are loaded."
+    },
+    {
+      "words": [
+        "color*",
+        "colour*",
+        "palette*",
+        "background color",
+        "accent*",
+        "text color",
+        "link color",
+        "hue",
+        "gradient*",
+        "design style",
+        "style pack"
+      ],
+      "do": "map",
+      "to": "design:colors"
+    },
+    {
+      "words": [
+        "sticky*",
+        "fixed header",
+        "header fixed",
+        "fixed navbar",
+        "navbar fixed",
+        "header behaviour",
+        "header behavior",
+        "affix",
+        "fixed top",
+        "scroll header",
+        "fixed nav"
+      ],
+      "not": ["footer", "sidebar", "post", "posts", "logo"],
+      "do": "map",
+      "to": "setting:stickyHeader"
+    },
+    {
+      "words": [
+        "copyright*",
+        "footer text",
+        "credits",
+        "credit",
+        "footer credit*",
+        "footer credits",
+        "footer copyright",
+        "footer info",
+        "footer content",
+        "site info",
+        "footer message"
+      ],
+      "do": "map",
+      "to": "setting:footerText"
+    },
+    {
+      "words": [
+        "container*",
+        "content width",
+        "site width",
+        "page width",
+        "grid size",
+        "layout width",
+        "site layout",
+        "width",
+        "max width",
+        "fluid",
+        "boxed",
+        "wide"
+      ],
+      "not": [
+        "image",
+        "logo",
+        "sidebar",
+        "column",
+        "menu",
+        "post",
+        "header",
+        "footer"
+      ],
+      "do": "map",
+      "to": "setting:contentWidth"
+    },
+    {
+      "words": [
+        "tagline",
+        "site title",
+        "site description",
+        "site name",
+        "slogan",
+        "blogname",
+        "blogdescription",
+        "title",
+        "brand",
+        "page titles",
+        "page title"
+      ],
+      "do": "map",
+      "to": "part:title",
+      "note": "The site's name and description are in HAX's site settings."
+    },
+    {
+      "words": ["breadcrumb*"],
+      "do": "map",
+      "to": "part:breadcrumb"
+    },
+    {
+      "words": ["search*"],
+      "do": "map",
+      "to": "part:search"
+    },
+    {
+      "words": ["sidebar*", "left column", "right column", "column layout"],
+      "do": "map",
+      "to": "core:regions",
+      "note": "A region with nothing in it takes no room."
+    },
+    {
+      "words": [
+        "address",
+        "phone",
+        "email",
+        "hours",
+        "contact*",
+        "opening hours"
+      ],
+      "do": "map",
+      "to": "region:footerPrimary",
+      "note": "Words in this region."
+    },
+    {
+      "words": [
+        "social*",
+        "facebook",
+        "twitter",
+        "instagram",
+        "linkedin",
+        "youtube",
+        "mastodon",
+        "tiktok",
+        "pinterest"
+      ],
+      "do": "map",
+      "to": "region:footerPrimary",
+      "note": "Links in this region."
+    },
+    {
+      "words": ["comment*"],
+      "do": "map",
+      "to": "plugin:comments"
+    },
+    {
+      "words": [
+        "excerpt*",
+        "blog*",
+        "archive*",
+        "post*",
+        "posts",
+        "author",
+        "date",
+        "meta",
+        "related*",
+        "pagination",
+        "read more",
+        "readmore",
+        "featured image*",
+        "thumbnail*",
+        "reading time",
+        "categor*",
+        "tag",
+        "tags",
+        "taxonom*",
+        "article*",
+        "single*"
+      ],
+      "do": "map",
+      "to": "core:themes",
+      "note": "How a list of pages and a page's date and tags look is the theme's. Choose a HAX theme that does it your way."
+    },
+    {
+      "words": [
+        "menu*",
+        "nav*",
+        "navbar*",
+        "navigation*",
+        "dropdown*",
+        "submenu*",
+        "megamenu",
+        "hamburger"
+      ],
+      "do": "map",
+      "to": "part:menu"
+    },
+    {
+      "words": [
+        "back to top",
+        "backtotop",
+        "scroll top",
+        "scroll to top",
+        "scroll up",
+        "totop",
+        "to top",
+        "goto top"
+      ],
+      "do": "drop",
+      "note": "Browsers and a menu that stays in reach do this."
+    },
+    {
+      "words": [
+        "animat*",
+        "transition*",
+        "effect*",
+        "parallax",
+        "preloader",
+        "loader",
+        "hover*",
+        "shadow*",
+        "smooth scroll*"
+      ],
+      "do": "drop",
+      "note": "Movement follows what a visitor's device asks for."
+    },
+    {
+      "words": [
+        "hero*",
+        "banner*",
+        "slide*",
+        "slider",
+        "header image",
+        "cover*",
+        "intro*",
+        "front page*",
+        "frontpage*",
+        "homepage*",
+        "call to action",
+        "cta",
+        "section*",
+        "panel*",
+        "background image",
+        "header text*",
+        "video"
+      ],
+      "do": "map",
+      "to": "core:templates",
+      "note": "Content of one page, made with blocks: a hero, a card, a section."
+    },
+    {
+      "words": [
+        "button*",
+        "border*",
+        "radius",
+        "spacing",
+        "padding",
+        "margin",
+        "align*",
+        "size",
+        "line height",
+        "uppercase",
+        "text transform",
+        "icon*",
+        "image size*",
+        "table*",
+        "form*",
+        "label*"
+      ],
+      "do": "drop",
+      "note": "HAX's design system settles this for the whole site."
+    },
+    {
+      "words": ["translat*", "language*"],
+      "do": "review",
+      "to": "gap:multilingual"
+    },
+    {
+      "words": ["footer*"],
+      "do": "map",
+      "to": "region:footerPrimary"
+    },
+    {
+      "words": ["header*", "topbar", "top bar"],
+      "do": "map",
+      "to": "region:header"
+    },
+    {
+      "words": ["layout*", "column*", "grid*"],
+      "do": "drop",
+      "note": "HAX's design system settles this for the whole site."
+    }
+  ],
+  "byType": {
+    "color": "design:colors",
+    "font": "design:fonts"
+  },
+  "layouts": [
+    {
+      "words": ["product*", "cart", "checkout", "order*", "shop"],
+      "do": "review",
+      "to": "gap:commerce"
+    },
+    {
+      "words": [
+        "modular",
+        "home*",
+        "front*",
+        "landing*",
+        "blank",
+        "features",
+        "hero",
+        "text",
+        "showcase",
+        "about",
+        "cover"
+      ],
+      "do": "map",
+      "to": "core:templates",
+      "note": "A page built from blocks, kept as a template."
+    },
+    {
+      "words": ["comment*"],
+      "do": "map",
+      "to": "plugin:comments"
+    },
+    {
+      "words": [
+        "full width",
+        "fullwidth",
+        "no sidebar",
+        "no sidebars",
+        "wide",
+        "with sidebar",
+        "left sidebar",
+        "right sidebar",
+        "sidebar*",
+        "no title",
+        "page no title",
+        "narrow",
+        "two column*",
+        "one column",
+        "three column*",
+        "default",
+        "page",
+        "index",
+        "single",
+        "post",
+        "item",
+        "404",
+        "error",
+        "search",
+        "archive",
+        "canvas",
+        "offline",
+        "maintenance*",
+        "header footer only",
+        "header and footer only",
+        "footer only"
+      ],
+      "do": "drop",
+      "note": "A region with nothing in it takes no room, and the theme draws the rest."
+    },
+    {
+      "words": [
+        "blog*",
+        "list*",
+        "portfolio*",
+        "gallery",
+        "grid",
+        "archives",
+        "collection",
+        "events",
+        "team",
+        "docs",
+        "documentation",
+        "chapter*",
+        "guestbook"
+      ],
+      "do": "map",
+      "to": "core:outline",
+      "note": "A page with pages under it lists them. Views does more."
+    },
+    {
+      "words": ["contact", "form"],
+      "do": "map",
+      "to": "plugin:forms"
+    }
+  ],
+  "near": {
+    "uswds": "uswds-theme",
+    "bootstrap": "bootstrap-theme",
+    "tailwind": "tailwind-theme",
+    "material": "material-theme",
+    "carbon": "carbon-theme",
+    "patternfly": "patternfly-theme",
+    "fluent": "fluent-theme",
+    "primer": "primer-theme"
+  },
+  "byPart": {
+    "header": "part:header",
+    "footer": "region:footerPrimary",
+    "aside": "region:sidebarFirst"
+  }
+}
